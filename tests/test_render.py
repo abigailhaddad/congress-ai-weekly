@@ -424,3 +424,17 @@ def test_refresh_drops_a_meeting_canceled_before_send(monkeypatch):
     monkeypatch.setattr(sources, "meeting_detail_fresh", lambda m: {"meetingStatus": "Canceled"})
     assert weekmod.refresh_upcoming(wk) == ["meeting-senate-9: Scheduled -> Canceled"]
     assert "Coming up" not in render.body(START, wk)
+
+
+
+def test_joint_hearing_listed_once_and_quoted_titles_cleaned():
+    a = upcoming_meeting(1, "2026-12-02")
+    b = upcoming_meeting(2, "2026-12-02")
+    for x in (a, b):
+        x["title"] = "“Defend, Detect, Disclose: Responding to AI-Enabled Cyber Incidents”"
+    b["committees"] = ["House Oversight Subcommittee on Cybersecurity"]
+    wk = {**week(), "upcoming": [a, b], "as_of": AS_OF}
+    cu = render.body(START, wk).split("## Coming up")[1]
+    assert cu.count("Defend, Detect, Disclose") == 1 and "(joint hearing)" in cu and "“" not in cu
+    assert render.meeting_desc({"title": "Oversight hearings to examine United States export controls."}) == \
+        "Oversight hearing on United States export controls"

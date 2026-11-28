@@ -188,3 +188,11 @@ def test_workforce_lead_can_be_pay_or_telework():
         assert "is staffing, not a hiring authority" in topics.active().KEEP_RULE
     finally:
         topics.use("congress-ai")
+
+
+def test_known_upcoming_hearings_pass_the_ai_screen():
+    # scheduled for Dec 2-3, 2026 on Congress.gov when Coming up was built (2026-11-28)
+    ai = topics.get("congress-ai")
+    for title in ("Defend, Detect, Disclose: Responding to AI-Enabled Cyber Incidents",
+                  "Oversight hearings to examine United States export controls."):
+        assert ai.groups(title), title

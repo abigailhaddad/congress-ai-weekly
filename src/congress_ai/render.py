@@ -509,7 +509,9 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
     nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
     those whose own words match the topic's screen."""
     title = " ".join((m.get("title") or "").split())
-    title = re.sub(r"(?i)^hearings? to examine (?:the )?", "Hearing on ", title)       # Senate listing style
+    title = title.strip(" “”\"").rstrip(".").strip(" “”\"")                           # titles quoted in the listing
+    title = re.sub(r"(?i)^(oversight )?hearings? to examine (?:the )?",
+                   lambda m: ("Oversight hearing on " if m.group(1) else "Hearing on "), title)   # Senate listing style
     title = re.sub(r"(?i)^business meeting to consider ", "Markup of ", title)
     if len(title) <= TITLE_MAX:
         return title
@@ -604,6 +606,22 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
     return f"- {record_line(x, year)}{tag}"
 
 
+def dedupe_joint(items: list[dict]) -> list[dict]:
+    """A joint hearing is listed once per committee; keep one, naming it a joint hearing."""
+    seen, out = {}, []
+    for x in items:
+        if x["kind"] != "meeting":
+            out.append(x)
+            continue
+        k = (x.get("date"), " ".join((x.get("title") or "").lower().split()))
+        if k in seen:
+            seen[k]["joint"] = True
+            continue
+        seen[k] = x
+        out.append(x)
+    return out
+
+
 def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
     """Coming up items worth a line: kept, main subject or substantial part, a checked description, a passing quote
     and a label; meetings still Scheduled and dated after the send; floor bills not already shown above."""
@@ -624,7 +642,7 @@ def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
         elif shown and x.get("bill_key") in shown:
             continue
         out.append(x)
-    return sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"]))
+    return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
 
 
 def coming_up_block(x: dict) -> list[str]:
@@ -632,9 +650,11 @@ def coming_up_block(x: dict) -> list[str]:
     if x["kind"] == "meeting":
         d = dt.date.fromisoformat(x["date"])
         com = x["committees"][0] if x.get("committees") else (x.get("chamber") or "")
+        if x.get("joint"):
+            com += " (joint hearing)"
         kind = meeting_kind(x).capitalize()
         desc = meeting_desc(x)
-        what = desc if desc.lower().startswith(("markup", "nomination", "hearing", "including")) else f"{kind}: {desc}"
+        what = desc if desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including")) else f"{kind}: {desc}"
         line = f"- {d:%a} {d:%b} {d.day} · {esc(com)} · {esc(what)} ({link(meeting_link_text(x), x['url'])})"
     else:
         w = dt.date.fromisoformat(x["floor_week"])
@@ -665,7 +685,7 @@ def body(start: dt.date, wk: dict) -> str:
     if ld:
         out += [ld, ""]
     for head, pick in SECTIONS:
-        xs = [x for x in featured if pick(x) and x is not top]   # the lead item is not repeated below
+        xs = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
         if xs:
             out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
     # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
