@@ -592,14 +592,10 @@ def body(start: dt.date, wk: dict) -> str:
     if also:
         out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
         out += [also_line(x, year, bl) for x in also] + [""]
-    out += [f"Everything kept this week, with supporting quotes: {link('full list', active().list_url(start))}", ""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
-        out += ["Some items that passed the keyword screen were not reviewed this week; they are in the full list.", ""]
-    out += ["*Items found by a keyword screen, plus a small random sample from outside it; Claude, an AI model, chose which "
-            "to keep, wrote the one-line descriptions, and picked the topics and a supporting quote for each. Code checks each "
-            "quote appears word for word in the source (the quotes are in the full list), checks the descriptions' names and "
-            "numbers against it, and writes every bill number, name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
+        out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
+    out += [f"Written with Claude. {link('How this is made', active().site + '#how')}"]   # one short line (Abigail)
     return "\n".join(out)
 
 
