@@ -56,6 +56,11 @@ def attribute(item: dict) -> None:
     if pos < 0:
         return
     m, inserted = sources.speaker_at(g, pos)
+    if m and not (m.get("name") and m.get("party") and m.get("state")):
+        try:
+            m = sources.fill_member(m)
+        except Exception as exc:  # noqa: BLE001 - no name is shown rather than a wrong one
+            print(f"member lookup failed for {m.get('parsed')}: {exc}", file=sys.stderr)
     if m and m.get("name") and m.get("party") and m.get("state"):   # GovInfo sometimes lists a member with no name
         item["speaker"] = {"label": sources.record_member_label(m), "bioguide": m["bioguide"], "inserted": inserted}
 

@@ -524,3 +524,25 @@ def test_past_meeting_description_dropped_when_it_restates_the_title():
     m["verdict"]["summary"] = "Examines how Commerce is spending CHIPS Act manufacturing funds and plant delays."
     m["title"] = "Hearings to examine CHIPS Act implementation"
     assert "Examines how Commerce" in render.featured_block(m, 2026, {})[0]
+
+
+def test_hearings_section_and_lead_use_short_committee_names():
+    m = upcoming_meeting(5, "2026-11-18")
+    m.update(upcoming=False, title="Protecting Main Street, Securing America: Examining Cybersecurity Challenges",
+             committees=["House Small Business Subcommittee on Contracting and Infrastructure"], chamber="House")
+    line = render.meeting_line(m, 2026)
+    assert "· House Small Business (subcommittee) (" in line and "Contracting and Infrastructure" not in line
+    m["committees"] = ["Senate Commerce, Science, and Transportation"]
+    assert "· Senate Commerce (" in render.meeting_line(m, 2026)
+    assert render.committees_shown(["Senate Commerce, Science, and Transportation", "Senate Finance"]) == \
+        "Senate Commerce; Senate Finance"
+    m["committees"] = ["House Small Business Subcommittee on Contracting and Infrastructure"]
+    assert render.lead([m], 2026).startswith("A House Small Business subcommittee held a hearing on Nov 18")
+    m["committees"] = ["Senate Commerce, Science, and Transportation"]
+    assert render.lead([m], 2026).startswith("Senate Commerce held a hearing on Nov 18")
+
+
+def test_full_list_keeps_congress_gov_committee_names():
+    m = upcoming_meeting(5, "2026-11-18")
+    m.update(upcoming=False, committees=["House Small Business Subcommittee on Contracting and Infrastructure"])
+    assert "House Small Business Subcommittee on Contracting and Infrastructure" in render.meeting_line(m, 2026, full_names=True)

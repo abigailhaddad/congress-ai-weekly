@@ -251,7 +251,9 @@ def record_day(day: dt.date) -> list[dict]:
     return out
 
 
-SPEAKER = re.compile(r"(?m)^  (Mr|Ms|Mrs|Miss)\. ([A-Z][A-Z'\- ]*[A-Z])(?: of ([A-Z][a-zA-Z ]+?))?\. ")
+# Surnames are in capitals, but a short mixed-case prefix stays: McCLAIN DELANEY, DeLAURO, LaHOOD, DesJARLAIS
+_SURNAME = r"(?:[A-Z][a-z]{0,2})?[A-Z][A-Z'\-]*"
+SPEAKER = re.compile(rf"(?m)^  (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?\. ")
 BREAK = re.compile(r"(?m)^\s*_{5,}\s*$|^\s*SA \d+\. ")
 
 
@@ -283,6 +285,63 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
     line = text[line_start:line_end if line_end >= 0 else len(text)]
     indent = len(line) - len(line.lstrip(" "))
     return found[0], indent >= 5
+
+
+STATE_CODES = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",
+               "Connecticut": "CT", "Delaware": "DE", "Florida": "FL", "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID",
+               "Illinois": "IL", "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA",
+               "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN",
+               "Mississippi": "MS", "Missouri": "MO", "Montana": "MT", "Nebraska": "NE", "Nevada": "NV",
+               "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC",
+               "North Dakota": "ND", "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
+               "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX",
+               "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV",
+               "Wisconsin": "WI", "Wyoming": "WY", "District of Columbia": "DC", "Puerto Rico": "PR", "Guam": "GU",
+               "American Samoa": "AS", "Virgin Islands": "VI", "Northern Mariana Islands": "MP"}
+_current_members: list[dict] | None = None
+
+
+def current_members() -> list[dict]:
+    """Every current member on Congress.gov: {surname, name, party, state, chamber ('H'/'S'), bioguide}."""
+    global _current_members
+    if _current_members is None:
+        out, offset = [], 0
+        while True:
+            d = http.get(f"{API}/member", {"currentMember": "true", "limit": 250, "offset": offset, "format": "json"},
+                         key="congress", cache=True)
+            ms = d.get("members") or []
+            for m in ms:
+                terms = (m.get("terms") or {}).get("item") or []
+                ch = str((terms[-1] if terms else {}).get("chamber") or "")
+                surname, _, first = str(m.get("name") or "").partition(",")
+                party = str(m.get("partyName") or "")
+                out.append({"surname": surname.strip(), "name": f"{first.strip()} {surname.strip()}".strip(),
+                            "party": {"Democratic": "D", "Republican": "R", "Independent": "I"}.get(party, party[:1]),
+                            "state": STATE_CODES.get(m.get("state"), m.get("state")),
+                            "chamber": "S" if ch == "Senate" else "H", "bioguide": m.get("bioguideId")})
+            if len(ms) < 250:
+                break
+            offset += 250
+        _current_members = out
+    return _current_members
+
+
+def fill_member(m: dict, members: list[dict] | None = None) -> dict:
+    """GovInfo sometimes lists a speaking member with only the parsed name ("Mrs. McCLAIN DELANEY", no bioguide,
+    party or state). Fill those from Congress.gov's current members: the one member of that chamber with that
+    surname (and that state, for "Mr. SMITH of Texas"). Unchanged if it isn't exactly one."""
+    if m.get("name") and m.get("party") and m.get("state"):
+        return m
+    p = re.match(r"(?:Mr|Ms|Mrs|Miss)\. (.+?)(?: of ([A-Z][a-zA-Z ]+))?$", m.get("parsed") or "")
+    if not p:
+        return m
+    surname, state = p.group(1).upper(), STATE_CODES.get(p.group(2) or "", None)
+    hits = [x for x in (members if members is not None else current_members())
+            if x["surname"].upper() == surname and x["chamber"] == (m.get("chamber") or x["chamber"])
+            and (state is None or x["state"] == state)]
+    if len(hits) != 1:
+        return m
+    return {**m, **{k: hits[0][k] for k in ("name", "party", "state", "bioguide")}}
 
 
 def record_member_label(m: dict) -> str:

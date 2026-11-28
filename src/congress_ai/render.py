@@ -482,7 +482,11 @@ def lead(featured: list[dict], year: int | None = None) -> str:
         clause = _action_clause(plain_action(a)) if a else action_phrase(x)
         when = f" on {short_date(a['date'], year)}" if a else " this week"
         return f"{name} {esc(clause)}{when}. {summary}"
-    com = x["committees"][0] if x.get("committees") else "A committee"
+    if x.get("committees"):
+        short, sub = committee_short(x["committees"][0])
+        com = f"A {short} subcommittee" if sub else short
+    else:
+        com = "A committee"
     return (f"{esc(com)} held a {meeting_kind(x)} on {short_date(x['date'], year)}: {esc(meeting_desc(x))} "
             f"({link(meeting_link_text(x), x['url'])}). {summary}")
 
@@ -559,10 +563,23 @@ def bill_line(b: dict, year: int, actions: bool = True) -> str:
     return line
 
 
-def meeting_line(m: dict, year: int, bills_by_label: dict | None = None) -> str:
+def committees_shown(names: list[str]) -> str:
+    """'House Small Business Subcommittee on Contracting and Infrastructure' -> 'House Small Business
+    (subcommittee)'; several committees joined with '; ', each once."""
+    out = []
+    for n in names:
+        short, sub = committee_short(n)
+        shown = f"{short} (subcommittee)" if sub else short
+        if shown not in out and not (sub is False and f"{short} (subcommittee)" in out):
+            out.append(shown)
+    return "; ".join(out)
+
+
+def meeting_line(m: dict, year: int, bills_by_label: dict | None = None, full_names: bool = False) -> str:
+    """full_names: Congress.gov's committee names (the full list, a record), else short names (the email)."""
     bits = [esc(meeting_desc(m, bills_by_label)), short_date(m["date"], year)]
     if m.get("committees"):
-        bits.append(esc("; ".join(m["committees"])))
+        bits.append(esc("; ".join(m["committees"]) if full_names else committees_shown(m["committees"])))
     if m.get("status") and m["status"].lower() != "scheduled":
         bits.append(esc(m["status"]))
     return " · ".join(bits) + f" ({link(meeting_link_text(m), m['url'])})"
@@ -577,11 +594,11 @@ def record_line(s: dict, year: int) -> str:
             f" ({link('Congressional Record', s['url'])})")
 
 
-def line_for(x: dict, year: int, bills_by_label: dict) -> str:
+def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False) -> str:
     if x["kind"] == "bill":
         return bill_line(x, year)
     if x["kind"] == "meeting":
-        return meeting_line(x, year, bills_by_label)
+        return meeting_line(x, year, bills_by_label, full_names)
     return record_line(x, year)
 
 
@@ -739,7 +756,7 @@ def full_list(start: dt.date, wk: dict) -> str:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
         summ = x["verdict"].get("summary")
-        out.append(f"- {line_for(x, year, bl)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
+        out.append(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
                    + (" · *found outside the usual search*" if x.get("pool") else "")
                    + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
