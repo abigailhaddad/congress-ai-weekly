@@ -120,3 +120,12 @@ def test_labels_must_be_supported_by_the_quote():
     assert ok == ["AI preemption and state laws"]
     ok, _ = classify.check_labels(["Appropriations language"], "for the Cybersecurity and Infrastructure Security Agency", "Making appropriations for Homeland Security")
     assert ok == ["Appropriations language"]
+
+
+def test_house_suspension_passage_names_the_house_and_also_list_is_by_significance():
+    b = bill(5490, actions=[{"date": "2026-11-18", "text": "On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote."}])
+    assert render.action_phrase(b) == "passed the House"
+    wk = {"bills": [bill(1, section="new", centrality="passing mention"), bill(2, centrality="passing mention", actions=PASSED)],
+          "meetings": [], "record": [speech(9, centrality="substantial part")]}
+    _, also, _ = render.select(wk)
+    assert [x["id"] for x in also] == ["119-hr-2", "119-hr-1", "CREC-9"]

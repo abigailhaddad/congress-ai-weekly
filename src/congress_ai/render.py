@@ -163,7 +163,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
     featured = [x for x in kept if featurable(x)]
-    return featured, [x for x in kept if x not in featured], []
+    also = sorted([x for x in kept if x not in featured], key=lead_key)   # most significant action first
+    return featured, also, []
 
 
 # ---------------------------------------------------------------- the lead
@@ -172,7 +173,8 @@ def action_phrase(b: dict) -> str:
     a = top_action(b)
     t = a["text"] if a else ""
     r = action_rank(t)
-    ch = re.search(r"\b(House|Senate)\b", t)
+    m = re.search(r"\b(House|Senate)\b", t)
+    chamber = m.group(1) if m else ("House" if re.search(r"suspend the rules", t, re.I) else None)  # suspension: House only
     if r == 100:
         return "became law"
     if r == 95:
@@ -180,7 +182,7 @@ def action_phrase(b: dict) -> str:
     if r == 92:
         return "was sent to the President"
     if r == 90:
-        return f"passed the {ch.group(1)}" if ch else "passed a chamber"
+        return f"passed the {chamber}" if chamber else "passed a chamber"
     if r == 72:
         return "was ordered reported in committee" if re.search(r"ordered to be reported", t, re.I) else "was reported out of committee"
     if r == 68:
@@ -253,15 +255,16 @@ def featured_block(x: dict, year: int) -> list[str]:
 
 
 def also_line(x: dict, year: int) -> str:
-    topics = esc("; ".join(x["verdict"]["topics"])) or "In scope"
+    topics = esc("; ".join(x["verdict"]["topics"]))
+    tag = f" · *{topics}*" if topics else ""
     if x["kind"] == "bill":
         a = top_action(x)
         when = short_date(x.get("introduced") if x.get("section") == "new" else (a or {}).get("date"), year)
-        return f"- [{esc(x['label'])}]({url(x['url'])}) {esc(x['title'])} · {action_phrase(x)}, {when} · *{topics}*"
+        return f"- [{esc(x['label'])}]({url(x['url'])}) {esc(x['title'])} · {action_phrase(x)}, {when}{tag}"
     if x["kind"] == "meeting":
-        return f"- [{esc(x['title'])}]({url(x['url'])}) · {short_date(x['date'], year)} · {esc(x.get('type') or 'Meeting')} · *{topics}*"
+        return f"- [{esc(x['title'])}]({url(x['url'])}) · {short_date(x['date'], year)} · {esc(x.get('type') or 'Meeting')}{tag}"
     title = x["title"].title() if x["title"].isupper() else x["title"]
-    return f"- [{esc(title)}]({url(x['url'])}) · {short_date(x['date'], year)}, {esc(CHAMBER.get(x.get('chamber'), ''))} · *{topics}*"
+    return f"- [{esc(title)}]({url(x['url'])}) · {short_date(x['date'], year)}, {esc(CHAMBER.get(x.get('chamber'), ''))}{tag}"
 
 
 SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
