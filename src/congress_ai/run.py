@@ -101,7 +101,8 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
         res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)))
     else:
         for x in items + explored:
-            x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "why": "no model"}
+            x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
+                            "why": "no model"}
         res = {"spend": None, "problems": ["model not called"]}
         res_x = {"spend": None, "problems": ["model not called"]}
     for x in explore.pick_for_email(explored, render.item_rank):
@@ -111,6 +112,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
         attribute(x)
     wk["explored"] = explored
     count = lambda xs, s: sum(1 for x in xs if x["verdict"]["status"] == s)  # noqa: E731
+    featured, also, rest = render.select(wk)
     screened = {k: [x for x in wk[k] if not x.get("explored_in_email")] for k in ("bills", "meetings", "record")}
     stats = {k: {"screened": len(v), "kept": count(v, "kept"), "dropped": count(v, "dropped"),
                  "unreviewed": count(v, "unreviewed")} for k, v in screened.items()}
@@ -125,6 +127,9 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
             "record_days": wk["record_days"], "quiet": kept == 0,
+            "email": {"featured": [x["id"] for x in featured], "also": [x["id"] for x in also], "list_only": len(rest),
+                      "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
+                                     for c in classify.CENTRALITY}},
             "quotes_from_screen": sum(1 for x in items if x["verdict"].get("quote_from") == "screen")}
     subject = render.subject(start) if kept else None
     body = render.body(start, wk) if kept else None
@@ -139,6 +144,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
     ap.add_argument("--state", type=Path, default=STATE)
+    ap.add_argument("--lists", type=Path, default=Path("lists"), help="where the full weekly list (linked from the email) goes")
     ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")
     ap.add_argument("--cap", type=float, default=classify.CAP_USD, help="most to spend on Claude this run, USD")
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
@@ -180,6 +186,9 @@ def main(argv=None) -> int:
     if e["meta"]["quiet"]:
         return 0
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
+    # the full list the email links to; the workflow commits lists/ so the link works
+    a.lists.mkdir(parents=True, exist_ok=True)
+    (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
     mode = a.mode
     if mode == "send":
         why = []

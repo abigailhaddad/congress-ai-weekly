@@ -28,14 +28,17 @@ def main():
             continue
         items.append(it)
     res = classify.classify(items, cap=1.0)
-    out = [{"id": x["id"], "title": x["title"][:90], "status": x["verdict"]["status"], "topics": x["verdict"]["topics"],
+    out = [{"id": x["id"], "title": x["title"][:90], "status": x["verdict"]["status"], "centrality": x["verdict"].get("centrality"),
+            "topics": x["verdict"]["topics"], "labels_dropped": x["verdict"].get("labels_dropped"),
             "quote": x["verdict"]["quote"], "quote_from": x["verdict"]["quote_from"]} for x in items]
     (FIX / "model_result.json").write_text(json.dumps({"spend": res["spend"], "problems": res["problems"], "items": out},
                                                       indent=1, ensure_ascii=False) + "\n")
     kept = sum(o["status"] == "kept" for o in out)
-    print(json.dumps({"set": len(rows), "passed_screen": len(items), "kept": kept, "spend": res["spend"]}, indent=1))
+    cent = {c: sum(o["centrality"] == c for o in out) for c in classify.CENTRALITY}
+    print(json.dumps({"set": len(rows), "passed_screen": len(items), "kept": kept, "centrality": cent,
+                      "spend": res["spend"]}, indent=1))
     for o in out:
-        print(o["status"], o["id"], o["topics"], (o["quote"] or "")[:100])
+        print(o["status"], o["centrality"], o["id"], o["topics"], "dropped:", o["labels_dropped"], (o["quote"] or "")[:90])
 
 
 if __name__ == "__main__":

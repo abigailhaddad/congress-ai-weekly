@@ -24,18 +24,69 @@ CAP_USD = 3.00
 BATCH = 8
 MIN_QUOTE = 25
 
-TOPICS = ("AI and frontier models", "AI in government", "Chip and compute export controls",
-          "Critical-infrastructure cybersecurity", "Biosecurity and DNA synthesis", "Deepfakes",
-          "Data centers and energy for AI", "AI preemption and state laws", "Appropriations language")
+# The closed set of topic labels. Each has the definition Claude is given and a regex that the quote (or,
+# for Appropriations, the title) must match for code to accept the label: see check_labels().
+LABELS: dict[str, tuple[str, str]] = {
+    "AI and frontier models": (
+        "Development, testing, deployment, liability or risks of AI systems, including frontier and general-purpose "
+        "models, chatbots, and AI or algorithms making decisions about people.",
+        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|language models?|frontier|foundation models?|"
+        r"generative|chatbot|algorithm|automated decision|neural|deep[- ]learning|autonomous|superintelligen"),
+    "AI in government": (
+        "Federal agencies' use, purchase or oversight of AI, and federal IT modernization, cloud, software and data systems.",
+        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|information technology|(?-i:\bIT\b)|software|cloud|moderniz|"
+        r"data systems?|chief (?:information|data|ai) officers?|fedramp|digital|automat|electronic health records?|algorithm"),
+    "Chip and compute export controls": (
+        "Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI "
+        "models; the Bureau of Industry and Security; supply of advanced chips. Not quantum research or general R&D.",
+        r"export|semiconductor|integrated circuits?|\bchips?\b|microelectronic|\bGPUs?\b|lithograph|entity list|"
+        r"bureau of industry|computing (?:power|capacity)|\bcompute\b|supercomput|wafer|fabrication|foundr"),
+    "Critical-infrastructure cybersecurity": (
+        "Cybersecurity of networks and critical infrastructure: CISA, cyber incident reporting (CIRCIA), ransomware, "
+        "attacks on telecom, grid, water, health or other systems.",
+        r"cyber|critical infrastructure|ransomware|malware|hack|intrusion|\bCISA\b|incident|telecommunications|"
+        r"communications (?:networks?|infrastructure)|network security|vulnerabilit|information sharing"),
+    "Biosecurity and DNA synthesis": (
+        "Biological threats to people: pathogens, biological weapons, gene or DNA synthesis screening, biodefense, "
+        "pandemic preparedness. Not routine animal health or agriculture programs.",
+        r"bio(?:security|safety|defense|logical weapons?|terror\w*|weapons?|logical threats?|technology)|pathogen|"
+        r"gene synthesis|\bDNA\b|nucleic|pandemic|select agents?|gain[- ]of[- ]function|dual[- ]use|agroterror|outbreak"),
+    "Deepfakes": (
+        "Synthetic or digitally manipulated media, digital replicas or forgeries, impersonation of a person's voice or "
+        "likeness by technical means.",
+        r"deep ?fakes?|digital (?:replica|forger)|synthetic media|manipulated|digitally altered|forger|impersonat|"
+        r"voice clon|likeness|intimate visual depiction|computer-generated"),
+    "Data centers and energy for AI": (
+        "Data center siting, costs, rules or security, and electricity or water demand and grid load from computing.",
+        r"data cent(?:er|re)|datacent|hyperscale|large loads?|electricity demand|load growth|ratepayer"),
+    "AI preemption and state laws": (
+        "Federal preemption of, or moratoriums on, state laws that regulate AI or technology. Not an ordinary "
+        "preemption clause in a bill about something else.",
+        r"(?s)(?=.*(?:preempt|moratori|state laws?|states? (?:may|shall) not|no state (?:may|shall)|"
+        r"(?:laws?|regulations?) of (?:a|any) state|political subdivision))(?=.*(?:artificial intelligence|"
+        r"(?-i:\bA\.?I\.?\b)|algorithm|technolog|automated|models?\b))"),
+    "Appropriations language": (
+        "Spending bills, continuing resolutions or report language that fund or restrict any of the above.",
+        r"appropriation|continuing"),   # checked against the title, not the quote
+}
+TOPICS = tuple(LABELS)
+LABEL_RE = {k: re.compile(v[1], re.I) for k, v in LABELS.items()}
 Topic = Literal["AI and frontier models", "AI in government", "Chip and compute export controls",
                 "Critical-infrastructure cybersecurity", "Biosecurity and DNA synthesis", "Deepfakes",
                 "Data centers and energy for AI", "AI preemption and state laws", "Appropriations language"]
+CENTRALITY = ("main subject", "substantial part", "passing mention")
+
+
+class TopicLabel(BaseModel):
+    label: Topic
+    confidence: Literal["high", "low"]
 
 
 class Verdict(BaseModel):
     id: str
     keep: bool
-    topics: list[Topic] = Field(default_factory=list)
+    centrality: Literal["main subject", "substantial part", "passing mention"]
+    topics: list[TopicLabel] = Field(default_factory=list)
     quote: str = Field("", description="Exact words copied from one passage of this item, at least one full clause")
 
 
@@ -43,25 +94,37 @@ class Verdicts(BaseModel):
     verdicts: list[Verdict]
 
 
-SYSTEM = """You screen items from the U.S. Congress for a weekly email on congressional activity that might touch AI safety, read broadly. In scope:
-- AI and frontier models (development, evaluation, liability, chatbots, algorithms making decisions about people)
-- AI in government (agency use and acquisition of AI, and federal IT modernization, cloud, software and data systems that AI runs on)
-- Chip and compute export controls (semiconductors, advanced computing, the Bureau of Industry and Security, foreign-adversary technology)
-- Critical-infrastructure cybersecurity (CISA, cyber incident reporting such as CIRCIA, ransomware, attacks on networks, grid and water systems)
-- Biosecurity and DNA synthesis (pathogens, biological weapons, gene synthesis screening, biodefense, pandemic preparedness)
-- Deepfakes (synthetic or manipulated media, digital replicas, impersonation by technical means)
-- Data centers and energy for AI (data center siting, electricity demand and grid load from computing)
-- AI preemption and state laws (federal preemption of or moratoriums on state AI or technology laws)
-- Appropriations language (spending bills or report language that funds or restricts any of the above)
+_DEFS = "\n".join(f"- {k}: {v[0]}" for k, v in LABELS.items())
+SYSTEM = f"""You screen items from the U.S. Congress for a weekly email on congressional activity that might touch AI safety, read broadly. The topics in scope, and the only labels you may use:
+{_DEFS}
 
 Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits (a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, an unrelated "hack").
 
 For each item:
-- keep: true if the item itself does something in scope or a member discusses something in scope. When unsure, keep it: a miss is worse than an extra item. Keep a large bill (such as an authorization or appropriations act) if any passage is in scope.
-- topics: every topic from the list that the passages support. Empty if keep is false.
-- quote: copy, character for character, one sentence or clause from the passages that best shows why the item is in scope. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
+- keep: true if any passage is in scope, even a passing mention. When unsure, keep it.
+- centrality: how much of the item is about the in-scope topics.
+  "main subject": the item is mainly about them (a cyber incident reporting bill, a hearing on chip export controls, a floor speech about deepfakes).
+  "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a broader item (a cybersecurity title in a defense bill).
+  "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time).
+- topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
+- quote: copy, character for character, one sentence or clause from the passages that best shows the first label applies. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
 
 Return one verdict per item id, in the order given."""
+
+
+def check_labels(labels: list[str], quote: str, title: str) -> tuple[list[str], list[str]]:
+    """Keeps the labels the quote supports (Appropriations: the title), in Claude's order.
+    Returns (accepted, rejected)."""
+    ok, bad = [], []
+    for l in labels:
+        target = title if l == "Appropriations language" else quote
+        (ok if LABEL_RE[l].search(target or "") else bad).append(l)
+    return ok, bad
+
+
+def labels_for(text: str) -> list[str]:
+    """Labels the text itself supports, used when the quote supports none of Claude's labels."""
+    return [l for l in TOPICS if l != "Appropriations language" and LABEL_RE[l].search(text or "")]
 
 
 def norm(s: str) -> str:
@@ -140,7 +203,7 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
         prompt = "\n\n".join(item_prompt(x) for x in chunk)
         if spend.usd + spend.estimate(prompt) > cap:
             for x in chunk:
-                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None,
+                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": f"weekly cap ${cap:.2f} reached"}
             continue
         try:
@@ -148,7 +211,7 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
         except Exception as exc:  # noqa: BLE001 - recorded; the items show as not reviewed
             problems.append(f"call failed: {type(exc).__name__}: {exc}")
             for x in chunk:
-                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None,
+                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": "model call failed"}
             continue
         spend.add(r.usage)
@@ -160,17 +223,25 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
         for x in chunk:
             v = got.get(x["id"])
             if v is None:
-                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None,
+                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": "no verdict returned for this item"}
             elif not v.keep:
-                x["verdict"] = {"status": "dropped", "topics": [], "quote": v.quote or None, "quote_from": None}
+                x["verdict"] = {"status": "dropped", "topics": [], "quote": v.quote or None, "quote_from": None,
+                                "centrality": None}
             else:
                 ok = quote_ok(v.quote, x["source"])
                 if not ok:
                     problems.append(f"{x['id']}: quote not found in source, used the screen passage: {v.quote[:80]!r}")
-                x["verdict"] = {"status": "kept", "topics": list(dict.fromkeys(v.topics)) or [],
-                                "quote": norm(v.quote).strip(" \"'…") if ok else fallback_quote(x),
-                                "quote_from": "claude" if ok else "screen", "claude_quote": v.quote}
+                quote = norm(v.quote).strip(" \"'…") if ok else fallback_quote(x)
+                high = list(dict.fromkeys(t.label for t in v.topics if t.confidence == "high"))
+                low = [t.label for t in v.topics if t.confidence == "low"]
+                accepted, rejected = check_labels(high, quote, x.get("title") or "")
+                if not accepted:
+                    accepted = labels_for(quote)[:2]
+                x["verdict"] = {"status": "kept", "topics": accepted, "centrality": v.centrality,
+                                "quote": quote, "quote_from": "claude" if ok else "screen", "claude_quote": v.quote,
+                                "labels_claude": [f"{t.label} ({t.confidence})" for t in v.topics],
+                                "labels_dropped": rejected + low}
         print(f"classified {min(i + BATCH, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
     return {"spend": spend.as_dict(), "problems": problems}
 

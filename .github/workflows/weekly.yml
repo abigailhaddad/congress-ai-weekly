@@ -33,7 +33,7 @@ on:
         default: false
 
 permissions:
-  contents: write   # commits state/ and exploration/ (scheduled runs) and posts/ (real sends)
+  contents: write   # commits lists/ (every run that writes an email), state/ and exploration/ (scheduled runs), posts/ (real sends)
   issues: write     # screen proposals from exploration (never edits the patterns itself)
 
 concurrency:
@@ -105,7 +105,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/ posts/ exploration/ 2>/dev/null || true
+          git add state/ posts/ exploration/ lists/ 2>/dev/null || true
           if git diff --cached --quiet; then echo "Nothing to save."; exit 0; fi
           git commit -m "State and posts: $(git diff --cached --name-only | tr '\n' ' ')"
           for attempt in 1 2 3 4 5; do
