@@ -192,6 +192,16 @@ def action_phrase(b: dict) -> str:
         return "was marked up in committee"
     if b.get("section") == "new":
         return "was introduced"
+    if r == 58:
+        return "cleared a cloture vote" if re.match(r"Cloture", t, re.I) else "was taken up on the floor"
+    if r == 50:
+        return f"was considered on the {chamber} floor" if chamber else "was considered on the floor"
+    if r == 40:
+        return "was placed on the calendar"
+    if r == 20 and re.search(r"Received in the (House|Senate)", t):
+        return f"was received in the {re.search(r'Received in the (House|Senate)', t).group(1)}"
+    if r == 20:
+        return "was referred to committee"
     return "saw floor or committee action"
 
 

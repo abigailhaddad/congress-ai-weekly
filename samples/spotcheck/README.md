@@ -25,3 +25,15 @@ Record: "AI Chips" (CREC-2026-11-16-pt1-PgS5674-2, 172 Cong. Rec. S5674; and CRE
 S5829). GovInfo's MODS lists one speaking member, Charles E. Schumer, party D, state NY; the section is a
 continuation of his remarks with no speaker line of its own. The first version of the attribution code
 returned no speaker for it; it now attributes such sections to the sole listed speaking member (test added).
+
+# Spot check, Federal hiring in Congress, week of 2026-11-16 (checked 2026-11-28)
+
+Same method: GPO BILLSTATUS XML (saved here) against the pipeline's fields.
+
+| item | title | sponsor (BILLSTATUS -> pipeline) | introduced | actions Nov 16–22 |
+|---|---|---|---|---|
+| S. 3296 | match | Sen. Collins, Susan M. [R-ME] -> Sen. Susan Collins (R-ME) | 2025-12-02, match | 5 distinct, same 5 (passed Senate by UC Nov 16; message, received in House, held at desk Nov 17) |
+| H.R. 11042 | match | Rep. Goodlander, Maggie [D-NH-2] -> Rep. Maggie Goodlander (D-NH) | 2026-11-17, match | introduced; referred to Armed Services and Oversight: same 2 |
+| H.R. 11114 | match | Rep. Pocan, Mark [D-WI-2] -> Rep. Mark Pocan (D-WI) | 2026-11-19, match | introduced; referred to House Administration and T&I: same 2 |
+
+The email shows at most two of a bill's actions; the full set above is what the pipeline holds.

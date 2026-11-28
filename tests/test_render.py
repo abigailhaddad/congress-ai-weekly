@@ -129,3 +129,8 @@ def test_house_suspension_passage_names_the_house_and_also_list_is_by_significan
           "meetings": [], "record": [speech(9, centrality="substantial part")]}
     _, also, _ = render.select(wk)
     assert [x["id"] for x in also] == ["119-hr-2", "119-hr-1", "CREC-9"]
+
+
+def test_lower_rank_actions_get_specific_phrases():
+    assert render.action_phrase(bill(1, actions=[{"date": "2026-11-18", "text": "Received in the Senate."}])) == "was received in the Senate"
+    assert render.action_phrase(bill(2, actions=[{"date": "2026-11-20", "text": "Placed on Senate Legislative Calendar under General Orders. Calendar No. 728."}])) == "was placed on the calendar"
