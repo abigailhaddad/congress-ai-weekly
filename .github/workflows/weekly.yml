@@ -1,5 +1,5 @@
 # Builds the weekly Congress emails for the Federal Data Stories newsletter. The Tuesday schedule runs both topics,
-# congress-ai ("AI news in Congress") and congress-workforce ("Federal workforce in Congress"), as separate matrix jobs,
+# congress-ai and congress-workforce (names and tags in config/<slug>.yaml), as separate matrix jobs,
 # each with its own concurrency queue. A manual dispatch runs the one topic chosen.
 # Each topic's screen is in src/congress_ai/topics/, its prompt, labels, model and cap in config/<slug>.yaml.
 #

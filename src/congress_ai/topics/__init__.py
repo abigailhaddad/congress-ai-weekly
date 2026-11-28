@@ -1,6 +1,6 @@
 """Topics: one module per email, sharing the whole pipeline.
 
-A topic has two files:
+A topic has two files (the words both topics share are in config/text.yaml, read here as TEXT):
 - topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
 - config/<slug>.yaml: the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
   label set (definitions and the regex each label's quote must match), label priority and the lead rules.
@@ -41,6 +41,8 @@ def load_config(slug: str) -> dict:
             "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n")}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"
+# The words both emails share (section headings, the lead, the subject line, the full list): config/text.yaml.
+TEXT = yaml.safe_load((CONFIG_DIR / "text.yaml").read_text(encoding="utf-8"))
 
 
 @dataclass

@@ -28,11 +28,12 @@ from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe
                                       meeting_link_text)
 
 from . import classify
-from .topics import active
+from .topics import TEXT, active
 
 _EASTERN = ZoneInfo("America/New_York")
 
-CHAMBER = {"HOUSE": "House", "SENATE": "Senate", "EXTENSIONS": "Extensions of Remarks"}
+CHAMBER = TEXT["chambers"]
+L, LINES = TEXT["lead"], TEXT["lines"]          # every word below is in config/text.yaml
 
 
 def week_label(start: dt.date) -> str:
@@ -310,16 +311,16 @@ def action_phrase(b: dict) -> str:
     r = action_rank(t)
     p = plain_action(a, b) if a else None
     if b.get("section") == "new" and r < 68:
-        return "was introduced"
+        return L["introduced"]
     if r >= 90 and p:
         return lower_first(p)
     if r == 72:
-        return "was approved in committee" if re.search(r"ordered to be reported", t, re.I) else "was reported by committee"
+        return L["approved_in_committee"] if re.search(r"ordered to be reported", t, re.I) else L["reported_by_committee"]
     if r == 68:
-        return "was marked up in committee"
+        return L["marked_up"]
     if p:
         return lower_first(p)
-    return "saw action"
+    return L["saw_action"]
 
 
 def can_lead(x: dict) -> bool:
@@ -348,12 +349,12 @@ def lead_item(featured: list[dict]) -> dict | None:
 
 def _action_clause(p: str) -> str:
     """'Approved by the X Committee.' -> 'was approved by the X Committee'; 'Passed the Senate, 62–33.' -> 'passed ...'."""
-    p = re.sub(r", with changes$", " with changes", p.rstrip("."))
+    p = re.sub(re.escape(actions.T["approved_changes"]) + "$", actions.T["with_changes"], p.rstrip("."))
     if re.match(r"(Approved|Reported|Signed|Sent|Placed|Received|Referred|Introduced|Debated)\b", p):
-        return "was " + p[:1].lower() + p[1:]
+        return L["was"] + p[:1].lower() + p[1:]
     if re.match(r"(Passed|Became|Agreed)\b", p):
         return p[:1].lower() + p[1:]
-    return "saw action: " + lower_first(p)
+    return L["saw_action_colon"] + lower_first(p)
 
 
 def lead(featured: list[dict], year: int | None = None) -> str:
@@ -365,21 +366,22 @@ def lead(featured: list[dict], year: int | None = None) -> str:
     summary = esc(x["verdict"]["summary"])
     if x["kind"] == "bill":
         st = short_title(x)
-        who = f" from {esc(x['sponsor'])}" if x.get("sponsor") else ""
+        who = L["sponsor"].format(sponsor=esc(x["sponsor"])) if x.get("sponsor") else ""
         name = link(x["label"], x["url"]) + (f", {esc(st)}{who}," if st else (f",{who}," if who else ""))
         if x.get("section") == "new":
-            return f"New this week: {name} introduced {short_date(x.get('introduced'), year)}. {summary}".replace(",,", ",")
+            return L["new_bill"].format(name=name, date=short_date(x.get("introduced"), year),
+                                        summary=summary).replace(",,", ",")
         a = top_action(x)
         clause = _action_clause(plain_action(a, x)) if a else action_phrase(x)
-        when = f" on {short_date(a['date'], year)}" if a else " this week"
+        when = L["on_date"].format(date=short_date(a["date"], year)) if a else L["this_week"]
         return f"{name} {esc(clause)}{when}. {summary}"
     if x.get("committees"):
         short, sub = committee_short(x["committees"][0])
-        com = f"A {short} subcommittee" if sub else short
+        com = L["subcommittee"].format(committee=short) if sub else short
     else:
-        com = "A committee"
-    return (f"{esc(com)} held a {meeting_kind(x)} on {short_date(x['date'], year)}: {esc(meeting_desc(x))} "
-            f"({link(meeting_link_text(x), x['url'])}). {summary}")
+        com = L["committee"]
+    return L["meeting"].format(committee=esc(com), kind=meeting_kind(x), date=short_date(x["date"], year),
+                               desc=esc(meeting_desc(x)), link=link(meeting_link_text(x), x["url"]), summary=summary)
 
 
 # ---------------------------------------------------------------- hearings and markups
@@ -399,9 +401,9 @@ def bill_line(b: dict, year: int, actions: bool = True) -> str:
     if b.get("sponsor"):
         bits.append(esc(b["sponsor"]))
     if b.get("section") == "new":
-        bits.append(f"introduced {short_date(b.get('introduced'), year)}")
+        bits.append(LINES["introduced"].format(date=short_date(b.get("introduced"), year)))
     elif b.get("section") == "late":
-        bits.append(f"text published {short_date(b.get('text_issued'), year)}")
+        bits.append(LINES["text_published"].format(date=short_date(b.get("text_issued"), year)))
     line = " · ".join(bits)
     if actions and b.get("section") == "moved":
         line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in top_actions(b))
@@ -414,8 +416,8 @@ def committees_shown(names: list[str]) -> str:
     out = []
     for n in names:
         short, sub = committee_short(n)
-        shown = f"{short} (subcommittee)" if sub else short
-        if shown not in out and not (sub is False and f"{short} (subcommittee)" in out):
+        shown = LINES["subcommittee"].format(committee=short) if sub else short
+        if shown not in out and not (sub is False and LINES["subcommittee"].format(committee=short) in out):
             out.append(shown)
     return "; ".join(out)
 
@@ -433,14 +435,16 @@ def meeting_line(m: dict, year: int, bills_by_label: dict | None = None, full_na
 def record_line(s: dict, year: int) -> str:
     who = ""
     if s.get("speaker"):
-        who = esc(s["speaker"]["label"]) + (" (printed in the Record)" if s["speaker"].get("inserted") else "") + ", "
+        who = esc(s["speaker"]["label"]) + (LINES["printed_in_record"] if s["speaker"].get("inserted") else "") + ", "
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
     title = nice_case(s.get("title") or "")
     am = AMENDMENT_TITLE.match(title)
     if am:
-        title = f"{am.group(1).capitalize()} Amendment {am.group(2)}" if am.group(1) else "Amendments"
+        title = (LINES["amendment"].format(chamber=am.group(1).capitalize(), number=am.group(2)) if am.group(1)
+                 else LINES["amendments"])
     head = "" if GENERIC_TITLE.match(title) else f": {esc(truncate(title))}"
-    return f"{who}{esc(where)} floor, {short_date(s['date'], year)}{head} ({link('Congressional Record', s['url'])})"
+    return (f"{who}{LINES['floor'].format(chamber=esc(where))}, {short_date(s['date'], year)}{head} "
+            f"({link(LINES['record_link'], s['url'])})")
 
 
 def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False) -> str:
@@ -463,11 +467,11 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
     tag = ""                                            # no topic labels in the email (Abigail)
     if x["kind"] == "bill":
         if x.get("section") == "new":
-            when = f"introduced {short_date(x.get('introduced'), year)}"
+            when = LINES["introduced"].format(date=short_date(x.get("introduced"), year))
         else:
             a = top_action(x)
             when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a, x))}" if a else ""
-        na = " · text not yet available" if not x.get("has_text", True) else ""
+        na = LINES["no_text"] if not x.get("has_text", True) else ""
         st = short_title(x)
         return f"- {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "") + f" · {esc(when)}{na}{tag}"
     if x["kind"] == "meeting":
@@ -493,11 +497,12 @@ def coming_up_block(x: dict) -> list[str]:
     return upcoming.coming_up_block(x, x["verdict"]["summary"], active().groups)
 
 
-SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
-            ("Hearings and markups", lambda x: x["kind"] == "meeting"),
-            ("New bills", lambda x: x["kind"] == "bill" and x.get("section") == "new"),
-            ("On the floor", lambda x: x["kind"] == "record"),
-            ("Found this week, dated earlier", lambda x: x["kind"] == "bill" and x.get("section") == "late")]
+_S = TEXT["sections"]
+SECTIONS = [(_S["moved"], lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
+            (_S["meetings"], lambda x: x["kind"] == "meeting"),
+            (_S["new"], lambda x: x["kind"] == "bill" and x.get("section") == "new"),
+            (_S["floor"], lambda x: x["kind"] == "record"),
+            (_S["late"], lambda x: x["kind"] == "bill" and x.get("section") == "late")]
 
 
 def _bills_by_label(wk: dict) -> dict:
@@ -522,10 +527,10 @@ def body(start: dt.date, wk: dict) -> str:
     shown = {x.get("bill_key") or x["id"] for x in featured}
     cu = coming_up(wk, shown)
     if cu:
-        out += ["## Coming up", ""] + [l for x in cu for l in coming_up_block(x)] + [""]
+        out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x)] + [""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
-        out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
+        out += [TEXT["unreviewed"], ""]
     from .topics import REPO_URL
     out += [footer(active().site + "#how", REPO_URL)]   # one line
     return "\n".join(out)
@@ -538,15 +543,15 @@ def full_list(start: dt.date, wk: dict) -> str:
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
-    out = [f"# {active().TAG}: everything kept, week of {week_label(start)}, {year}", "",
-           "Every item Claude kept from the keyword screen and the exploration sample, most significant first. "
-           f"How it is made: {active().site}#how", ""]
+    F = TEXT["full_list"]
+    out = [F["title"].format(tag=active().TAG, week=week_label(start), year=year), "",
+           F["intro"].format(how=active().site + "#how"), ""]
     for x in kept:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
         summ = x["verdict"].get("summary")
         out.append(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
-                   + (" · *found outside the usual search*" if x.get("pool") else "")
+                   + (F["outside_search"] if x.get("pool") else "")
                    + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
     if up:
@@ -559,10 +564,10 @@ def full_list(start: dt.date, wk: dict) -> str:
                                             + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""),
                                             active().groups))
     if unrev:
-        out += ["", "## Passed the keyword screen, not reviewed", ""]
-        out += [f"- {link(x.get('label') or 'item', x['url'])} {esc(truncate(x['title']))}" for x in unrev]
+        out += ["", F["unreviewed"], ""]
+        out += [f"- {link(x.get('label') or F['item'], x['url'])} {esc(truncate(x['title']))}" for x in unrev]
     return "\n".join(out) + "\n"
 
 
 def subject(start: dt.date) -> str:
-    return f"{active().TAG}: week of {week_label(start)}"
+    return TEXT["subject"].format(tag=active().TAG, week=week_label(start))

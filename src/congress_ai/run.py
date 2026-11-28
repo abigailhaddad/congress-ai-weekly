@@ -1,4 +1,4 @@
-"""Build (and optionally send) one week's "AI news in Congress" email.
+"""Build (and optionally send) one week's email for one topic (its name and tag: config/<slug>.yaml).
 
     congress-ai --topic congress-ai --week 2026-11-16 --mode dry-run --out out/
 
@@ -243,7 +243,7 @@ def main(argv=None) -> int:
             mode = "draft"
     if mode != "dry-run":
         from topic_mail import send
-        subject = ("[Example] " if a.example else "") + e["subject"]
+        subject = (topics.TEXT["example_prefix"] if a.example else "") + e["subject"]
         edition = f"{start}-example" if a.example else str(start)
         r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
         print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
@@ -264,7 +264,7 @@ def approved_example(tag: str, start: dt.date, finder=None) -> tuple[str, str]:
         raise SystemExit(f"expected one Buttondown example draft for {tag} {start}, found {len(found)}")
     e = found[0]
     body = re.sub(r"^\s*<!--\s*buttondown-editor-mode:[^>]*-->\s*", "", e.get("body") or "")   # Buttondown's editor marker
-    return re.sub(r"^\[Example\]\s*", "", e.get("subject") or ""), body
+    return re.sub(r"^" + re.escape(topics.TEXT["example_prefix"].strip()) + r"\s*", "", e.get("subject") or ""), body
 
 
 def posts_sent(r: dict) -> bool:

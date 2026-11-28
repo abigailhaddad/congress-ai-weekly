@@ -1,0 +1,59 @@
+# The words of both Congress emails (congress-ai and congress-workforce) and of their full lists, in one place.
+# render.py and run.py read this file; edit it here. {placeholders} are filled by code; leading and trailing spaces
+# inside quotes matter. Each topic's name, which is also its Buttondown tag, is `tag` in config/<slug>.yaml and fills
+# {tag}. Plain-English actions, Coming up and the footer line are shared with tracker-weekly and live in
+# congress-common (src/congress_common/text.yaml).
+
+subject: "{tag}: week of {week}"
+example_prefix: "[Example] "               # test copies and example drafts
+
+# Section headings, in the order the email shows them.
+sections:
+  moved: Bills that moved
+  meetings: Hearings and markups
+  new: New bills
+  floor: On the floor
+  late: Found this week, dated earlier
+unreviewed: Some items that passed the keyword screen were not reviewed this week.
+
+# The opening line.
+lead:
+  new_bill: "New this week: {name} introduced {date}. {summary}"
+  sponsor: " from {sponsor}"
+  on_date: " on {date}"
+  this_week: " this week"
+  subcommittee: "A {committee} subcommittee"
+  committee: A committee
+  meeting: "{committee} held a {kind} on {date}: {desc} ({link}). {summary}"
+  # what happened to a bill, when its action is not shown as is
+  introduced: was introduced
+  approved_in_committee: was approved in committee
+  reported_by_committee: was reported by committee
+  marked_up: was marked up in committee
+  saw_action: saw action
+  was: "was "                               # before an action such as "approved by Senate Commerce"
+  saw_action_colon: "saw action: "
+
+# Item lines.
+lines:
+  introduced: "introduced {date}"
+  text_published: "text published {date}"
+  no_text: " · text not yet available"
+  subcommittee: "{committee} (subcommittee)"
+  printed_in_record: " (printed in the Record)"
+  floor: "{chamber} floor"
+  record_link: Congressional Record
+  amendment: "{chamber} Amendment {number}"
+  amendments: Amendments
+chambers:                                   # Congressional Record sections by GovInfo's chamber code
+  HOUSE: House
+  SENATE: Senate
+  EXTENSIONS: Extensions of Remarks
+
+# The full list (lists/<slug>/<week>.md).
+full_list:
+  title: "# {tag}: everything kept, week of {week}, {year}"
+  intro: "Every item Claude kept from the keyword screen and the exploration sample, most significant first. How it is made: {how}"
+  outside_search: " · *found outside the usual search*"
+  unreviewed: "## Passed the keyword screen, not reviewed"
+  item: item                                # link text for an item with no label

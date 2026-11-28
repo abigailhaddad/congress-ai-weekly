@@ -11,7 +11,8 @@ Two weekly emails for the Federal Data Stories newsletter: AI news from Congress
 
 - [Workflow](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/.github/workflows/weekly.yml): schedule, send gate and run options.
 - Keyword screens: [AI news](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/ai.py), [federal workforce](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/hiring.py).
-- What Claude is told, the labels and the limits: [AI news](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-ai.yaml), [federal workforce](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-workforce.yaml).
+- What Claude is told, the labels and the limits, and each topic's name: [AI news](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-ai.yaml), [federal workforce](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-workforce.yaml).
+- The email's words: [both topics](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/text.yaml); plain-English actions, Coming up and the footer line are shared with tracker-weekly in [congress-common](https://github.com/abigailhaddad/congress-common/blob/main/src/congress_common/text.yaml).
 - [Fetching](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/week.py), [classification and checks](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/classify.py), [the email](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/render.py), [exploration sampling](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/explore.py).
 - Everything kept each week: [full lists](https://github.com/abigailhaddad/congress-ai-weekly/tree/main/lists).
 
