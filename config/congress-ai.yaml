@@ -37,8 +37,8 @@ labels:
   definition: 'Cybersecurity of networks and critical infrastructure: CISA, cyber incident reporting (CIRCIA), ransomware, attacks on telecom, grid, water, health or other systems.'
   quote_must_match: cyber|critical infrastructure|ransomware|malware|hack|intrusion|\bCISA\b|incident|telecommunications|communications (?:networks?|infrastructure)|network security|vulnerabilit|information sharing
 - name: Biosecurity and DNA synthesis
-  definition: 'Biological threats to people: pathogens, biological weapons, gene or DNA synthesis screening, biodefense, pandemic preparedness. Not routine animal health or agriculture programs.'
-  quote_must_match: bio(?:security|safety|defense|logical weapons?|terror\w*|weapons?|logical threats?|technology)|pathogen|gene synthesis|\bDNA\b|nucleic|pandemic|select agents?|gain[- ]of[- ]function|dual[- ]use|agroterror|outbreak
+  definition: 'Controls on dangerous pathogens and biological weapons: gene or DNA synthesis screening, select agents, gain-of-function and dual-use research, lab biosafety and biosecurity rules, and biodefense against deliberate or accidental release. Not general public health, vaccine, influenza or pandemic-preparedness programs, routine disease surveillance, or animal health and agriculture programs.'
+  quote_must_match: bio(?:security|safety|defense|logical weapons?|terror\w*|weapons?|logical threats?)|pathogen|gene synthesis|\bDNA\b|nucleic|select agents?|gain[- ]of[- ]function|dual[- ]use|agroterror
 - name: Deepfakes
   definition: Synthetic or digitally manipulated media, digital replicas or forgeries, impersonation of a person's voice or likeness by technical means.
   quote_must_match: deep ?fakes?|digital (?:replica|forger)|synthetic media|manipulated|digitally altered|forger|impersonat|voice clon|likeness|intimate visual depiction|computer-generated

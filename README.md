@@ -26,4 +26,4 @@ congress-ai --topic congress-ai --mode dry-run --out out/
 
 ## License
 
-No license file has been added.
+[MIT](LICENSE).

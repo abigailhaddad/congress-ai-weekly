@@ -156,3 +156,13 @@ def test_failed_description_gets_one_retry_with_the_reason(monkeypatch):
     replies = iter([answer("Lets the Secretary appoint staff."), answer("Lets the Secretary appoint staff again.")])
     res = classify.classify([item], cap=1.0)
     assert item["verdict"]["summary"] is None and res["description_retry"]["still_failed"] == 1
+
+
+def test_biosecurity_label_excludes_general_public_health():
+    topics.use("congress-ai")
+    flu = "Strategies that increase seasonal influenza vaccination rates will also improve pandemic readiness."
+    assert classify.check_labels(["Biosecurity and DNA synthesis"], flu, "X")[0] == []
+    synth = "gene synthesis screening of orders and customers is immediately needed to mitigate risk"
+    assert classify.check_labels(["Biosecurity and DNA synthesis"], synth, "X")[0] == ["Biosecurity and DNA synthesis"]
+    assert "Not general public health, vaccine, influenza or pandemic-preparedness programs" in \
+        topics.get("congress-ai").LABELS["Biosecurity and DNA synthesis"][0]
