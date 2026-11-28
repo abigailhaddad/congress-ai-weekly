@@ -1,4 +1,4 @@
-"""Topic: Federal hiring in Congress (slug congress-hiring). Wednesday email.
+"""Topic: Federal hiring in Congress (slug congress-hiring). Tuesday email.
 
 Changes to how the federal government hires and manages its civilian workforce: hiring authorities (direct
 hire, excepted service, Pathways, term and temporary appointments, agency-specific authorities in big bills),

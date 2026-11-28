@@ -6,7 +6,7 @@
 # promote_labels: items with these labels are never a passing mention.
 slug: congress-hiring
 tag: Federal hiring in Congress
-schedule: Wednesdays 21:00 UTC
+schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low
 cap_usd_per_week: 3.0

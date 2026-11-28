@@ -1,10 +1,10 @@
-# Builds the weekly Congress emails for the Federal Data Stories newsletter, one topic per run:
-#   congress-ai      "AI safety in Congress"       Tuesdays 21:00 UTC
-#   congress-hiring  "Federal hiring in Congress"  Wednesdays 21:00 UTC
-# Both share the pipeline; each topic's patterns, labels and prompt wording are in src/congress_ai/topics/.
+# Builds the weekly Congress emails for the Federal Data Stories newsletter. The Tuesday schedule runs both topics,
+# congress-ai ("AI safety in Congress") and congress-hiring ("Federal hiring in Congress"), as separate matrix jobs,
+# each with its own concurrency queue. A manual dispatch runs the one topic chosen.
+# Each topic's screen is in src/congress_ai/topics/, its prompt, labels, model and cap in config/<slug>.yaml.
 #
-# Secrets: CONGRESS_API_KEY (api.data.gov key, also used for GovInfo); ANTHROPIC_API_KEY (claude-opus-5-5 classifies
-# screened items, capped per run: src/congress_ai/classify.py CAP_USD); BUTTONDOWN_API_KEY (draft/send only);
+# Secrets: CONGRESS_API_KEY (api.data.gov key, also used for GovInfo); ANTHROPIC_API_KEY (Claude classifies screened
+# items, capped per run in config/<slug>.yaml); BUTTONDOWN_API_KEY (draft/send only);
 # PREVIEW_TO (example runs: the only address a test copy goes to).
 # out/<topic>/<week>.md is the email, <week>.json the counts/spend/problems, <week>.items.json every screened item
 # with Claude's verdict; all are uploaded as a run artifact.
@@ -15,8 +15,7 @@ name: Weekly Congress topics
 # otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead.
 on:
   schedule:
-    - cron: "0 21 * * 2"   # congress-ai
-    - cron: "0 21 * * 3"   # congress-hiring
+    - cron: "0 21 * * 2"   # both topics
   workflow_dispatch:
     inputs:
       topic:
@@ -49,14 +48,17 @@ permissions:
   contents: write   # commits lists/ (every run that writes an email), state/ and exploration/ (scheduled runs), posts/ (real sends)
   issues: write     # screen proposals from exploration (never edits the patterns itself)
 
-concurrency:
-  # one queue per topic: GitHub keeps only one pending run per group, so a shared group made a second dispatch
-  # cancel the first one's queued run
-  group: weekly-${{ inputs.topic || github.event.schedule }}
-  cancel-in-progress: false
-
 jobs:
   week:
+    strategy:
+      fail-fast: false   # one topic failing never stops the other
+      matrix:
+        topic: ${{ fromJSON(github.event_name == 'schedule' && '["congress-ai","congress-hiring"]' || format('["{0}"]', inputs.topic)) }}
+    concurrency:
+      # one queue per topic: GitHub keeps only one pending run per group, so a shared group would let one topic's
+      # run cancel the other's queued run
+      group: weekly-${{ matrix.topic }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -65,7 +67,7 @@ jobs:
       BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}
       PYTHONUNBUFFERED: "1"
-      TOPIC: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 21 * * 3' && 'congress-hiring' || 'congress-ai') || inputs.topic }}
+      TOPIC: ${{ matrix.topic }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -115,7 +117,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.TOPIC }}-${{ github.run_id }}
+          name: ${{ matrix.topic }}-${{ github.run_id }}
           path: |
             out/
             out-stderr.log
