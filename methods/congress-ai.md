@@ -1,7 +1,7 @@
-Each week this looks at what Congress did the previous Monday through Sunday: bills that were introduced or moved, committee hearings and markups, and the Congressional Record. Bills, actions and hearings come from Congress.gov; bill text and the Record come from GovInfo.
+Each Tuesday, what Congress did the previous week that might touch AI safety, read broadly: bills, hearings and floor remarks.
 
-A keyword screen picks candidates by topic rather than by the words "AI safety": cybersecurity and critical infrastructure, chips and export controls, the CHIPS Act, data centers, biosecurity, deepfakes, federal IT and AI itself. The patterns are in [the screen file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/ai.py). A small random sample from outside the screen is checked as well, and terms that keep turning up relevant items are proposed for the screen for a person to approve.
-
-Claude, an AI model, reads each candidate, decides whether it is in scope and how central it is, picks labels from a fixed list, writes the one-line description and picks a supporting quote. Everything it is told, the labels and the limits are in [the topic's settings file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-ai.yaml). Code checks that each quote appears word for word in the source and that the names and numbers in each description appear there too, keeps a label only if the quote supports it, and writes every bill number, member name, date and link. Items that fail a check are left out of the email.
-
-Everything kept each week, with the quotes, is in [the full lists](https://github.com/abigailhaddad/congress-ai-weekly/tree/main/lists/congress-ai). [Code](https://github.com/abigailhaddad/congress-ai-weekly).
+- Data: [Congress.gov](https://api.congress.gov) for bills, actions and hearings; [GovInfo](https://www.govinfo.gov) for bill text and the Congressional Record.
+- Keyword screen: [screen file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/ai.py), plus a small random sample from outside it.
+- Claude: [prompt, labels and limits](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/congress-ai.yaml).
+- Checks: [quote, description and label checks](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/classify.py).
+- Full lists: [everything kept each week, with quotes](https://github.com/abigailhaddad/congress-ai-weekly/tree/main/lists/congress-ai).

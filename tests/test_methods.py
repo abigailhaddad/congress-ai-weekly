@@ -30,7 +30,10 @@ def test_methods_page_hard_codes_nothing_that_changes(slug):
     assert len(plain_hits) <= 5, f"looks like a pasted term list: {plain_hits}"   # topic words in prose are fine
     assert not re.search(r"\\b|\(\?[:i-]|\\w", raw), "regex syntax"
     assert f"config/{slug}.yaml" in raw and f"src/congress_ai/topics/" in raw and f"lists/{slug}" in raw
-    assert len(text.split()) < 330
+    assert len(text.split()) < 120
+    lines = [l for l in raw.strip().splitlines() if l.strip()]
+    assert not lines[0].startswith("-") and all(l.startswith("- ") for l in lines[1:])   # one sentence, then bullets
+    assert [l.split(":")[0] for l in lines[1:]] == ["- Data", "- Keyword screen", "- Claude", "- Checks", "- Full lists"]
 
 
 @pytest.mark.parametrize("slug", ["congress-ai", "congress-hiring"])
