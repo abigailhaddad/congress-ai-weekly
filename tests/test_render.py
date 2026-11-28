@@ -370,3 +370,57 @@ def test_lead_item_is_not_repeated_below():
         lead_ids = set(re.findall(r"\[((?:H\.R\.|S\.) \d+)\]", lead))
         rest_ids = set(re.findall(r"\[((?:H\.R\.|S\.) \d+)\]", rest))
         assert lead_ids and not (lead_ids & rest_ids), (lead_ids, rest_ids)
+
+
+# Coming up
+
+import datetime as _dt
+
+
+def upcoming_meeting(i, date, status="Scheduled", centrality="main subject"):
+    return item("meeting", id=f"meeting-senate-{i}", title="Hearings to examine CHIPS Act implementation", date=date,
+                type="Hearing", status=status, chamber="Senate", committees=["Senate Commerce, Science, and Transportation"],
+                url="https://www.congress.gov/event/x", upcoming=True, centrality=centrality,
+                summary="Examines how Commerce is spending CHIPS Act manufacturing funds.")
+
+
+def upcoming_floor(n, week="2026-11-30"):
+    return item("bill", id=f"floor-119-s-{n}", bill_key=f"119-s-{n}", label=f"S. {n}", title="Workers Act",
+                url=f"https://www.congress.gov/bill/119th-congress/senate-bill/{n}", section="upcoming", floor_week=week,
+                upcoming=True, week_actions=[], summary="Lets physician assistants certify federal workers' injury claims.")
+
+
+AS_OF = _dt.datetime(2026, 11, 24, 21, 0, tzinfo=_dt.timezone.utc)
+
+
+def test_coming_up_lists_future_scheduled_items_one_line_each():
+    wk = {**week(), "upcoming": [upcoming_meeting(1, "2026-12-02"), upcoming_floor(3296)], "as_of": AS_OF}
+    body = render.body(START, wk)
+    cu = body.split("## Coming up")[1].split("Written with Claude")[0]
+    assert "- Wed Dec 2 · Senate Commerce, Science, and Transportation · Hearing on CHIPS Act implementation" in cu
+    assert "[Senate hearing](https://www.congress.gov/event/x)" in cu
+    assert "- Week of Nov 30 · House floor · [S. 3296](" in cu
+    assert body.index("## Coming up") < body.index("Written with Claude")
+
+
+def test_past_or_canceled_meetings_never_show_and_empty_section_is_omitted():
+    wk = {**week(), "upcoming": [upcoming_meeting(1, "2026-11-24"),                       # the send day itself: not upcoming
+                                 upcoming_meeting(2, "2026-11-20"),                       # past
+                                 upcoming_meeting(3, "2026-12-02", status="Canceled"),
+                                 upcoming_meeting(4, "2026-12-03", status="Postponed"),
+                                 upcoming_meeting(5, "2026-12-03", centrality="passing mention")], "as_of": AS_OF}
+    assert "Coming up" not in render.body(START, wk)
+
+
+def test_coming_up_floor_bill_already_shown_above_is_not_repeated():
+    wk = {**week(), "upcoming": [upcoming_floor(3741)], "as_of": AS_OF}
+    wk["upcoming"][0]["bill_key"] = "119-hr-3741"   # the same bill is in this week's sections
+    assert "Coming up" not in render.body(START, wk)
+
+
+def test_refresh_drops_a_meeting_canceled_before_send(monkeypatch):
+    from congress_ai import sources, week as weekmod
+    wk = {**week(), "upcoming": [upcoming_meeting(9, "2026-12-02")], "as_of": AS_OF}
+    monkeypatch.setattr(sources, "meeting_detail_fresh", lambda m: {"meetingStatus": "Canceled"})
+    assert weekmod.refresh_upcoming(wk) == ["meeting-senate-9: Scheduled -> Canceled"]
+    assert "Coming up" not in render.body(START, wk)

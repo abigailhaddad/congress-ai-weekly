@@ -155,6 +155,50 @@ def meeting_url(m: dict) -> str:
 
 # ---------------------------------------------------------------- Congressional Record (GovInfo)
 
+def meeting_detail_fresh(m: dict) -> dict:
+    """The meeting as Congress.gov has it right now (no cache): used to re-check status before a send."""
+    return http.get(f"{API}/committee-meeting/{m.get('congress')}/{str(m.get('chamber')).lower()}/{m.get('eventId')}",
+                    {"format": "json"}, key="congress").get("committeeMeeting") or {}
+
+
+# ---------------------------------------------------------------- House floor schedule (docs.house.gov)
+
+FLOOR_URL = "https://docs.house.gov/floor/Download.aspx?file=/billsthisweek/{d:%Y%m%d}/{d:%Y%m%d}.xml"
+LEGIS = re.compile(r"^(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.|H\.\s?Con\.\s?Res\.|S\.\s?Con\.\s?Res\.)\s*(\d+)")
+LEGIS_TYPE = {"H.R.": "hr", "S.": "s", "H.Res.": "hres", "S.Res.": "sres", "H.J.Res.": "hjres", "S.J.Res.": "sjres",
+              "H.Con.Res.": "hconres", "S.Con.Res.": "sconres"}
+
+
+def house_floor_week(monday: dt.date, as_of_eastern: dt.datetime, congress: int) -> list[dict]:
+    """Bills on the Majority Leader's weekly schedule for the week starting monday, as the schedule stood at
+    as_of_eastern (naive Eastern time): items added by then and not removed by then. [] if not published."""
+    try:
+        raw = http.get(FLOOR_URL.format(d=monday))
+    except http.NotFound:
+        return []
+    if not isinstance(raw, str) or "<floorschedule" not in raw:
+        return []
+    root = ET.fromstring(raw)
+    out = []
+    for cat in root.iter("category"):
+        for it in cat.iter("floor-item"):
+            add = it.get("add-date") or ""
+            rem = it.get("remove-date") or ""
+            if add and dt.datetime.fromisoformat(add[:19]) > as_of_eastern:
+                continue
+            if rem and dt.datetime.fromisoformat(rem[:19]) <= as_of_eastern:
+                continue
+            m = LEGIS.match((it.findtext("legis-num") or "").strip())
+            if not m:
+                continue
+            t = LEGIS_TYPE.get(re.sub(r"\s+", "", m.group(1)))
+            if not t:
+                continue
+            out.append({"key": bill_key(congress, t, m.group(2)), "floor_text": " ".join((it.findtext("floor-text") or "").split()),
+                        "category": cat.get("type"), "week": str(monday)})
+    return out
+
+
 NS = {"m": "http://www.loc.gov/mods/v3"}
 
 

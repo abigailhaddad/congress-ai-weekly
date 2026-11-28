@@ -84,7 +84,7 @@ def save_state(p: Path, state: dict, wk: dict, start: dt.date, as_of: dt.datetim
 
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
-    items = wk["bills"] + wk["meetings"] + wk["record"]   # Record last: if the cap binds, it binds there
+    items = wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"]   # Record last: if the cap binds, it binds there
 
     # exploration: a seeded sample of what the screen passed over (explore.py)
     explored = []
@@ -215,6 +215,13 @@ def main(argv=None) -> int:
         print(json.dumps({"example_post": str(p)}))
         return 0
     mode = a.mode
+    if mode in ("send", "draft") and e["week"].get("upcoming"):
+        # Coming up: re-check meeting status right before saving or sending; canceled or postponed ones drop out
+        changed = week.refresh_upcoming(e["week"])
+        if changed:
+            print(json.dumps({"coming_up_rechecked": changed}), file=sys.stderr)
+            e["body"] = render.body(start, e["week"])
+            stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     if mode == "send":
         why = []
         if e["meta"]["fetch_errors"]:

@@ -18,8 +18,12 @@ import html
 import re
 from urllib.parse import quote as urlquote
 
+from zoneinfo import ZoneInfo
+
 from . import classify
 from .topics import active
+
+_EASTERN = ZoneInfo("America/New_York")
 
 CHAMBER = {"HOUSE": "House", "SENATE": "Senate", "EXTENSIONS": "Extensions of Remarks"}
 TITLE_MAX = 90
@@ -383,8 +387,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     """(featured, also, list_only): featured get a bullet; also (bills and meetings that mention the topics in
     passing) get one line under "Also mentioned"; list_only (Record sections that are procedural, passing,
     or duplicate a listed bill) appear only in the full list."""
-    kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
-                  key=order_key)
+    kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"
+                   and not x.get("upcoming")], key=order_key)
     bills = [x for x in kept if x["kind"] == "bill"]
     featured, also, list_only = [], [], []
     for x in kept:
@@ -505,6 +509,8 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
     nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
     those whose own words match the topic's screen."""
     title = " ".join((m.get("title") or "").split())
+    title = re.sub(r"(?i)^hearings? to examine (?:the )?", "Hearing on ", title)       # Senate listing style
+    title = re.sub(r"(?i)^business meeting to consider ", "Markup of ", title)
     if len(title) <= TITLE_MAX:
         return title
     t = active()
@@ -598,6 +604,45 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
     return f"- {record_line(x, year)}{tag}"
 
 
+def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
+    """Coming up items worth a line: kept, main subject or substantial part, a checked description, a passing quote
+    and a label; meetings still Scheduled and dated after the send; floor bills not already shown above."""
+    as_of = wk.get("as_of")
+    today = as_of.astimezone(_EASTERN).date() if as_of else None
+    out = []
+    for x in wk.get("upcoming", []):
+        v = x.get("verdict") or {}
+        if v.get("status") != "kept" or v.get("centrality") not in ("main subject", "substantial part"):
+            continue
+        if not v.get("summary") or not v.get("topics") or v.get("quote_from") not in (None, "claude"):
+            continue
+        if x["kind"] == "meeting":
+            if str(x.get("status") or "").lower() != "scheduled":
+                continue
+            if today and dt.date.fromisoformat(x["date"]) <= today:
+                continue
+        elif shown and x.get("bill_key") in shown:
+            continue
+        out.append(x)
+    return sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"]))
+
+
+def coming_up_block(x: dict) -> list[str]:
+    summary = esc(x["verdict"]["summary"])
+    if x["kind"] == "meeting":
+        d = dt.date.fromisoformat(x["date"])
+        com = x["committees"][0] if x.get("committees") else (x.get("chamber") or "")
+        kind = meeting_kind(x).capitalize()
+        desc = meeting_desc(x)
+        what = desc if desc.lower().startswith(("markup", "nomination", "hearing", "including")) else f"{kind}: {desc}"
+        line = f"- {d:%a} {d:%b} {d.day} · {esc(com)} · {esc(what)} ({link(meeting_link_text(x), x['url'])})"
+    else:
+        w = dt.date.fromisoformat(x["floor_week"])
+        st = short_title(x)
+        line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
+    return [f"{line}  \n  {summary}"]
+
+
 SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
             ("Hearings and markups", lambda x: x["kind"] == "meeting"),
             ("New bills", lambda x: x["kind"] == "bill" and x.get("section") == "new"),
@@ -624,6 +669,10 @@ def body(start: dt.date, wk: dict) -> str:
         if xs:
             out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
     # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
+    shown = {x.get("bill_key") or x["id"] for x in featured}
+    cu = coming_up(wk, shown)
+    if cu:
+        out += ["## Coming up", ""] + [l for x in cu for l in coming_up_block(x)] + [""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
@@ -649,6 +698,13 @@ def full_list(start: dt.date, wk: dict) -> str:
         out.append(f"- {line_for(x, year, bl)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
                    + (" · *found outside the usual search*" if x.get("pool") else "")
                    + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
+    up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
+    if up:
+        out += ["", "## Coming up", ""]
+        out += [f"- {x.get('date') or 'week of ' + str(x.get('floor_week'))} · {esc(x.get('label') or meeting_desc(x))} · "
+                f"{esc(x.get('status') or 'House floor')} · *{esc(x['verdict'].get('centrality') or '')}*"
+                + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
+                + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else "") for x in up]
     if unrev:
         out += ["", "## Passed the keyword screen, not reviewed", ""]
         out += [f"- {link(x.get('label') or 'item', x['url'])} {esc(truncate(x['title']))}" for x in unrev]
