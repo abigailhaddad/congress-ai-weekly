@@ -12,7 +12,7 @@ effort: low
 cap_usd_per_week: 3.0
 batch_size: 8
 scope: a weekly email on congressional activity that might touch AI safety, read broadly
-keep_rule: 'keep: true if any passage is in scope, even a passing mention. When unsure, keep it.'
+keep_rule: 'keep: true if any passage is in scope, even a passing mention. When unsure, keep it. Federal IT modernization, cloud and software projects are in scope only when AI is involved (an electronic health record rollout is not). Cybersecurity counts when it concerns critical infrastructure, government networks or cyber incident policy; data-security rules inside a program about something else (how evidence is stored, for example) are a passing mention at most.'
 centrality_examples: |-
   "main subject": the item is mainly about them (a cyber incident reporting bill, a hearing on chip export controls, a floor speech about deepfakes).
     "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a broader item (a cybersecurity title in a defense bill).
@@ -27,9 +27,6 @@ labels:
 - name: AI in government
   definition: Federal agencies' use, purchase or oversight of AI systems. Not IT modernization that doesn't involve AI.
   quote_must_match: artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|algorithm|automated decision|language models?|generative|chief (?:artificial intelligence|ai) officers?
-- name: Federal IT modernization
-  definition: Federal IT modernization, cloud, software, cybersecurity of agency systems, and the data systems AI runs on.
-  quote_must_match: information technology|(?-i:\bIT\b)|software|cloud|moderniz|data systems?|legacy|chief (?:information|data) officers?|fedramp|digital|electronic health records?|systems? acquisition
 - name: Chip and compute export controls
   definition: Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI models; the Bureau of Industry and Security; supply of advanced chips abroad. Not domestic chip manufacturing (see the CHIPS label), quantum research or general R&D.
   quote_must_match: export|semiconductor|integrated circuits?|\bchips?\b|microelectronic|\bGPUs?\b|lithograph|entity list|bureau of industry|computing (?:power|capacity)|\bcompute\b|supercomput|wafer|fabrication|foundr
@@ -64,7 +61,6 @@ label_priority:
 - AI preemption and state laws
 - Data centers and energy for AI
 - AI in government
-- Federal IT modernization
 - Appropriations language
 lead_labels: null
 lead_substantial_labels: []

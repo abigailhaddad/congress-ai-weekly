@@ -94,6 +94,10 @@ EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel managemen
               "usps": ["postal service"], "ssa": ["social security administration"], "hud": ["housing and urban development"]}
 
 
+UNNAMED = re.compile(r"\b[Tt]he (Commission|Director|Secretary|Administrator|Board|Agency|Chairman|Chair|Department|"
+                     r"Office|Council|Corporation|Institute|Center|Bureau)\b")
+
+
 def check_summary(sentence: str, source: str, title: str, kind: str = "bill") -> tuple[bool, str]:
     """The one-line description passes if it is at most 25 words, every number and every capitalized name or
     acronym in it appears in the source, and it does not just repeat the title. Returns (ok, reason)."""
@@ -101,19 +105,24 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
     if not s:
         return False, "empty"
     if len(s.split()) > 25:
-        return False, "over 25 words"
+        return False, f"{len(s.split())} words, max 25"
     src = norm(source).lower()
     nums = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", norm(source))}
     for n in re.findall(r"\d[\d,]*(?:\.\d+)?", s):
         if n.replace(",", "").rstrip(".") not in nums:
-            return False, f"number {n} not in the text"
+            return False, f"the number {n} is not in the text; use only numbers from the text"
     words = re.findall(r"[A-Za-z][\w'.\-]*", s)
     for i, w in enumerate(words):
         w2 = re.sub(r"['’]s$", "", w.rstrip(".'")).split("-")[0]   # OPM's -> OPM; DOGE-driven -> DOGE
         name_like = w2.isupper() and len(w2) >= 2 or (w2[:1].isupper() and i > 0)
         if name_like and w2 not in SMALL and w2.lower() not in src and \
                 not any(e in src for e in EXPANSIONS.get(w2.lower(), [])):
-            return False, f"name {w2!r} not in the text"
+            return False, f"'{w2}' is not in the text; use only terms from the text"
+    for m in UNNAMED.finditer(s):                     # "the Secretary" without saying which
+        office = m.group(1)
+        if not re.search(rf"\b{office} of\b|\b[A-Z][\w.&'-]* {office}\b", s[:m.end()]) and \
+                not re.match(r"\s+of\b", s[m.end():]):
+            return False, f"'the {office}' does not say which; name the agency or program (for example 'the Energy Secretary')"
     stop = {"the", "and", "for", "of", "to", "a", "an", "in", "on", "by", "bill", "act", "other", "purposes", "its", "with"}
     stems = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 2 and w not in stop}  # noqa: E731
     # Repeating the title only matters for a bill with a short title. A hearing title, or an official
@@ -121,7 +130,7 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
     official = re.match(r"(?i)^(?:to |a bill |an act |a resolution |a joint resolution |a concurrent resolution |making |providing |expressing )", norm(title))
     st, tt = stems(s), stems(norm(title))
     if kind == "bill" and not official and st and tt and len(st & tt) / len(st) > 0.7:
-        return False, "repeats the title"
+        return False, "it repeats the title; say what the bill does instead"
     return True, ""
 
 
@@ -263,9 +272,55 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                 ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])
                 x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
                 if v.what_it_does and not ok_s:
-                    problems.append(f"{x['id']}: description dropped ({why_s}): {v.what_it_does[:80]!r}")
+                    x["verdict"]["summary_problem"] = why_s
         print(f"classified {min(i + batch, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
-    return {"spend": spend.as_dict(), "problems": problems}
+    retry = retry_descriptions([x for x in items if x.get("verdict", {}).get("summary_problem")], spend, problems)
+    return {"spend": spend.as_dict(), "problems": problems, "description_retry": retry}
+
+
+def retry_item_prompt(x: dict) -> str:
+    """The item again, with the opening of its text (where bills name their agency or program) and the reason
+    the first description failed."""
+    head = re.sub(r"\s+", " ", x["source"][:1500]).strip()
+    return (item_prompt(x).replace("</item>", "") + f"\n[opening of the text] {head}\n"
+            f"Your what_it_does was rejected: {x['verdict']['summary_problem']}. "
+            f"Previous attempt: {x['verdict'].get('summary_claude')!r}\n</item>")
+
+
+def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str]) -> dict:
+    """One retry for items whose description failed a check, telling Claude exactly what failed. Only the
+    description is taken from the retry; keep, labels and quote stay from the first answer. An item that
+    still fails keeps no description (one line under Also mentioned)."""
+    out = {"retried": len(failed), "fixed": 0, "still_failed": 0}
+    batch = active().BATCH
+    for i in range(0, len(failed), batch):
+        chunk = failed[i:i + batch]
+        prompt = ("These items were classified already. Return a verdict for each with a corrected what_it_does; "
+                  "the other fields may repeat your earlier answer.\n\n" + "\n\n".join(retry_item_prompt(x) for x in chunk))
+        got = {}
+        if spend.usd + spend.estimate(prompt) <= spend.cap:
+            try:
+                r = _call(prompt)
+                spend.add(r.usage)
+                if r.stop_reason != "refusal" and r.parsed_output is not None:
+                    got = {v.id: v for v in r.parsed_output.verdicts}
+            except Exception as exc:  # noqa: BLE001
+                problems.append(f"description retry failed: {type(exc).__name__}: {exc}")
+        for x in chunk:
+            v = got.get(x["id"])
+            first = x["verdict"].pop("summary_problem")
+            if v is not None:
+                ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])
+            else:
+                ok_s, why_s = False, "no retry answer"
+            x["verdict"]["summary_retry"] = v.what_it_does if v is not None else None
+            if ok_s:
+                x["verdict"]["summary"] = v.what_it_does.strip()
+                out["fixed"] += 1
+            else:
+                out["still_failed"] += 1
+                problems.append(f"{x['id']}: description dropped after retry ({first}; then {why_s})")
+    return out
 
 
 if __name__ == "__main__":

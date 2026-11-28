@@ -390,6 +390,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     for x in kept:
         if x["verdict"].get("quote_from") not in (None, "claude"):
             list_only.append(x)                         # Claude's quote failed the word-for-word check: not in the email
+        elif not x["verdict"]["topics"]:
+            list_only.append(x)                         # no label survived the quote check: not shown as in scope
         elif x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
             list_only.append(x)
         elif featurable(x):
@@ -492,10 +494,9 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
         seg = title[r.end(): refs[i + 1].start() if i + 1 < len(refs) else len(title)]
         if t.groups(seg):
             label = f"{re.sub(r'\s+', '', r.group(1))} {r.group(2)}"     # the form sources.bill_label writes
-            short = (bills_by_label or {}).get(label)
             screen_hits.append(label)
-            if short:                                    # a bill Claude kept this week: described by its title
-                hits.append(f"{label} ({truncate(short, 45)})")
+            if label in (bills_by_label or {}):          # a bill Claude kept this week; the description says what it is
+                hits.append(label)
     if not hits:
         hits = screen_hits                               # none kept: the bills whose own words match the screen
     noms = [f"{n.group(1)} to be {truncate(n.group(2), 70)}" for n in NOMINEE.finditer(title) if t.groups(n.group(0))]

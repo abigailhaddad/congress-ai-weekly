@@ -148,7 +148,7 @@ BROAD: dict[str, str] = {
 # Labels, prompt wording, model and caps are in config/<slug>.yaml.
 
 # Screen group -> label, used only to describe a group in proposals and logs.
-GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "Federal IT modernization", "cyber_ci": "Critical-infrastructure cybersecurity",
+GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "AI in government", "cyber_ci": "Critical-infrastructure cybersecurity",
                "chips_compute": "Chip and compute export controls", "chips_act": "CHIPS Act and chip manufacturing", "datacenters_energy": "Data centers and energy for AI",
                "bio": "Biosecurity and DNA synthesis", "deepfakes": "Deepfakes", "standards": "AI and frontier models",
                "preemption": "AI preemption and state laws"}

@@ -71,7 +71,7 @@ def test_long_meeting_titles_become_the_in_scope_items():
                    "nominations of Leslie Becera, of Virginia, to be an Assistant Secretary of Transportation."),
          "type": "Open Business Meeting", "chamber": "Senate"}
     d = render.meeting_desc(m, {"S. 3741": "Biosecurity Modernization and Innovation Act of 2026"})
-    assert d == "Markup including S. 3741 (Biosecurity Modernization and Innovation…)"   # only bills Claude kept
+    assert d == "Markup including S. 3741"   # only bills Claude kept; no titles in the markup line
     d = render.meeting_desc(m, {})
     assert d.startswith("Markup including S. 3301") and "S. 3741" in d and "S. 69" not in d   # none kept: screen hits
     n = {"title": ("Hearings to examine the nominations of Michael LoSapio, of New Jersey, to be Director of the Cybersecurity "
@@ -232,11 +232,21 @@ def test_record_floor_text_of_a_listed_bill_is_deduped():
 # 10. labels must be supported by the quote (VA EHR is IT modernization, not "AI in government")
 
 def test_ehr_modernization_is_not_ai_in_government():
-    ok, bad = classify.check_labels(["AI in government", "Federal IT modernization"],
+    ok, bad = classify.check_labels(["AI in government"],
                                     "the current and future path of VA's electronic health record modernization program", "X")
-    assert ok == ["Federal IT modernization"] and bad == ["AI in government"]
+    assert ok == [] and bad == ["AI in government"]
     ok, _ = classify.check_labels(["AI in government"], "agencies' use of artificial intelligence to process claims", "X")
     assert ok == ["AI in government"]
+    from congress_ai import topics
+    assert "Federal IT modernization" not in topics.get("congress-ai").LABELS
+    assert "only when AI is involved" in topics.get("congress-ai").KEEP_RULE
+
+
+def test_items_without_a_checked_label_stay_out_of_the_email():
+    m = item("meeting", id="m1", title="Beyond Go-Live: VA EHR status", topics=[], date="2026-11-19", type="Hearing",
+             chamber="House", url="u", summary="Reviews the VA electronic health record rollout.")
+    featured, also, list_only = render.select({"bills": [], "meetings": [m], "record": []})
+    assert featured == [] and also == [] and list_only == [m]
 
 
 # kept from before

@@ -121,3 +121,38 @@ def test_classify_raises_a_chips_passing_mention_to_substantial(monkeypatch):
     classify.classify([item], cap=1.0)
     assert item["verdict"]["centrality"] == "substantial part"
     assert item["verdict"]["centrality_claude"] == "passing mention"
+
+
+def test_description_must_name_the_office():
+    src = "Smithsonian Institution. The Secretary may appoint employees. Federal Communications Commission"
+    ok = lambda s: classify.check_summary(s, src, "X")  # noqa: E731
+    assert not ok("Lets the Secretary appoint museum employees.")[0]
+    assert "does not say which" in ok("Lets the Secretary appoint museum employees.")[1]
+    assert ok("Lets the Smithsonian Secretary appoint museum employees.")[0]
+    assert ok("Lets the Secretary of the Smithsonian appoint museum employees.")[0]
+    assert not ok("Lets the Commission set rates.")[0]
+    assert ok("Lets the Federal Communications Commission set rates.")[0]
+
+
+def test_failed_description_gets_one_retry_with_the_reason(monkeypatch):
+    from types import SimpleNamespace as NS
+    q = "The Secretary of the Smithsonian Institution may appoint additional employees without regard to title 5."
+    item = {"id": "b1", "kind": "bill", "title": "Museum Act", "source": "Museum Act. Smithsonian Institution. " + q,
+            "passages": [{"text": q}]}
+    usage = NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0)
+    def answer(summary):
+        v = NS(id="b1", keep=True, centrality="main subject", quote=q, what_it_does=summary,
+               topics=[NS(label="AI and frontier models", confidence="low")])
+        return NS(stop_reason="end_turn", parsed_output=NS(verdicts=[v]), usage=usage)
+    prompts = []
+    replies = iter([answer("Lets the Secretary appoint staff outside title 5."),
+                    answer("Lets the Smithsonian Secretary appoint staff outside title 5.")])
+    monkeypatch.setattr(classify, "_call", lambda p: (prompts.append(p), next(replies))[1])
+    res = classify.classify([item], cap=1.0)
+    assert len(prompts) == 2 and "does not say which" in prompts[1] and "opening of the text" in prompts[1]
+    assert item["verdict"]["summary"] == "Lets the Smithsonian Secretary appoint staff outside title 5."
+    assert res["description_retry"] == {"retried": 1, "fixed": 1, "still_failed": 0}
+    item.pop("verdict")
+    replies = iter([answer("Lets the Secretary appoint staff."), answer("Lets the Secretary appoint staff again.")])
+    res = classify.classify([item], cap=1.0)
+    assert item["verdict"]["summary"] is None and res["description_retry"]["still_failed"] == 1
