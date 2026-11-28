@@ -133,6 +133,8 @@ def test_description_must_name_the_office():
     assert ok("Lets the Secretary of the Smithsonian appoint museum employees.")[0]
     assert not ok("Lets the Commission set rates.")[0]
     assert ok("Lets the Federal Communications Commission set rates.")[0]
+    assert not ok("Bars ownership of data centers, with Commission waivers.")[0]
+    assert ok("Lets the Smithsonian Secretary hire staff, with Secretary-set pay.")[0]   # named earlier in the sentence
 
 
 def test_failed_description_gets_one_retry_with_the_reason(monkeypatch):

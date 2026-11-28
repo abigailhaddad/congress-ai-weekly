@@ -94,8 +94,9 @@ EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel managemen
               "usps": ["postal service"], "ssa": ["social security administration"], "hud": ["housing and urban development"]}
 
 
-UNNAMED = re.compile(r"\b[Tt]he (Commission|Director|Secretary|Administrator|Board|Agency|Chairman|Chair|Department|"
-                     r"Office|Council|Corporation|Institute|Center|Bureau)\b")
+UNNAMED = re.compile(r"(?:^|(?<=\s))(?:[Tt]he |with |by |and |for |to |from |under )?(Commission|Director|Secretary|"
+                     r"Administrator|Board|Agency|Chairman|Chair|Department|Office|Council|Corporation|Institute|Center|"
+                     r"Bureau)(?=[\s.,;:'’-]|$)")
 
 
 def check_summary(sentence: str, source: str, title: str, kind: str = "bill") -> tuple[bool, str]:
@@ -118,11 +119,15 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
         if name_like and w2 not in SMALL and w2.lower() not in src and \
                 not any(e in src for e in EXPANSIONS.get(w2.lower(), [])):
             return False, f"'{w2}' is not in the text; use only terms from the text"
-    for m in UNNAMED.finditer(s):                     # "the Secretary" without saying which
+    for m in UNNAMED.finditer(s):                     # "the Secretary" or "Commission waivers" without saying which
         office = m.group(1)
-        if not re.search(rf"\b{office} of\b|\b[A-Z][\w.&'-]* {office}\b", s[:m.end()]) and \
+        before = s[:m.start(1)].split()
+        prev = before[-1] if before else ""
+        if prev and prev[:1].isupper() and prev not in ("The", "the"):
+            continue                                  # "CISA Director", "Smithsonian Secretary": named
+        if not re.search(rf"\b{office} of\b|\b[A-Z][\w.&'-]* {office}\b", s[:m.start(1)]) and \
                 not re.match(r"\s+of\b", s[m.end():]):
-            return False, f"'the {office}' does not say which; name the agency or program (for example 'the Energy Secretary')"
+            return False, f"'{office}' does not say which; name the agency or program (for example 'the Energy Secretary')"
     stop = {"the", "and", "for", "of", "to", "a", "an", "in", "on", "by", "bill", "act", "other", "purposes", "its", "with"}
     stems = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 2 and w not in stop}  # noqa: E731
     # Repeating the title only matters for a bill with a short title. A hearing title, or an official
