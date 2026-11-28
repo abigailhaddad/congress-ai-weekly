@@ -144,8 +144,8 @@ def test_description_line_comes_before_quote_and_redundant_quote_dropped():
     b = bill(11114, section="new", summary="Lets the new museum hire staff outside the usual competitive-service rules.",
              quote="such additional employees may be appointed without regard to the provisions of title 5 governing appointments in the competitive service")
     block = render.featured_block(b, 2026, {})[0].split("\n")
-    assert block[1].strip() == "Lets the new museum hire staff outside the usual competitive-service rules."
-    assert block[2].strip().startswith("“such additional employees")
+    assert block[1].strip() == "Lets the new museum hire staff outside the usual competitive-service rules. *(Critical-infrastructure cybersecurity)*"
+    assert len(block) == 2
     same = bill(1, summary="Requires critical infrastructure owners to report cyber attacks.",
                 quote="critical infrastructure owners shall report cyber attacks")
     assert render.quote_shown(same) is None
@@ -176,10 +176,19 @@ def test_title_restatements_and_headings_not_shown():
 
 # 7. labels after the quote; "..., other" not shown
 
-def test_labels_after_quote_and_other_hidden():
-    w = render.why(bill(1))
-    assert w == f"“{QUOTE}” *(Critical-infrastructure cybersecurity)*"
-    assert render.why(bill(2, topics=["Federal workforce, other"])) == f"“{QUOTE}”"
+def test_email_shows_description_and_labels_but_no_quote():
+    assert render.why(bill(1)) == "*(Critical-infrastructure cybersecurity)*"
+    assert render.why(bill(2, topics=["Federal workforce, other"])) == ""
+    body = render.body(START, week())
+    assert QUOTE not in body and "Requires critical infrastructure owners" in body
+    assert QUOTE in render.full_list(START, week())
+
+
+def test_failed_quote_keeps_item_out_of_the_email():
+    b = bill(9, title="Failed Quote Act")
+    b["verdict"]["quote_from"] = "screen"
+    featured, also, list_only = render.select({"bills": [b], "meetings": [], "record": []})
+    assert featured == [] and also == [] and list_only == [b]
 
 
 # 8. Also mentioned wording
@@ -240,10 +249,11 @@ def test_no_counts_in_subject_or_headings():
             assert not re.search(r"\d", line), line
 
 
-def test_members_labelled_and_footer():
+def test_members_labelled_and_footer_says_quotes_are_in_the_full_list():
     body = render.body(START, week())
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
     assert "Claude, an AI model" in body and "congress-ai/#how" in body and "lists/congress-ai/2026-11-16.md" in body
+    assert "the quotes are in the full list" in body
 
 
 def test_no_he_she_or_advice_in_template_text():

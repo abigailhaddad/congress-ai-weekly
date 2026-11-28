@@ -147,15 +147,10 @@ def labels_shown(item: dict) -> list[str]:
 
 
 def why(item: dict) -> str:
-    """The quote line: “quote” (labels). Empty when there's no quote worth showing and no label."""
-    q = quote_shown(item)
+    """The labels for an email entry, in parentheses. Quotes are not shown in the email (Abigail: with a
+    description on every entry they are redundant); they appear in the full list."""
     ls = labels_shown(item)
-    parts = []
-    if q:
-        parts.append(f"“{esc(q)}”")
-    if ls:
-        parts.append(f"*({esc('; '.join(ls))})*")
-    return " ".join(parts)   # explored items look like any other in the email; the full list marks them
+    return f"*({esc('; '.join(ls))})*" if ls else ""   # explored items look like any other; the full list marks them
 
 
 # ---------------------------------------------------------------- actions
@@ -382,7 +377,9 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     bills = [x for x in kept if x["kind"] == "bill"]
     featured, also, list_only = [], [], []
     for x in kept:
-        if x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
+        if x["verdict"].get("quote_from") not in (None, "claude"):
+            list_only.append(x)                         # Claude's quote failed the word-for-word check: not in the email
+        elif x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
             list_only.append(x)
         elif featurable(x):
             featured.append(x)
@@ -547,11 +544,8 @@ def line_for(x: dict, year: int, bills_by_label: dict) -> str:
 
 
 def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
-    out = f"- {line_for(x, year, bills_by_label)}"
-    if x["verdict"].get("summary"):
-        out += f"  \n  {esc(x['verdict']['summary'])}"
     w = why(x)
-    return [out + (f"  \n  {w}" if w else "")]
+    return [f"- {line_for(x, year, bills_by_label)}  \n  {esc(x['verdict']['summary'])}" + (f" {w}" if w else "")]
 
 
 def also_line(x: dict, year: int, bills_by_label: dict) -> str:
@@ -598,14 +592,14 @@ def body(start: dt.date, wk: dict) -> str:
     if also:
         out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
         out += [also_line(x, year, bl) for x in also] + [""]
-    out += [f"Everything kept this week, with quotes: {link('full list', active().list_url(start))}", ""]
+    out += [f"Everything kept this week, with supporting quotes: {link('full list', active().list_url(start))}", ""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week; they are in the full list.", ""]
     out += ["*Items found by a keyword screen, plus a small random sample from outside it; Claude, an AI model, chose which "
-            "to keep, wrote the one-line descriptions, and picked the topics and quotes. Code checks every quote appears word "
-            "for word in the source, checks the descriptions' names and numbers against it, and writes every bill number, "
-            "name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
+            "to keep, wrote the one-line descriptions, and picked the topics and a supporting quote for each. Code checks each "
+            "quote appears word for word in the source (the quotes are in the full list), checks the descriptions' names and "
+            "numbers against it, and writes every bill number, name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
     return "\n".join(out)
 
 
