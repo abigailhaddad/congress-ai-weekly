@@ -15,8 +15,6 @@ change or substantively discuss federal hiring or workforce rules. tests/test_re
 from __future__ import annotations
 
 SLUG = "congress-hiring"
-TAG = "Federal hiring in Congress"
-SCHEDULE = "Wednesdays 21:00 UTC"
 # GovInfo full-text phrases for checks/recall_week.py, the independent recall check.
 RECALL_PHRASES = ['"direct hire"', '"excepted service"', '"Schedule F"', '"Schedule Policy/Career"', '"probationary period"',
                   '"reduction in force"', '"hiring freeze"', '"veterans\' preference"', '"Office of Personnel Management"',
@@ -117,100 +115,7 @@ BROAD: dict[str, str] = {
     "detail/transfer": r"\bdetail(?:ed|ee)?s?\b|reassign\w*|relocat\w*",
 }
 
-# The closed set of labels: definition given to Claude, and the regex its quote must match (Appropriations:
-# the title). Specific labels first; "Federal workforce, other" catches real changes that fit none of them.
-LABELS: dict[str, tuple[str, str]] = {
-    "Hiring authorities": (
-        "New or changed authority to appoint people: direct hire, excepted service, noncompetitive or expedited "
-        "appointment, term or temporary appointments, Pathways and internships, Schedule A-D, or an agency allowed "
-        "to hire without regard to competitive-service rules.",
-        r"direct[- ]hir|excepted service|appoint|\bhir(?:e|es|ed|ing)\b|noncompetitive|term|temporary|internship|"
-        r"pathways|schedule [ABCD]\b|without regard to|competitive service|33\d\d|employ"),
-    "Schedule Policy/Career and Schedule F": (
-        "Placing positions in Schedule Policy/Career or Schedule F, or limiting that, and the related "
-        "policy-influencing position rules.",
-        r"schedule (?:policy/career|policy career|f)\b|policy[- ]influencing|policy[- ]determining|7511|"
-        r"confidential|reclassif|transfer of positions"),
-    "Veterans' preference": (
-        "Veterans' preference in hiring, retention or layoffs, and who counts as preference eligible.",
-        r"veteran|preference eligible|3309|2108|3313|3326"),
-    "Probation, removals and appeals": (
-        "Probationary or trial periods, removals and adverse actions, performance-based actions, and appeal "
-        "rights, including at the MSPB.",
-        r"probation|trial period|remov|adverse action|chapter 75|chapter 43|appeal|merit systems protection|MSPB|"
-        r"terminat|disciplin|for[- ]cause|at[- ]will|performance"),
-    "Layoffs, RIFs and hiring freezes": (
-        "Reductions in force, layoffs, furloughs, hiring freezes, deferred resignation, workforce cuts or "
-        "reorganizations that move or cut staff.",
-        r"reductions? in force|\bRIF|layoff|furlough|freeze|separat|reduction|downsiz|deferred resignation|"
-        r"reorganiz|eliminat"),
-    "Merit system, OPM and MSPB authority": (
-        "The competitive service and merit system principles, prohibited personnel practices, and the powers "
-        "of OPM and the MSPB over the civil service.",
-        r"merit|competitive service|prohibited personnel|Office of Personnel Management|\bOPM\b|"
-        r"Merit Systems Protection|civil service|2301|2302|title 5"),
-    "Senior Executive Service": (
-        "Rules for the SES and senior-level positions.",
-        r"senior executive|\bSES\b|senior[- ]level"),
-    "Pay and locality pay": (
-        "Federal civilian pay rates and raises, locality pay, special rates, pay caps and pay incentives.",
-        r"\bpay\b|salar|compensat|locality|general schedule|wage|bonus|incentive|53\d\d|rates?"),
-    "Telework and return to office": (
-        "Telework, remote work and in-person work requirements for federal employees.",
-        r"telework|remote|in-person|office|duty station"),
-    "Hiring process and assessments": (
-        "How applicants are assessed and selected: USAJOBS, USA Hire, subject-matter-expert qualification "
-        "assessments, rule of many, category rating, qualification standards, degree requirements, time to hire.",
-        r"USAJOBS|assess|USA Hire|subject[- ]matter|rule of|category rating|time[- ]to[- ]hire|announcement|"
-        r"applicant|qualif|resume|résumé|certificat|degree|skills?"),
-    "Security clearances": (
-        "Security clearances, background investigations and suitability as a barrier or step in hiring.",
-        r"clearance|background investigation|suitab|vetting|adjudicat|trusted workforce"),
-    "Federal workforce, other": (
-        "Another change to federal civilian employment rules, workforce size or structure, or union rights "
-        "that none of the labels above fits.",
-        r"employ|workforce|personnel|civil serv|union|bargaining|official time|position|staff"),
-    "Appropriations language": (
-        "Spending bills or continuing resolutions that set hiring, staffing or pay rules for agencies.",
-        r"appropriation|continuing"),   # checked against the title, not the quote
-}
-
-SCOPE = ("a weekly email for readers who know federal hiring well, on what Congress did that changes how the "
-         "federal government hires and manages its civilian workforce")
-KEEP_RULE = ("keep: true only if the item changes, proposes to change, or substantively discusses federal civilian "
-             "hiring or workforce rules (an agency's authority to appoint, pay, remove or lay off its employees "
-             "counts, even inside a large bill). Do not keep items that only mention federal employees in passing, "
-             "such as a penalty that applies to \"officers and employees of the United States\", a reporting "
-             "requirement on an agency, military personnel rules for service members, contractor staffing, or "
-             "state and private-sector jobs. A provision that only sets or funds a number of positions (\"the Attorney "
-             "General may hire 650 investigators\") is staffing, not a hiring authority: it is at most a passing mention.")
-CENTRALITY_EXAMPLES = (
-    '"main subject": the item is mainly about federal hiring or the federal workforce (a probationary-period bill, '
-    'a hearing on USAJOBS, a floor speech about RIFs).\n'
-    '  "substantial part": a section of a broader bill grants or changes a hiring authority, pay rule or personnel '
-    'rule for an agency\'s civilian workforce (a direct-hire section in a defense authorization bill). Treat any '
-    'section that grants an agency authority to appoint people as at least a substantial part.\n'
-    '  "passing mention": a line in an item mainly about something else (an agency told to report on staffing).')
-SUMMARY_FOCUS = "for federal hiring or the federal civilian workforce"
-QUOTE_RULE = ("one sentence or clause from the passages that best shows the first label applies. For a section "
-              "that grants or changes a hiring authority, quote the words that grant it (for example \"may appoint "
-              "... without regard to ...\")")
-FALSE_HITS = ('"term" in a contract, "temporary appointment" of a court officer, "suitability" of a site, "internship" '
-              'at a private company, military "personnel" rules')
-
-LABEL_PRIORITY = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Probation, removals and appeals",
-                  "Layoffs, RIFs and hiring freezes", "Veterans' preference", "Hiring process and assessments",
-                  "Merit system, OPM and MSPB authority", "Senior Executive Service", "Security clearances",
-                  "Pay and locality pay", "Telework and return to office", "Federal workforce, other",
-                  "Appropriations language")
-PROMOTE_LABELS: tuple[str, ...] = ()
-# The lead must be a change to how the government hires: only items whose first label is one of these can lead.
-LEAD_LABELS = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Veterans' preference",
-               "Probation, removals and appeals", "Layoffs, RIFs and hiring freezes", "Hiring process and assessments",
-               "Merit system, OPM and MSPB authority", "Security clearances")
-# A hiring authority granted inside a big bill can lead even though the bill is about something else.
-LEAD_SUBSTANTIAL_LABELS = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Veterans' preference",
-                           "Probation, removals and appeals", "Layoffs, RIFs and hiring freezes")
+# Labels, prompt wording, model and caps are in config/<slug>.yaml.
 
 GROUP_LABEL = {"authorities": "Hiring authorities", "schedule_f": "Schedule Policy/Career and Schedule F",
                "veterans_pref": "Veterans' preference", "probation_removal": "Probation, removals and appeals",

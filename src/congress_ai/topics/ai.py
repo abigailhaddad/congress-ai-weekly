@@ -14,8 +14,6 @@ known positives that use no AI words still pass.
 from __future__ import annotations
 
 SLUG = "congress-ai"
-TAG = "AI safety in Congress"
-SCHEDULE = "Tuesdays 21:00 UTC"
 # GovInfo full-text phrases for checks/recall_week.py, the independent recall check.
 RECALL_PHRASES = ['"artificial intelligence"', '"machine learning"', "deepfake", '"digital replica"', '"synthetic media"',
                   "cybersecurity", '"critical infrastructure"', '"cyber incident"', "ransomware",
@@ -147,91 +145,7 @@ BROAD: dict[str, str] = {
 }
 
 
-LABELS: dict[str, tuple[str, str]] = {
-    "AI and frontier models": (
-        "Development, testing, deployment, liability or risks of AI systems, including frontier and general-purpose "
-        "models, chatbots, and AI or algorithms making decisions about people.",
-        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|language models?|frontier|foundation models?|"
-        r"generative|chatbot|algorithm|automated decision|neural|deep[- ]learning|autonomous|superintelligen"),
-    "AI in government": (
-        "Federal agencies' use, purchase or oversight of AI systems. Not IT modernization that doesn't involve AI.",
-        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|algorithm|automated decision|language models?|"
-        r"generative|chief (?:artificial intelligence|ai) officers?"),
-    "Federal IT modernization": (
-        "Federal IT modernization, cloud, software, cybersecurity of agency systems, and the data systems AI runs on.",
-        r"information technology|(?-i:\bIT\b)|software|cloud|moderniz|data systems?|legacy|chief (?:information|data) "
-        r"officers?|fedramp|digital|electronic health records?|systems? acquisition"),
-    "Chip and compute export controls": (
-        "Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI "
-        "models; the Bureau of Industry and Security; supply of advanced chips abroad. Not domestic chip manufacturing "
-        "(see the CHIPS label), quantum research or general R&D.",
-        r"export|semiconductor|integrated circuits?|\bchips?\b|microelectronic|\bGPUs?\b|lithograph|entity list|"
-        r"bureau of industry|computing (?:power|capacity)|\bcompute\b|supercomput|wafer|fabrication|foundr"),
-    "CHIPS Act and chip manufacturing": (
-        "The CHIPS and Science Act and domestic semiconductor manufacturing: CHIPS funding and appropriations, "
-        "incentives and the advanced manufacturing investment credit, the NSTC and Natcast, guardrails and clawbacks, "
-        "oversight of CHIPS programs, and amendments to the Act. Always at least a substantial part when present.",
-        r"CHIPS|semiconductor|\bchips?\b|\bfabs?\b|fabrication|microelectronic|48D|NSTC|Natcast|National Semiconductor|"
-        r"advanced (?:manufacturing|packaging)|clawback|foundr|wafer|integrated circuits?"),
-    "Critical-infrastructure cybersecurity": (
-        "Cybersecurity of networks and critical infrastructure: CISA, cyber incident reporting (CIRCIA), ransomware, "
-        "attacks on telecom, grid, water, health or other systems.",
-        r"cyber|critical infrastructure|ransomware|malware|hack|intrusion|\bCISA\b|incident|telecommunications|"
-        r"communications (?:networks?|infrastructure)|network security|vulnerabilit|information sharing"),
-    "Biosecurity and DNA synthesis": (
-        "Biological threats to people: pathogens, biological weapons, gene or DNA synthesis screening, biodefense, "
-        "pandemic preparedness. Not routine animal health or agriculture programs.",
-        r"bio(?:security|safety|defense|logical weapons?|terror\w*|weapons?|logical threats?|technology)|pathogen|"
-        r"gene synthesis|\bDNA\b|nucleic|pandemic|select agents?|gain[- ]of[- ]function|dual[- ]use|agroterror|outbreak"),
-    "Deepfakes": (
-        "Synthetic or digitally manipulated media, digital replicas or forgeries, impersonation of a person's voice or "
-        "likeness by technical means.",
-        r"deep ?fakes?|digital (?:replica|forger)|synthetic media|manipulated|digitally altered|forger|impersonat|"
-        r"voice clon|likeness|intimate visual depiction|computer-generated"),
-    "Data centers and energy for AI": (
-        "Data center siting, costs, rules or security, and electricity or water demand and grid load from computing.",
-        r"data cent(?:er|re)|datacent|hyperscale|large loads?|electricity demand|load growth|ratepayer"),
-    "AI preemption and state laws": (
-        "Federal preemption of, or moratoriums on, state laws that regulate AI or technology. Not an ordinary "
-        "preemption clause in a bill about something else.",
-        r"(?s)(?=.*(?:preempt|moratori|state laws?|states? (?:may|shall) not|no state (?:may|shall)|"
-        r"(?:laws?|regulations?) of (?:a|any) state|political subdivision))(?=.*(?:artificial intelligence|"
-        r"(?-i:\bA\.?I\.?\b)|algorithm|technolog|automated|models?\b))"),
-    "Appropriations language": (
-        "Spending bills, continuing resolutions or report language that fund or restrict any of the above.",
-        r"appropriation|continuing"),   # checked against the title, not the quote
-}
-
-
-# How the prompt describes the email, and how strict keeping is.
-SCOPE = "a weekly email on congressional activity that might touch AI safety, read broadly"
-KEEP_RULE = "keep: true if any passage is in scope, even a passing mention. When unsure, keep it."
-CENTRALITY_EXAMPLES = (
-    '"main subject": the item is mainly about them (a cyber incident reporting bill, a hearing on chip export '
-    'controls, a floor speech about deepfakes).\n'
-    '  "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a '
-    'broader item (a cybersecurity title in a defense bill).\n'
-    '  "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something '
-    'else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). '
-    'Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, '
-    'oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention.')
-SUMMARY_FOCUS = "for AI safety in the broad sense above"
-QUOTE_RULE = "one sentence or clause from the passages that best shows the first label applies"
-FALSE_HITS = ('a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, '
-              'an unrelated "hack"')
-
-# Lead and order: among items with the same kind of action, these labels come first (most central to AI
-# safety first). A transparent tie-break, not a model judgment.
-LABEL_PRIORITY = ("Biosecurity and DNA synthesis", "Chip and compute export controls", "CHIPS Act and chip manufacturing",
-                  "AI and frontier models",
-                  "Critical-infrastructure cybersecurity", "Deepfakes", "AI preemption and state laws",
-                  "Data centers and energy for AI", "AI in government", "Federal IT modernization", "Appropriations language")
-# Items with any of these labels are never a passing mention: code raises them to "substantial part".
-PROMOTE_LABELS = ("CHIPS Act and chip manufacturing",)
-# Labels an item's first label must be in to lead (None: any label).
-LEAD_LABELS = None
-# Items whose centrality is "substantial part" may lead only if their first label is in this set (none here).
-LEAD_SUBSTANTIAL_LABELS: tuple[str, ...] = ()
+# Labels, prompt wording, model and caps are in config/<slug>.yaml.
 
 # Screen group -> label, used only to describe a group in proposals and logs.
 GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "Federal IT modernization", "cyber_ci": "Critical-infrastructure cybersecurity",

@@ -1,10 +1,10 @@
 """Claude reads the screened items and says which to keep, under which topics, with a quote.
 
-Model claude-opus-5-5, structured outputs (Pydantic), effort low, server-side refusal fallback on.
+Model and effort from config/<slug>.yaml; structured outputs (Pydantic), server-side refusal fallback on.
 Claude writes no prose that reaches the email: only a keep/drop decision, topic labels from a fixed
 list, and a quote, which code checks appears word for word in the item's source before it is used.
 
-Spend is capped per run (CAP_USD, override with --cap). Before each call the cost is estimated from
+Spend is capped per run (cap_usd_per_week in config/<slug>.yaml, override with --cap). Before each call the cost is estimated from
 the prompt length; once the cap would be passed, the remaining items are not sent and are listed in
 the email as not reviewed.
 """
@@ -19,11 +19,9 @@ from pydantic import Field, create_model
 
 from .topics import active
 
-MODEL = "claude-opus-5-5"
-PRICE_IN, PRICE_OUT = 4.00 / 1e6, 20.00 / 1e6     # USD per token, claude-opus-5-5 (Nov 2026)
+# USD per token by model (Nov 2026). The model itself is set per topic in config/<slug>.yaml.
+PRICES = {"claude-opus-5-5": (4.00 / 1e6, 20.00 / 1e6)}
 FALLBACK = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-CAP_USD = 3.00
-BATCH = 8
 MIN_QUOTE = 25
 
 # Topic labels, their definitions and the regexes that check them live in the topic module
@@ -59,22 +57,11 @@ _MODELS: dict = {}
 
 
 def system_prompt() -> str:
+    """The prompt template in config/<slug>.yaml, filled from that file's fields."""
     t = active()
     defs = "\n".join(f"- {k}: {v[0]}" for k, v in t.LABELS.items())
-    return f"""You screen items from the U.S. Congress for {t.SCOPE}. The topics in scope, and the only labels you may use:
-{defs}
-
-Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({t.FALSE_HITS}).
-
-For each item:
-- {t.KEEP_RULE}
-- centrality: how much of the item is about the in-scope topics.
-  {t.CENTRALITY_EXAMPLES}
-- topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
-- what_it_does: one plain-English sentence of at most 25 words saying what the item does {t.SUMMARY_FOCUS}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
-- quote: copy, character for character, {t.QUOTE_RULE}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
-
-Return one verdict per item id, in the order given."""
+    return t.PROMPT.format(scope=t.SCOPE, labels=defs, false_hits=t.FALSE_HITS, keep_rule=t.KEEP_RULE,
+                           centrality_examples=t.CENTRALITY_EXAMPLES, summary_focus=t.SUMMARY_FOCUS, quote_rule=t.QUOTE_RULE)
 
 
 SMALL = {"The", "A", "An", "Requires", "Lets", "Bars", "Allows", "Directs", "Creates", "Establishes", "Prohibits",
@@ -170,16 +157,18 @@ class Spend:
         self.cap, self.usd, self.calls, self.tokens_in, self.tokens_out = cap, 0.0, 0, 0, 0
 
     def estimate(self, prompt: str) -> float:
-        return (len(system_prompt()) + len(prompt)) / 3.2 * PRICE_IN + 3000 * PRICE_OUT
+        pin, pout = PRICES[active().MODEL]
+        return (len(system_prompt()) + len(prompt)) / 3.2 * pin + 3000 * pout
 
     def add(self, usage) -> None:
         self.calls += 1
         self.tokens_in += usage.input_tokens + (getattr(usage, "cache_read_input_tokens", 0) or 0)
         self.tokens_out += usage.output_tokens
-        self.usd += usage.input_tokens * PRICE_IN + usage.output_tokens * PRICE_OUT
+        pin, pout = PRICES[active().MODEL]
+        self.usd += usage.input_tokens * pin + usage.output_tokens * pout
 
     def as_dict(self) -> dict:
-        return {"model": MODEL, "calls": self.calls, "input_tokens": self.tokens_in, "output_tokens": self.tokens_out,
+        return {"model": active().MODEL, "calls": self.calls, "input_tokens": self.tokens_in, "output_tokens": self.tokens_out,
                 "usd": round(self.usd, 4), "cap_usd": self.cap}
 
 
@@ -196,18 +185,20 @@ def client():
 
 def _call(prompt: str):
     r = client().beta.messages.parse(
-        model=MODEL, max_tokens=12000, system=system_prompt(),
+        model=active().MODEL, max_tokens=12000, system=system_prompt(),
         messages=[{"role": "user", "content": prompt}],
-        output_config={"effort": "low"}, output_format=verdicts_model(), **FALLBACK)
+        output_config={"effort": active().EFFORT}, output_format=verdicts_model(), **FALLBACK)
     return r
 
 
-def classify(items: list[dict], cap: float = CAP_USD) -> dict:
+def classify(items: list[dict], cap: float | None = None) -> dict:
     """Sets item["verdict"] = {"status": kept|dropped|unreviewed, "topics", "quote", "quote_from"} on every item."""
+    cap = active().CAP_USD if cap is None else cap
     spend = Spend(cap)
     problems = []
-    for i in range(0, len(items), BATCH):
-        chunk = items[i:i + BATCH]
+    batch = active().BATCH
+    for i in range(0, len(items), batch):
+        chunk = items[i:i + batch]
         prompt = "\n\n".join(item_prompt(x) for x in chunk)
         if spend.usd + spend.estimate(prompt) > cap:
             for x in chunk:
@@ -259,7 +250,7 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
                 x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
                 if v.what_it_does and not ok_s:
                     problems.append(f"{x['id']}: description dropped ({why_s}): {v.what_it_does[:80]!r}")
-        print(f"classified {min(i + BATCH, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
+        print(f"classified {min(i + batch, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
     return {"spend": spend.as_dict(), "problems": problems}
 
 

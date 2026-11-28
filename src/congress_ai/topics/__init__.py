@@ -1,9 +1,10 @@
 """Topics: one module per email, sharing the whole pipeline.
 
-A topic module (topics/ai.py, topics/hiring.py) defines SLUG, TAG (the Buttondown tag), SCHEDULE, GROUPS (the
-keyword screen), BROAD (exploration terms), LABELS (closed label set: definition and the regex a label's quote
-must match), the prompt wording that differs (SCOPE, KEEP_RULE, CENTRALITY_EXAMPLES, QUOTE_RULE, FALSE_HITS),
-LABEL_PRIORITY and LEAD_SUBSTANTIAL_LABELS (ordering and the lead), and GROUP_LABEL.
+A topic has two files:
+- topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
+- config/<slug>.yaml: the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
+  label set (definitions and the regex each label's quote must match), label priority and the lead rules.
+Attributes are read as Topic.TAG, Topic.LABELS and so on, whichever file they come from.
 
 run.py calls use(slug) once; everything else asks active() for the current topic.
 """
@@ -11,12 +12,32 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+
+import yaml
 from pathlib import Path
 from types import ModuleType
 
 from . import ai, hiring
 
 MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring)}
+CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
+CONFIG_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/{slug}.yaml"
+
+
+def load_config(slug: str) -> dict:
+    """config/<slug>.yaml as the attribute names the code uses."""
+    c = yaml.safe_load((CONFIG_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
+    if c.get("slug") != slug:
+        raise SystemExit(f"config/{slug}.yaml has slug {c.get('slug')!r}")
+    return {"TAG": c["tag"], "SCHEDULE": c["schedule"], "MODEL": c["model"], "EFFORT": c["effort"],
+            "CAP_USD": float(c["cap_usd_per_week"]), "BATCH": int(c["batch_size"]),
+            "SCOPE": c["scope"], "KEEP_RULE": c["keep_rule"], "CENTRALITY_EXAMPLES": c["centrality_examples"].rstrip("\n"),
+            "SUMMARY_FOCUS": c["summary_focus"], "QUOTE_RULE": c["quote_rule"], "FALSE_HITS": c["false_hits"],
+            "LABELS": {l["name"]: (l["definition"], l["quote_must_match"]) for l in c["labels"]},
+            "LABEL_PRIORITY": tuple(c["label_priority"]),
+            "LEAD_LABELS": tuple(c["lead_labels"]) if c.get("lead_labels") is not None else None,
+            "LEAD_SUBSTANTIAL_LABELS": tuple(c.get("lead_substantial_labels") or ()),
+            "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n")}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/{slug}/{week}.md"
 
@@ -24,17 +45,26 @@ LIST_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/
 @dataclass
 class Topic:
     m: ModuleType
+    cfg: dict = field(init=False)
     compiled: dict = field(init=False)
     broad_compiled: dict = field(init=False)
     label_re: dict = field(init=False)
 
     def __post_init__(self):
+        self.cfg = load_config(self.m.SLUG)
         self.compiled = {g: [re.compile(p, re.I) for p in ps] for g, ps in self.m.GROUPS.items()}
         self.broad_compiled = {k: re.compile(v, re.I) for k, v in self.m.BROAD.items()}
-        self.label_re = {k: re.compile(v[1], re.I) for k, v in self.m.LABELS.items()}
+        self.label_re = {k: re.compile(v[1], re.I) for k, v in self.cfg["LABELS"].items()}
 
-    def __getattr__(self, name):          # SLUG, TAG, GROUPS, BROAD, LABELS, SCOPE, ... from the module
+    def __getattr__(self, name):          # TAG, LABELS, SCOPE, ... from the yaml; SLUG, GROUPS, BROAD from the module
+        cfg = self.__dict__.get("cfg") or {}
+        if name in cfg:
+            return cfg[name]
         return getattr(self.m, name)
+
+    @property
+    def config_url(self) -> str:
+        return CONFIG_URL.format(slug=self.SLUG)
 
     # screen
     def hits(self, text: str) -> list[tuple[int, int, str]]:

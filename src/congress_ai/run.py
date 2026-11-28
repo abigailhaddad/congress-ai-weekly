@@ -145,7 +145,7 @@ def main(argv=None) -> int:
     ap.add_argument("--state", type=Path, help="default state/<topic>.json")
     ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
     ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")
-    ap.add_argument("--cap", type=float, default=classify.CAP_USD, help="most to spend on Claude this run, USD")
+    ap.add_argument("--cap", type=float, help="most to spend on Claude this run, USD (default: the topic's config)")
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
     ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
     ap.add_argument("--no-llm", action="store_true")
@@ -185,7 +185,7 @@ def main(argv=None) -> int:
     a.state = a.state or t.state_path
     a.lists = a.lists or t.lists_dir
     state = load_state(a.state)
-    e = build(start, as_of, state, use_llm, a.cap)
+    e = build(start, as_of, state, use_llm, a.cap if a.cap is not None else t.CAP_USD)
     a.out.mkdir(parents=True, exist_ok=True)
     a.out = a.out / t.SLUG
     a.out.mkdir(parents=True, exist_ok=True)

@@ -7,8 +7,10 @@ Two weekly emails for the Federal Data Stories newsletter, sharing one pipeline:
 | AI safety in Congress | `congress-ai` | AI safety in Congress | Tuesdays 21:00 UTC | `src/congress_ai/topics/ai.py` |
 | Federal hiring in Congress | `congress-hiring` | Federal hiring in Congress | Wednesdays 21:00 UTC | `src/congress_ai/topics/hiring.py` |
 
-Each topic file holds its keyword screen (`GROUPS`), exploration terms (`BROAD`), closed label set with definitions and
-the regex each label's quote must match (`LABELS`), and the prompt wording that differs. Everything else is shared.
+Each topic has a screen file (`src/congress_ai/topics/<name>.py`: keyword screen `GROUPS`, exploration terms `BROAD`) and
+a settings file (`config/<slug>.yaml`: Buttondown tag, schedule, model, effort, weekly cap, the prompt and its wording,
+the closed label set with definitions and the regex each label's quote must match, and the lead rules). Everything else
+is shared.
 State, logs and lists are per topic: `state/<slug>.json`, `exploration/<slug>/`, `lists/<slug>/`, `posts/<slug>/`.
 
 The AI topic is a weekly email on what happened in Congress that might touch AI safety, read broadly: AI and frontier models, AI in government and federal IT, chip and compute export controls, critical-infrastructure cybersecurity (including cyber incident reporting), biosecurity and DNA synthesis, deepfakes, data centers and energy, preemption of state laws, and related appropriations language. It is the "AI safety in Congress" topic of the Federal Data Stories newsletter (data-stories.abigailhaddad.com/congress-ai/).

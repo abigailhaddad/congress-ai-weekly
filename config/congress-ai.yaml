@@ -1,0 +1,87 @@
+# AI safety in Congress: everything the model is told and allowed, for the weekly email (congress-ai).
+# The keyword screen and exploration terms are in src/congress_ai/topics/ai.py. Code reads this file at run time; edit it here.
+# prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
+# labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
+#   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
+# promote_labels: items with these labels are never a passing mention.
+slug: congress-ai
+tag: AI safety in Congress
+schedule: Tuesdays 21:00 UTC
+model: claude-opus-5-5
+effort: low
+cap_usd_per_week: 3.0
+batch_size: 8
+scope: a weekly email on congressional activity that might touch AI safety, read broadly
+keep_rule: 'keep: true if any passage is in scope, even a passing mention. When unsure, keep it.'
+centrality_examples: |-
+  "main subject": the item is mainly about them (a cyber incident reporting bill, a hearing on chip export controls, a floor speech about deepfakes).
+    "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a broader item (a cybersecurity title in a defense bill).
+    "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention.
+summary_focus: for AI safety in the broad sense above
+quote_rule: one sentence or clause from the passages that best shows the first label applies
+false_hits: a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, an unrelated "hack"
+labels:
+- name: AI and frontier models
+  definition: Development, testing, deployment, liability or risks of AI systems, including frontier and general-purpose models, chatbots, and AI or algorithms making decisions about people.
+  quote_must_match: artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|language models?|frontier|foundation models?|generative|chatbot|algorithm|automated decision|neural|deep[- ]learning|autonomous|superintelligen
+- name: AI in government
+  definition: Federal agencies' use, purchase or oversight of AI systems. Not IT modernization that doesn't involve AI.
+  quote_must_match: artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|algorithm|automated decision|language models?|generative|chief (?:artificial intelligence|ai) officers?
+- name: Federal IT modernization
+  definition: Federal IT modernization, cloud, software, cybersecurity of agency systems, and the data systems AI runs on.
+  quote_must_match: information technology|(?-i:\bIT\b)|software|cloud|moderniz|data systems?|legacy|chief (?:information|data) officers?|fedramp|digital|electronic health records?|systems? acquisition
+- name: Chip and compute export controls
+  definition: Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI models; the Bureau of Industry and Security; supply of advanced chips abroad. Not domestic chip manufacturing (see the CHIPS label), quantum research or general R&D.
+  quote_must_match: export|semiconductor|integrated circuits?|\bchips?\b|microelectronic|\bGPUs?\b|lithograph|entity list|bureau of industry|computing (?:power|capacity)|\bcompute\b|supercomput|wafer|fabrication|foundr
+- name: CHIPS Act and chip manufacturing
+  definition: 'The CHIPS and Science Act and domestic semiconductor manufacturing: CHIPS funding and appropriations, incentives and the advanced manufacturing investment credit, the NSTC and Natcast, guardrails and clawbacks, oversight of CHIPS programs, and amendments to the Act. Always at least a substantial part when present.'
+  quote_must_match: CHIPS|semiconductor|\bchips?\b|\bfabs?\b|fabrication|microelectronic|48D|NSTC|Natcast|National Semiconductor|advanced (?:manufacturing|packaging)|clawback|foundr|wafer|integrated circuits?
+- name: Critical-infrastructure cybersecurity
+  definition: 'Cybersecurity of networks and critical infrastructure: CISA, cyber incident reporting (CIRCIA), ransomware, attacks on telecom, grid, water, health or other systems.'
+  quote_must_match: cyber|critical infrastructure|ransomware|malware|hack|intrusion|\bCISA\b|incident|telecommunications|communications (?:networks?|infrastructure)|network security|vulnerabilit|information sharing
+- name: Biosecurity and DNA synthesis
+  definition: 'Biological threats to people: pathogens, biological weapons, gene or DNA synthesis screening, biodefense, pandemic preparedness. Not routine animal health or agriculture programs.'
+  quote_must_match: bio(?:security|safety|defense|logical weapons?|terror\w*|weapons?|logical threats?|technology)|pathogen|gene synthesis|\bDNA\b|nucleic|pandemic|select agents?|gain[- ]of[- ]function|dual[- ]use|agroterror|outbreak
+- name: Deepfakes
+  definition: Synthetic or digitally manipulated media, digital replicas or forgeries, impersonation of a person's voice or likeness by technical means.
+  quote_must_match: deep ?fakes?|digital (?:replica|forger)|synthetic media|manipulated|digitally altered|forger|impersonat|voice clon|likeness|intimate visual depiction|computer-generated
+- name: Data centers and energy for AI
+  definition: Data center siting, costs, rules or security, and electricity or water demand and grid load from computing.
+  quote_must_match: data cent(?:er|re)|datacent|hyperscale|large loads?|electricity demand|load growth|ratepayer
+- name: AI preemption and state laws
+  definition: Federal preemption of, or moratoriums on, state laws that regulate AI or technology. Not an ordinary preemption clause in a bill about something else.
+  quote_must_match: (?s)(?=.*(?:preempt|moratori|state laws?|states? (?:may|shall) not|no state (?:may|shall)|(?:laws?|regulations?) of (?:a|any) state|political subdivision))(?=.*(?:artificial intelligence|(?-i:\bA\.?I\.?\b)|algorithm|technolog|automated|models?\b))
+- name: Appropriations language
+  definition: Spending bills, continuing resolutions or report language that fund or restrict any of the above.
+  quote_must_match: appropriation|continuing
+label_priority:
+- Biosecurity and DNA synthesis
+- Chip and compute export controls
+- CHIPS Act and chip manufacturing
+- AI and frontier models
+- Critical-infrastructure cybersecurity
+- Deepfakes
+- AI preemption and state laws
+- Data centers and energy for AI
+- AI in government
+- Federal IT modernization
+- Appropriations language
+lead_labels: null
+lead_substantial_labels: []
+promote_labels:
+- CHIPS Act and chip manufacturing
+prompt: |-
+  You screen items from the U.S. Congress for {scope}. The topics in scope, and the only labels you may use:
+  {labels}
+
+  Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({false_hits}).
+
+  For each item:
+  - {keep_rule}
+  - centrality: how much of the item is about the in-scope topics.
+    {centrality_examples}
+  - topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
+  - what_it_does: one plain-English sentence of at most 25 words saying what the item does {summary_focus}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
+  - quote: copy, character for character, {quote_rule}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
+
+  Return one verdict per item id, in the order given.
