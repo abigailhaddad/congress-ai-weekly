@@ -446,21 +446,41 @@ def can_lead(x: dict) -> bool:
     return c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
 
 
-def lead(featured: list[dict]) -> str:
-    for x in sorted(featured, key=lead_key):
-        if not can_lead(x):
-            continue
-        if x["kind"] == "bill":
-            st = short_title(x)
-            name = f"{x['label']}, {esc(st)}," if st else x["label"]
-            if x.get("section") == "new":
-                s = f"New this week: {x['label']}" + (f", {esc(st)}" if st else "") + (f", from {esc(x['sponsor'])}" if x.get("sponsor") else "")
-            else:
-                s = f"{name} {action_phrase(x)} this week"
-            return s + f". It {esc(lower_first(x['verdict']['summary']))}."
-        com = x["committees"][0] if x.get("committees") else "A committee"
-        return f"{esc(com)} held a {meeting_kind(x)}: {esc(meeting_desc(x))}."
-    return ""
+def lead_item(featured: list[dict]) -> dict | None:
+    """The item the opening line is about (see can_lead), or None."""
+    return next((x for x in sorted(featured, key=lead_key) if can_lead(x)), None)
+
+
+def _action_clause(p: str) -> str:
+    """'Approved by the X Committee.' -> 'was approved by the X Committee'; 'Passed the Senate, 62–33.' -> 'passed ...'."""
+    p = p.rstrip(".")
+    if re.match(r"(Approved|Reported|Signed|Sent|Placed|Received|Referred|Introduced|Debated)\b", p):
+        return "was " + p[:1].lower() + p[1:]
+    if re.match(r"(Passed|Became|Agreed)\b", p):
+        return p[:1].lower() + p[1:]
+    return "saw action: " + lower_first(p)
+
+
+def lead(featured: list[dict], year: int | None = None) -> str:
+    """The opening line, written by code: the most significant item, with its link, sponsor, plain-English action
+    and description. That item does not appear again in the sections below."""
+    x = lead_item(featured)
+    if x is None:
+        return ""
+    summary = esc(x["verdict"]["summary"])
+    if x["kind"] == "bill":
+        st = short_title(x)
+        who = f" from {esc(x['sponsor'])}" if x.get("sponsor") else ""
+        name = link(x["label"], x["url"]) + (f", {esc(st)}{who}," if st else (f",{who}," if who else ""))
+        if x.get("section") == "new":
+            return f"New this week: {name} introduced {short_date(x.get('introduced'), year)}. {summary}".replace(",,", ",")
+        a = top_action(x)
+        clause = _action_clause(plain_action(a)) if a else action_phrase(x)
+        when = f" on {short_date(a['date'], year)}" if a else " this week"
+        return f"{name} {esc(clause)}{when}. {summary}"
+    com = x["committees"][0] if x.get("committees") else "A committee"
+    return (f"{esc(com)} held a {meeting_kind(x)} on {short_date(x['date'], year)}: {esc(meeting_desc(x))} "
+            f"({link(meeting_link_text(x), x['url'])}). {summary}")
 
 
 # ---------------------------------------------------------------- hearings and markups
@@ -596,11 +616,11 @@ def body(start: dt.date, wk: dict) -> str:
     featured, also, _ = select(wk)
     bl = _bills_by_label(wk)
     out = []
-    ld = lead(featured)
+    ld, top = lead(featured, year), lead_item(featured)
     if ld:
         out += [ld, ""]
     for head, pick in SECTIONS:
-        xs = [x for x in featured if pick(x)]
+        xs = [x for x in featured if pick(x) and x is not top]   # the lead item is not repeated below
         if xs:
             out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
     if also:

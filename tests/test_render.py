@@ -126,8 +126,9 @@ def test_at_most_two_actions_and_no_bookkeeping():
 
 def test_lead_is_newsworthy_main_subject():
     body = render.body(START, week())
-    assert body.split("\n")[0] == ("H.R. 3741, Biosecurity Act, was approved in committee this week. "
-                                   "It requires critical infrastructure owners to report cyber attacks to CISA.")
+    assert body.split("\n")[0] == ("[H.R. 3741](https://www.congress.gov/bill/119th-congress/house-bill/3741), Biosecurity Act "
+                                   "from Rep. Kat Cammack (R-FL), was approved by the Senate Commerce, Science, and Transportation "
+                                   "Committee on Nov 18. Requires critical infrastructure owners to report cyber attacks to CISA.")
     assert "Tax Act" not in body.split("## Also mentioned")[0]
 
 
@@ -153,7 +154,7 @@ def test_description_line_comes_before_quote_and_redundant_quote_dropped():
 
 def test_received_or_calendar_alone_cannot_lead():
     wk = {"bills": [bill(9237, actions=RECEIVED), bill(11042, section="new")], "meetings": [], "record": []}
-    assert render.body(START, wk).split("\n")[0].startswith("New this week: H.R. 11042")
+    assert render.body(START, wk).split("\n")[0].startswith("New this week: [H.R. 11042](")
     wk = {"bills": [bill(9237, actions=RECEIVED)], "meetings": [], "record": []}
     assert render.body(START, wk).startswith("## Bills that moved")
 
@@ -350,9 +351,21 @@ def test_official_titles_are_not_shown_short_titles_are():
                summary="Requires OPM to run a research program testing modernized position classification.")
     line = render.bill_line(off, 2026)
     assert line.startswith("[H.R. 5781](") and "A bill to" not in line and "Rep. Kat Cammack (R-FL) · introduced Nov 17" in line
-    assert render.lead([off]).startswith("New this week: H.R. 5781, from Rep. Kat Cammack (R-FL). It requires OPM")
+    assert render.lead([off]) == ("New this week: [H.R. 5781](https://www.congress.gov/bill/119th-congress/house-bill/5781), "
+                                  "from Rep. Kat Cammack (R-FL), introduced Nov 17. Requires OPM to run a research program "
+                                  "testing modernized position classification.")
     short = bill(5776, section="new", title="Parental Bereavement Leave Expansion Act of 2026")
     assert "Parental Bereavement Leave Expansion Act of 2026" in render.bill_line(short, 2026)
     passing = bill(1672, section="new", centrality="passing mention", title="Recognizing violence against women in politics")
     assert "Recognizing" not in render.body(START, {"bills": [passing], "meetings": [], "record": []})
     assert render.short_title({"title": "To direct the Secretary of Energy to develop a website"}) == ""
+
+
+
+def test_lead_item_is_not_repeated_below():
+    for wk in (week(), {"bills": [bill(11042, section="new"), bill(11114, section="new")], "meetings": [], "record": []}):
+        body = render.body(START, wk)
+        lead, rest = body.split("\n", 1)
+        lead_ids = set(re.findall(r"\[((?:H\.R\.|S\.) \d+)\]", lead))
+        rest_ids = set(re.findall(r"\[((?:H\.R\.|S\.) \d+)\]", rest))
+        assert lead_ids and not (lead_ids & rest_ids), (lead_ids, rest_ids)
