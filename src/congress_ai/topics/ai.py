@@ -145,9 +145,13 @@ LABELS: dict[str, tuple[str, str]] = {
         r"artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|language models?|frontier|foundation models?|"
         r"generative|chatbot|algorithm|automated decision|neural|deep[- ]learning|autonomous|superintelligen"),
     "AI in government": (
-        "Federal agencies' use, purchase or oversight of AI, and federal IT modernization, cloud, software and data systems.",
-        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|information technology|(?-i:\bIT\b)|software|cloud|moderniz|"
-        r"data systems?|chief (?:information|data|ai) officers?|fedramp|digital|automat|electronic health records?|algorithm"),
+        "Federal agencies' use, purchase or oversight of AI systems. Not IT modernization that doesn't involve AI.",
+        r"artificial intelligence|(?-i:\bA\.?I\.?\b)|machine[- ]learning|algorithm|automated decision|language models?|"
+        r"generative|chief (?:artificial intelligence|ai) officers?"),
+    "Federal IT modernization": (
+        "Federal IT modernization, cloud, software, cybersecurity of agency systems, and the data systems AI runs on.",
+        r"information technology|(?-i:\bIT\b)|software|cloud|moderniz|data systems?|legacy|chief (?:information|data) "
+        r"officers?|fedramp|digital|electronic health records?|systems? acquisition"),
     "Chip and compute export controls": (
         "Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI "
         "models; the Bureau of Industry and Security; supply of advanced chips. Not quantum research or general R&D.",
@@ -201,14 +205,14 @@ FALSE_HITS = ('a "chip" that is a potato chip, "software" in an unrelated list, 
 # safety first). A transparent tie-break, not a model judgment.
 LABEL_PRIORITY = ("Biosecurity and DNA synthesis", "Chip and compute export controls", "AI and frontier models",
                   "Critical-infrastructure cybersecurity", "Deepfakes", "AI preemption and state laws",
-                  "Data centers and energy for AI", "AI in government", "Appropriations language")
+                  "Data centers and energy for AI", "AI in government", "Federal IT modernization", "Appropriations language")
 # Labels an item's first label must be in to lead (None: any label).
 LEAD_LABELS = None
 # Items whose centrality is "substantial part" may lead only if their first label is in this set (none here).
 LEAD_SUBSTANTIAL_LABELS: tuple[str, ...] = ()
 
 # Screen group -> label, used only to describe a group in proposals and logs.
-GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "AI in government", "cyber_ci": "Critical-infrastructure cybersecurity",
+GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "Federal IT modernization", "cyber_ci": "Critical-infrastructure cybersecurity",
                "chips_compute": "Chip and compute export controls", "datacenters_energy": "Data centers and energy for AI",
                "bio": "Biosecurity and DNA synthesis", "deepfakes": "Deepfakes", "standards": "AI and frontier models",
                "preemption": "AI preemption and state laws"}

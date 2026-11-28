@@ -55,12 +55,12 @@ def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot()
     topics.use("congress-hiring")
     try:
         lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
-        assert lead.startswith("H.R. 8800, Act 8800, passed the House this week. Among its provisions: “may appoint")
+        assert lead.startswith("H.R. 8800, Act 8800, passed the House this week. It includes: “may appoint")
     finally:
         topics.use("congress-ai")
     wk["bills"][0]["verdict"]["topics"] = ["AI in government"]
     lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
-    assert lead.startswith("H.R. 1, Act 1, was ordered reported")
+    assert lead.startswith("H.R. 1, Act 1, was approved in committee")
 
 
 def test_exploration_seed_differs_by_topic():
@@ -89,7 +89,7 @@ def test_hiring_lead_must_be_about_how_the_government_hires():
                     _bill(11042, "main subject", ["Layoffs, RIFs and hiring freezes"], REPORTED)], "meetings": [], "record": []}
     topics.use("congress-hiring")
     try:
-        assert render.body(dt.date(2026, 11, 16), wk).split("\n")[0].startswith("H.R. 11042, Act 11042, was ordered reported")
+        assert render.body(dt.date(2026, 11, 16), wk).split("\n")[0].startswith("H.R. 11042, Act 11042, was approved in committee")
         wk["bills"].pop()
         assert render.body(dt.date(2026, 11, 16), wk).startswith("## Bills that moved")   # no hiring change: no lead line
     finally:

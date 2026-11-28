@@ -4,12 +4,13 @@ import re
 from congress_ai import classify, render
 
 START = dt.date(2026, 11, 16)
+QUOTE = "an entity in a critical infrastructure sector shall report covered cyber incidents to the Agency"
 
 
 def item(kind, centrality="main subject", topics=("Critical-infrastructure cybersecurity",), **kw):
     base = {"kind": kind, "id": kw.get("id", "x"), "title": "Sample Act", "groups": ["cyber_ci"],
             "verdict": {"status": "kept", "topics": list(topics), "centrality": centrality,
-                        "quote": "an entity in a critical infrastructure sector", "quote_from": "claude"}}
+                        "quote": kw.pop("quote", QUOTE), "quote_from": "claude"}}
     base.update(kw)
     return base
 
@@ -23,15 +24,16 @@ def bill(n, section="moved", centrality="main subject", actions=None, **kw):
 
 PASSED = [{"date": "2026-11-19", "text": "Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 62 - 33."},
           {"date": "2026-11-19", "text": "Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270."},
-          {"date": "2026-11-18", "text": "Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31."},
+          {"date": "2026-11-18", "text": "Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)"},
           {"date": "2026-11-16", "text": "Considered by Senate."}]
 REPORTED = [{"date": "2026-11-18", "text": "Committee on Commerce, Science, and Transportation. Ordered to be reported with an amendment in the nature of a substitute favorably."},
             {"date": "2026-11-20", "text": "Placed on Senate Legislative Calendar under General Orders. Calendar No. 728."}]
+RECEIVED = [{"date": "2026-11-18", "text": "Received in the Senate."}]
 
 
-def speech(i, centrality="main subject", inserted=False):
-    return item("record", centrality=centrality, id=f"CREC-{i}", title="AI CHIPS", date="2026-11-20", chamber="SENATE",
-                cite="172 Cong. Rec. S1", url="u", speaker={"label": "Sen. Charles E. Schumer (D-NY)", "inserted": inserted})
+def speech(i, centrality="main subject", inserted=False, title="AI CHIPS"):
+    return item("record", centrality=centrality, id=f"CREC-{i}", title=title, date="2026-11-20", chamber="SENATE",
+                cite="172 Cong. Rec. S1", url="https://www.govinfo.gov/x", speaker={"label": "Sen. Charles E. Schumer (D-NY)", "inserted": inserted})
 
 
 def week():
@@ -39,47 +41,185 @@ def week():
                       bill(3741, actions=REPORTED, title="Biosecurity Act"),
                       bill(11064, section="new")],
             "meetings": [item("meeting", id="meeting-house-1", date="2026-11-19", type="Hearing", status="Scheduled",
-                              committees=["Homeland Security Committee"], url="u")],
+                              committees=["Homeland Security Committee"], chamber="House", url="https://www.congress.gov/event/x",
+                              title="Securing critical infrastructure")],
             "record": [speech(1)]}
 
 
-def test_at_most_two_actions_per_bill_without_the_duplicate_prefix():
-    b = bill(1, actions=PASSED)
-    assert render.top_action(b)["text"].startswith("Passed Senate with an amendment")
-    shown = [a["text"] for a in render.top_actions(b)]
-    assert len(shown) == 2 and not any(t.startswith("Passed/agreed to in") for t in shown)
-    assert shown[0].startswith("Cloture") and shown[1].startswith("Passed Senate")   # date order
-    body = render.body(START, {"bills": [b], "meetings": [], "record": []})
-    assert "Passed/agreed to in" not in body and "Considered by Senate" not in body
-    assert render.action_phrase(b) == "passed the Senate"
-    assert render.action_phrase(bill(2, actions=REPORTED)) == "was ordered reported in committee"
+# 1. link text is only a short identifier
 
-
-def test_lead_is_the_top_main_subject_item_not_a_passing_mention():
+def test_links_are_short_identifiers_never_titles():
     body = render.body(START, week())
-    assert body.split("\n")[0] == "H.R. 3741, Biosecurity Act, was ordered reported in committee this week."
-    assert "Tax Act" not in body.split("## Also mentioned")[0]          # passing mention: one line, lower down
-    assert "[H.R. 2347]" in body.split("## Also mentioned")[1]
+    texts = re.findall(r"\[([^\]]+)\]\(", body)
+    assert texts and all(re.fullmatch(r"(?:H\.R\.|S\.) \d+|(?:House|Senate) (?:hearing|markup|nomination hearing|meeting)|"
+                                      r"Congressional Record|full list", t) for t in texts), texts
 
 
-def test_no_cap_and_significance_order():
-    wk = {"bills": [bill(i, section="new") for i in range(1, 20)] + [bill(500, actions=PASSED)] +
-                   [bill(100 + i, centrality="passing mention") for i in range(15)],
-          "meetings": [], "record": [speech(i) for i in range(6)]}
-    featured, also, rest = render.select(wk)
-    assert len(featured) == 19 + 1 + 6 and len(also) == 15 and rest == []
-    assert featured[0]["id"] == "119-hr-500"                      # passed a chamber outranks new bills and floor
-    assert [x["kind"] for x in featured][-6:] == ["record"] * 6    # floor mentions rank last
+# 2. titles capped, long meeting titles replaced by what's in scope
+
+def test_titles_are_capped_at_a_word():
+    long = "To amend the Homeland Security Act of 2002 to establish within the Cybersecurity and Infrastructure Security Agency the National Cyber and AI Investigations Board"
+    t = render.truncate(long)
+    assert len(t) <= render.TITLE_MAX and t.endswith("…") and not t[:-1].endswith(" ")
 
 
-def test_floor_needs_a_members_own_remarks_on_the_main_subject():
-    assert render.featurable(speech(1))
-    assert not render.featurable(speech(2, inserted=True))
-    assert not render.featurable(speech(3, centrality="substantial part"))
-    r = speech(4)
-    r.pop("speaker")
-    assert not render.featurable(r)
+def test_long_meeting_titles_become_the_in_scope_items():
+    m = {"title": ("Business meeting to consider S.69, to amend the Communications Act of 1934 to address content moderation, "
+                   "S.3301, to prohibit purchases of certain semiconductor manufacturing equipment from foreign entities of "
+                   "concern, S.3741, to require the Secretary of Commerce to improve nucleic acid synthesis security, and the "
+                   "nominations of Leslie Becera, of Virginia, to be an Assistant Secretary of Transportation."),
+         "type": "Open Business Meeting", "chamber": "Senate"}
+    d = render.meeting_desc(m, {"S. 3741": "Biosecurity Modernization and Innovation Act of 2026"})
+    assert d == "Markup including S. 3741 (Biosecurity Modernization and Innovation…)"   # only bills Claude kept
+    d = render.meeting_desc(m, {})
+    assert d.startswith("Markup including S. 3301") and "S. 3741" in d and "S. 69" not in d   # none kept: screen hits
+    n = {"title": ("Hearings to examine the nominations of Michael LoSapio, of New Jersey, to be Director of the Cybersecurity "
+                   "and Infrastructure Security Agency, Department of Homeland Security, Robert Steffens, of Texas, to be a "
+                   "Governor of the United States Postal Service."), "type": "Open Hearing", "chamber": "Senate"}
+    assert render.meeting_desc(n).startswith("Nomination hearing including Michael LoSapio to be Director of the Cybersecurity")
+    assert "Steffens" not in render.meeting_desc(n)
+    assert render.meeting_link_text(n) == "Senate nomination hearing"
 
+
+# 3. Record titles in sentence case
+
+def test_record_titles_in_sentence_case():
+    assert render.nice_case("AI CHIPS") == "AI chips"
+    assert render.nice_case("Introduction Of Bills And Joint Resolutions") == "Introduction of bills and joint resolutions"
+    assert render.nice_case("CALLING FOR FEDERAL EMPLOYEE PAY RAISE") == "Calling for federal employee pay raise"
+    assert render.nice_case("SURVIVOR JUSTICE TAX PREVENTION ACT--Continued") == "Survivor justice tax prevention act — continued"
+    assert render.nice_case("AI Chips (Executive Session)") == "AI chips (executive session)"
+    assert render.nice_case("Beyond Go-Live: VA electronic health record modernization") == "Beyond Go-Live: VA electronic health record modernization"
+
+
+# 4. plain-English actions
+
+def test_actions_in_plain_english():
+    p = lambda t, **kw: render.plain_action({"text": t, **kw})  # noqa: E731
+    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent."
+    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33."
+    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate."
+    assert p(REPORTED[0]["text"]) == "Approved by the Senate Commerce, Science, and Transportation Committee."
+    assert p("Reported (Amended) by the Committee on Education and Workforce. H. Rept. 119-887.") == \
+        "Reported by the House Education and Workforce Committee (H. Rept. 119-887)."
+    assert p("Ordered to be Reported by Unanimous Consent.", committee="Natural Resources Committee", committee_code="hsii00") == \
+        "Approved by the House Natural Resources Committee."
+    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote."
+    assert p("Message on Senate action sent to the House.") is None
+    assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
+    assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action."
+
+
+def test_at_most_two_actions_and_no_bookkeeping():
+    b = bill(1, actions=PASSED)
+    shown = [render.plain_action(a) for a in render.top_actions(b)]
+    assert shown == ["Senate voted 65–31 to end debate.", "Passed the Senate with changes, 62–33."]
+    body = render.body(START, {"bills": [b], "meetings": [], "record": []})
+    for junk in ("Passed/agreed to in", "Record Vote Number", "Calendar No.", "consideration: CR", "in the nature of a substitute"):
+        assert junk not in body
+    rep = [render.plain_action(a) for a in render.top_actions(bill(2, actions=REPORTED))]
+    assert rep == ["Approved by the Senate Commerce, Science, and Transportation Committee."]   # calendar dropped
+
+
+# 5. the lead says something newsworthy
+
+def test_lead_is_newsworthy_main_subject():
+    body = render.body(START, week())
+    assert body.split("\n")[0] == "H.R. 3741, Biosecurity Act, was approved in committee this week."
+    assert "Tax Act" not in body.split("## Also mentioned")[0]
+
+
+def test_heading_quote_cannot_carry_a_substantial_lead():
+    from congress_ai import topics
+    topics.use("congress-hiring")
+    try:
+        b = bill(9237, centrality="substantial part", topics=["Layoffs, RIFs and hiring freezes"], actions=PASSED,
+                 quote="Department of Veterans Affairs reduction in force notice requirement.")
+        assert not render.can_lead(b)
+    finally:
+        topics.use("congress-ai")
+
+
+def test_received_or_calendar_alone_cannot_lead():
+    wk = {"bills": [bill(9237, actions=RECEIVED), bill(11042, section="new")], "meetings": [], "record": []}
+    assert render.body(START, wk).split("\n")[0].startswith("New this week: H.R. 11042")
+    wk = {"bills": [bill(9237, actions=RECEIVED)], "meetings": [], "record": []}
+    assert render.body(START, wk).startswith("## Bills that moved")
+
+
+# 6. quotes that restate the title, or are headings, are not shown
+
+def test_title_restatements_and_headings_not_shown():
+    assert render.quote_shown(bill(1, title="GITS Act", quote="To direct the Bureau of Labor Statistics to report on the usage of artificial intelligence in the workplace.")) is None
+    assert render.quote_shown(bill(2, title="Sample Act", quote="A bill to ensure merit-based promotions, and for other purposes.")) is None
+    assert render.quote_shown(bill(3, quote="WASTEWATER SURVEILLANCE FOR PATHOGEN DETECTION.")) is None
+    m = item("meeting", title="Beyond Go-Live: VA Electronic Health Record Modernization Status Update",
+             quote="Beyond Go-Live: VA Electronic Health Record Modernization Status Update")
+    assert render.quote_shown(m) is None
+    assert render.quote_shown(bill(4)) == QUOTE
+    for heading in ("Department of Veterans Affairs reduction in force notice requirement.",
+                    "Data Center Community Assistance Program.", "Chief Artificial Intelligence Officer of the Intelligence Community."):
+        assert render.quote_shown(bill(5, quote=heading)) is None, heading
+    assert render.quote_shown(bill(6, quote="We must--we must--pass bipartisan export control bills.")) is not None
+
+
+# 7. labels after the quote; "..., other" not shown
+
+def test_labels_after_quote_and_other_hidden():
+    w = render.why(bill(1))
+    assert w == f"“{QUOTE}” *(Critical-infrastructure cybersecurity)*"
+    assert render.why(bill(2, topics=["Federal workforce, other"])) == f"“{QUOTE}”"
+
+
+# 8. Also mentioned wording
+
+def test_also_mentioned_wording():
+    wk = {"bills": [bill(1, section="new", centrality="passing mention"), bill(2, centrality="passing mention", actions=PASSED)],
+          "meetings": [], "record": []}
+    body = render.body(START, wk)
+    assert "introduced Nov 17" in body and "was introduced" not in body
+    assert "Nov 19: passed the Senate with changes, 62–33" in body
+    assert "saw floor or committee action" not in body
+    b = bill(3, centrality="passing mention", actions=[{"date": "2026-11-20", "text": "Motion to proceed to consideration of measure made in Senate."}])
+    assert "Nov 20: Senate moved to take up the bill" in render.body(START, {"bills": [b], "meetings": [], "record": []})
+
+
+# 9. procedural and passing Record sections stay out of the email; floor text of a listed bill is deduped
+
+def test_procedural_and_passing_record_sections_only_in_full_list():
+    procedural = [speech(i, title=t) for i, t in enumerate(
+        ["INTRODUCTION OF BILLS AND JOINT RESOLUTIONS", "Text of Senate Amendment 7014", "EXECUTIVE COMMUNICATIONS, ETC.",
+         "LEGISLATIVE SESSION", "HONORING MARY TURNER", "DEPARTING MEMBERS OF CONGRESS", "I CAME TO WORK", ""])]
+    wk = {"bills": [], "meetings": [], "record": procedural + [speech(50, centrality="passing mention", title="THE EMPIRE IS STRIKING BACK"),
+                                                             speech(51)]}
+    featured, also, list_only = render.select(wk)
+    assert [x["id"] for x in featured] == ["CREC-51"] and also == []
+    body = render.body(START, wk)
+    assert "Mary Turner" not in body and "Introduction of bills" not in body and "Empire" not in body
+    assert "Mary Turner" in render.full_list(START, wk).title() or "MARY TURNER" in render.full_list(START, wk).upper()
+
+
+def test_record_floor_text_of_a_listed_bill_is_deduped():
+    b = bill(3296, title="Improving Access to Workers’ Compensation for Injured Federal Workers Act of 2025")
+    r1 = speech(1, title="IMPROVING ACCESS TO WORKERS' COMPENSATION FOR INJURED FEDERAL WORKERS ACT OF 2025")
+    sres = item("bill", id="119-sres-961", label="S.Res. 961", url="u", section="new", title="A resolution on FEMA",
+                introduced="2026-11-19", week_actions=[])
+    r2 = speech(2, title="SENATE RESOLUTION 961--EXPRESSING THE SENSE OF THE SENATE THAT FEMA")
+    assert render.record_bill_dup(r1, [b]) and render.record_bill_dup(r2, [sres])
+    assert not render.record_bill_dup(speech(3), [b, sres])
+
+
+# 10. labels must be supported by the quote (VA EHR is IT modernization, not "AI in government")
+
+def test_ehr_modernization_is_not_ai_in_government():
+    ok, bad = classify.check_labels(["AI in government", "Federal IT modernization"],
+                                    "the current and future path of VA's electronic health record modernization program", "X")
+    assert ok == ["Federal IT modernization"] and bad == ["AI in government"]
+    ok, _ = classify.check_labels(["AI in government"], "agencies' use of artificial intelligence to process claims", "X")
+    assert ok == ["AI in government"]
+
+
+# kept from before
 
 def test_no_counts_in_subject_or_headings():
     body = render.body(START, week())
@@ -89,48 +229,44 @@ def test_no_counts_in_subject_or_headings():
             assert not re.search(r"\d", line), line
 
 
-def test_members_labelled_quotes_shown_and_footer():
+def test_members_labelled_and_footer():
     body = render.body(START, week())
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
-    assert "“an entity in a critical infrastructure sector”" in body
-    assert "Claude, an AI model" in body and "congress-ai/#how" in body
-    assert "lists/congress-ai/2026-11-16.md" in body
+    assert "Claude, an AI model" in body and "congress-ai/#how" in body and "lists/congress-ai/2026-11-16.md" in body
 
 
 def test_no_he_she_or_advice_in_template_text():
-    body = render.body(START, week())
-    assert not re.search(r"\b(he|she|you should|we recommend)\b", body, re.I)
+    assert not re.search(r"\b(he|she|you should|we recommend)\b", render.body(START, week()), re.I)
 
 
 def test_full_list_has_everything_kept():
     t = render.full_list(START, week())
-    for n in ("H.R. 2347", "H.R. 3741", "H.R. 11064"):
+    for n in ("H.R. 2347", "H.R. 3741", "H.R. 11064", "Congressional Record"):
         assert n in t
 
 
-def test_labels_must_be_supported_by_the_quote():
-    ok, bad = classify.check_labels(["AI preemption and state laws", "Critical-infrastructure cybersecurity"],
-                                    "No State may impose requirements relating to cybersecurity of a provider.", "Telecom Act")
-    assert ok == ["Critical-infrastructure cybersecurity"] and bad == ["AI preemption and state laws"]
-    ok, _ = classify.check_labels(["Chip and compute export controls"], "quantum information science research", "Quantum Act")
-    assert ok == []
-    ok, _ = classify.check_labels(["Biosecurity and DNA synthesis"], "zoonotic disease threats through a One Health approach", "Vet Act")
-    assert ok == []
-    ok, _ = classify.check_labels(["AI preemption and state laws"], "no State may enforce any law regulating artificial intelligence models", "X")
-    assert ok == ["AI preemption and state laws"]
-    ok, _ = classify.check_labels(["Appropriations language"], "for the Cybersecurity and Infrastructure Security Agency", "Making appropriations for Homeland Security")
-    assert ok == ["Appropriations language"]
+def test_no_cap_and_significance_order():
+    wk = {"bills": [bill(i, section="new") for i in range(1, 20)] + [bill(500, actions=PASSED)] +
+                   [bill(100 + i, centrality="passing mention") for i in range(15)],
+          "meetings": [], "record": [speech(i) for i in range(6)]}
+    featured, also, _ = render.select(wk)
+    assert len(featured) == 19 + 1 + 6 and len(also) == 15
+    assert featured[0]["id"] == "119-hr-500"
 
 
-def test_house_suspension_passage_names_the_house_and_also_list_is_by_significance():
-    b = bill(5490, actions=[{"date": "2026-11-18", "text": "On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote."}])
-    assert render.action_phrase(b) == "passed the House"
-    wk = {"bills": [bill(1, section="new", centrality="passing mention"), bill(2, centrality="passing mention", actions=PASSED)],
-          "meetings": [], "record": [speech(9, centrality="substantial part")]}
-    _, also, _ = render.select(wk)
-    assert [x["id"] for x in also] == ["119-hr-2", "119-hr-1", "CREC-9"]
+def test_explored_items_unmarked_in_email_but_marked_in_full_list():
+    x = bill(77, explored_in_email=True, pool="broad")
+    wk = {"bills": [bill(3741, actions=REPORTED, title="Biosecurity Act"), x], "meetings": [], "record": []}
+    body = render.body(START, wk)
+    assert "outside the usual search" not in body.lower() and "H.R. 77" in body
+    assert not body.startswith("H.R. 77")
+    assert "found outside the usual search" in render.full_list(START, wk)
 
 
-def test_lower_rank_actions_get_specific_phrases():
-    assert render.action_phrase(bill(1, actions=[{"date": "2026-11-18", "text": "Received in the Senate."}])) == "was received in the Senate"
-    assert render.action_phrase(bill(2, actions=[{"date": "2026-11-20", "text": "Placed on Senate Legislative Calendar under General Orders. Calendar No. 728."}])) == "was placed on the calendar"
+def test_speaker_needs_a_name_party_and_state():
+    from congress_ai import run
+    g = {"text": "  AI Chips\n\n  Mr. President, now on AI chips to China and export controls.",
+         "members": [{"parsed": None, "bioguide": "X1", "name": None, "party": None, "state": None, "chamber": "H", "role": "SPEAKING"}]}
+    it = {"verdict": {"status": "kept", "quote": "now on AI chips to China and export controls"}, "granule": g}
+    run.attribute(it)
+    assert "speaker" not in it

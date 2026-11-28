@@ -62,7 +62,9 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     item["title"] = d.get("title") or item["title"]
     item["introduced"] = d.get("introducedDate")
     item["sponsor"] = sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None
-    item["week_actions"] = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split())}
+    item["week_actions"] = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split()),
+                             "committee": ((a.get("committees") or [{}])[0] or {}).get("name"),
+                             "committee_code": ((a.get("committees") or [{}])[0] or {}).get("systemCode")}
                             for a in acts if _in(a.get("actionDate"), start, end)]
     item["latest_action"] = {"date": (d.get("latestAction") or {}).get("actionDate"),
                              "text": (d.get("latestAction") or {}).get("text")}

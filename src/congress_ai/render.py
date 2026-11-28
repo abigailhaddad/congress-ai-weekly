@@ -1,6 +1,16 @@
 """The email, in Markdown. Code writes every fact: bill numbers, titles, sponsors, dates, actions,
 committees, speakers and links. Claude's part is limited to which items appear, their topic labels,
-and the quotes, each of which classify.quote_ok has already found word for word in the source."""
+and the quotes, each of which classify.quote_ok has already found word for word in the source.
+
+Readability rules (from Abigail's review of the first test copies):
+- link text is only a short identifier ("S. 3741", "Senate hearing", "Congressional Record"), never a title;
+- titles are plain text, at most TITLE_MAX characters, cut at a word;
+- long hearing and markup titles are replaced by the in-scope bills or nominees they list (meeting_desc);
+- Congress.gov action text is translated into plain English (plain_action); unknown actions keep the raw text;
+- a quote that only restates the title or purpose line, or is an all-caps heading, is not shown;
+- labels go after the quote, in parentheses; "..., other" labels are not shown;
+- procedural Record sections (bill lists, amendment text, communications) never appear in the email.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -8,10 +18,11 @@ import html
 import re
 from urllib.parse import quote as urlquote
 
-from . import sources
+from . import classify
 from .topics import active
 
 CHAMBER = {"HOUSE": "House", "SENATE": "Senate", "EXTENSIONS": "Extensions of Remarks"}
+TITLE_MAX = 90
 
 
 def esc(s) -> str:
@@ -23,6 +34,10 @@ def esc(s) -> str:
 
 def url(u: str) -> str:
     return urlquote(str(u), safe=":/?#=&%@+,;~.-_!$")
+
+
+def link(text: str, u: str) -> str:
+    return f"[{esc(text)}]({url(u)})"
 
 
 def short_date(d, year: int | None = None) -> str:
@@ -39,16 +54,105 @@ def week_label(start: dt.date) -> str:
             else f"{start:%b} {start.day} – {end:%b} {end.day}")
 
 
+def truncate(s: str, n: int = TITLE_MAX) -> str:
+    s = " ".join(str(s or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[:n - 1].rsplit(" ", 1)[0].rstrip(",;:—-")
+    return cut + "…"
+
+
+# upper-case form -> how to write it
+ACRONYMS = {a.upper(): a for a in ("AI", "U.S.", "USA", "CISA", "NIST", "DHS", "VA", "FBI", "DOD", "DOE", "NASA", "NDAA",
+                                    "OPM", "SES", "DOGE", "IT", "FEMA", "PRC", "CCP", "NDAs", "TSA", "IRS", "GAO", "OMB",
+                                    "FCC", "FTC", "NSA", "CIA", "MSPB", "FY", "H.R.", "II", "III", "IV", "USPS", "HHS",
+                                    "DOJ", "EPA", "ATF", "ICE", "CBP", "NIH", "CDC", "FDA", "TikTok", "DeepSeek")}
+NAME_LEAD = re.compile(r"^(NOMINATION OF|HONORING|RECOGNIZING|TRIBUTE TO|REMEMBERING|CELEBRATING|IN MEMORY OF)\s+(.*)$")
+
+
+def nice_case(title: str) -> str:
+    """GPO's all-caps (or Title Case) Record headings in sentence case, keeping acronyms. After
+    'Nomination of', 'Honoring' and similar, the rest is a name and keeps capitals."""
+    t = " ".join(str(title or "").replace("--", " — ").split())
+    if not t:
+        return t
+    letters = [c for c in t if c.isalpha()]
+    upper = sum(c.isupper() for c in letters) / max(1, len(letters))
+    words = t.split(" ")
+    stripped = [w.strip("\"'(),.:;!?“”—") for w in words]
+    stripped = [w for w in stripped if w[:1].isalpha()]
+    title_case = sum(w[:1].isupper() for w in stripped) >= 0.8 * max(1, len(stripped))
+    if upper < 0.8 and not title_case:
+        return t
+
+    def word(w: str, first: bool) -> str:
+        core = w.strip("\"'(),.:;!?“”—")
+        if core.upper() in ACRONYMS:
+            return w.replace(core, ACRONYMS[core.upper()])
+        if any(c.islower() for c in core) and any(c.isupper() for c in core[1:]):
+            return w                                    # mixed case such as LoSAPIO: leave alone
+        lw = w.lower()
+        return lw[:1].upper() + lw[1:] if first else lw
+
+    m = NAME_LEAD.match(t.upper()) if upper >= 0.8 else None
+    if m:
+        head = m.group(1).capitalize()
+        rest = t[len(m.group(1)):].strip()
+        return head + " " + " ".join(w if any(c.islower() for c in w) else w.capitalize() for w in rest.split(" "))
+    return " ".join(word(w, i == 0) for i, w in enumerate(words))
+
+
+# ---------------------------------------------------------------- quotes and labels
+
+HEADING = re.compile(r"^[^a-z]*$")
+VERB = re.compile(r"\b(?:shall|may|must|will|would|should|is|are|was|were|be|been|has|have|had|can|could|do|does|did|"
+                  r"requires?|prohibits?|provides?|establish(?:es)?|directs?|makes?|means|includes?|need|needs)\b", re.I)
+
+
+def is_heading(q: str) -> bool:
+    """A section heading rather than a sentence: all caps, or short with no verb
+    ("Department of Veterans Affairs reduction in force notice requirement.")."""
+    if HEADING.match(q) or sum(c.isupper() for c in q if c.isalpha()) > 0.8 * max(1, sum(c.isalpha() for c in q)):
+        return True
+    return len(q.split()) <= 12 and not VERB.search(q)
+
+
+def quote_shown(item: dict) -> str | None:
+    """The quote to print, or None when it adds nothing: an all-caps heading, or a restatement of the
+    item's title or purpose line ("To require ...", "A bill to ...", "..., and for other purposes")."""
+    q = item["verdict"].get("quote")
+    if not q:
+        return None
+    nq = classify.norm(q).strip(" .;:").lower()
+    if is_heading(q):
+        return None
+    title = classify.norm(item.get("title") or "").strip(" .;:").lower()
+    if title and (nq in title or (title in nq and len(nq) <= len(title) + 25)):
+        return None
+    if re.match(r"^(?:To|A bill to|An Act to|A resolution|A joint resolution|A concurrent resolution)\b", classify.norm(q)):
+        return None                                     # the purpose line, which restates the official title
+    if nq.endswith("and for other purposes"):
+        return None
+    return q
+
+
+def labels_shown(item: dict) -> list[str]:
+    return [l for l in item["verdict"]["topics"] if not l.endswith(", other")]
+
+
 def why(item: dict) -> str:
-    v = item["verdict"]
-    topics = v["topics"]
-    out = (f"*{esc('; '.join(topics))}:* " if topics else "") + f"“{esc(v['quote'])}”"
-    if item.get("explored_in_email"):
-        out += " *(Found outside the usual search.)*"
-    return out
+    """The quote line: “quote” (labels). Empty when there's no quote worth showing and no label."""
+    q = quote_shown(item)
+    ls = labels_shown(item)
+    parts = []
+    if q:
+        parts.append(f"“{esc(q)}”")
+    if ls:
+        parts.append(f"*({esc('; '.join(ls))})*")
+    return " ".join(parts)   # explored items look like any other in the email; the full list marks them
 
 
-# ---------------------------------------------------------------- ranking
+# ---------------------------------------------------------------- actions
 
 ACTION_LINES = 2      # a bill shows at most this many of its week's actions, most significant first
 CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
@@ -67,32 +171,119 @@ ACTION_RANKS = [
     (40, re.compile(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", re.I)),
     (20, re.compile(r"Received in the|Referred to|Introduced in", re.I)),
 ]
+# actions never shown: bookkeeping that follows a real action
+SILENT = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the desk|Motion to reconsider laid on the table|"
+                    r"Motion by Senator .* fell|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
+                    r"Subcommittee on .* Discharged|Mr\.|Ms\.|Mrs\.|DEBATE -|Considered under suspension|Committee Consideration "
+                    r"and Mark-up Session Held|Measure laid before Senate)", re.I)
 
 
 def action_rank(text: str) -> int:
     return next((r for r, p in ACTION_RANKS if p.search(text or "")), 10)
 
 
-def top_action(b: dict) -> dict | None:
-    """The week's most significant action. Of equal rank, the one without Congress.gov's duplicate
-    'Passed/agreed to in ...:' prefix, then the earliest."""
-    acts = b.get("week_actions") or []
-    if not acts:
+def _committee(a: dict, chamber_hint: str | None = None) -> str | None:
+    name = a.get("committee")
+    if not name:
+        m = re.search(r"Committee on ([^.]+)", a.get("text") or "")
+        name = m.group(1).strip() if m else None
+    if not name:
         return None
-    return sorted(acts, key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))[0]
+    name = re.sub(r"\s+Committee$", "", name).strip()
+    code = (a.get("committee_code") or "")[:1]
+    ch = {"h": "House", "s": "Senate"}.get(code) or chamber_hint
+    return f"{ch} {name}" if ch and not name.startswith(ch) else name
+
+
+def _votes(t: str) -> str | None:
+    m = re.search(r"(\d+)\s*-\s*(\d+)", t)
+    return f"{m.group(1)}–{m.group(2)}" if m else None
+
+
+def plain_action(a: dict) -> str | None:
+    """Congress.gov action text in plain English; None for bookkeeping that should not be shown.
+    Unknown actions keep their text, minus Record cites, vote numbers and calendar numbers."""
+    t = " ".join(str(a.get("text") or "").split())
+    t = re.sub(r"^Passed/agreed to in (House|Senate): ", "", t)
+    if SILENT.search(t):
+        return None
+    sen_ch = "Senate" if re.search(r"\bSenat|^Committee on ", t) else None   # Senate committee actions start "Committee on"
+    v = _votes(t)
+    if re.match(r"Became Public Law No: ([\d-]+)", t):
+        return f"Became Public Law {re.match(r'Became Public Law No: ([\d-]+)', t).group(1)}."
+    if re.match(r"Signed by President", t):
+        return "Signed by the President."
+    if re.match(r"Presented to President", t):
+        return "Sent to the President."
+    m = re.match(r"Passed (Senate|House)( with(?:out)? (?:an )?amendments?)?", t, re.I)
+    if m:
+        how = " by unanimous consent" if re.search(r"Unanimous Consent", t, re.I) else \
+              " by voice vote" if re.search(r"voice vote", t, re.I) else (f", {v}" if v else "")
+        amended = " with changes" if m.group(2) and "without" not in m.group(2) else ""
+        return f"Passed the {m.group(1).capitalize()}{amended}{how}."
+    if re.match(r"On passage Passed", t, re.I):
+        return f"Passed the House{', ' + v if v else ''}."
+    if re.match(r"On motion to suspend the rules and pass the (?:bill|resolution)", t, re.I) and re.search(r"Agreed to", t):
+        how = " by voice vote" if re.search(r"voice vote", t, re.I) else (f", {v}" if v else "")
+        return f"Passed the House{how}."
+    if re.match(r"(?:Resolution|Concurrent resolution) agreed to in (House|Senate)", t, re.I):
+        ch = re.match(r"\w+(?: \w+)? agreed to in (House|Senate)", t, re.I).group(1)
+        return f"Agreed to in the {ch}{' by unanimous consent' if re.search('Unanimous Consent', t, re.I) else ''}."
+    if re.match(r"Cloture on the (?:measure|bill|motion to proceed\S*)[^.]* invoked in Senate", t, re.I):
+        return f"Senate voted {v} to end debate." if v else "Senate voted to end debate."
+    if re.search(r"ordered to be reported", t, re.I):
+        c = _committee(a, sen_ch)
+        return f"Approved by the {c} Committee." if c else "Approved in committee."
+    if re.search(r"Reported (?:\(Amended\) )?by the Committee on|Reported by Senator", t):
+        c = _committee(a, sen_ch or ("House" if "H. Rept" in t else None))
+        rep = re.search(r"H\. Rept\. ([\d-]+)", t)
+        return f"Reported by the {c} Committee" + (f" (H. Rept. {rep.group(1)})" if rep else "") + "." if c else "Reported by committee."
+    if re.match(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", t, re.I):
+        return "Placed on the calendar."
+    if re.match(r"Received in the (House|Senate)", t):
+        return f"Received in the {re.match(r'Received in the (House|Senate)', t).group(1)}."
+    if re.match(r"Considered by Senate", t):
+        return "Debated in the Senate."
+    if re.match(r"Motion to proceed to consideration of measure made in Senate", t):
+        return "Senate moved to take up the bill."
+    if re.match(r"Introduced in (House|Senate)", t):
+        return "Introduced."
+    m = re.search(r"[Rr]eferred to the (?:House |Senate )?Committee on ([^.,]+)", t)
+    if m:
+        return f"Referred to the {m.group(1).strip()} Committee."
+    # fallback: raw text without procedural noise
+    t = re.sub(r"\s*\((?:consideration|text|text of measure as reported)[^)]*\)", "", t)
+    t = re.sub(r"\s*Record Vote Number: \d+\.?", "", t)
+    t = re.sub(r"\s*Calendar No\. \d+\.?", "", t)
+    t = re.sub(r" with an amendment in the nature of a substitute", " with changes", t)
+    t = re.sub(r" in the nature of a substitute", "", t)
+    return t.strip() or None
+
+
+def _ordered(b: dict) -> list[dict]:
+    return sorted(b.get("week_actions") or [],
+                  key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))
+
+
+def top_action(b: dict) -> dict | None:
+    """The week's most significant action that has a plain-English form."""
+    for a in _ordered(b):
+        if plain_action(a):
+            return a
+    return None
 
 
 def top_actions(b: dict, n: int = ACTION_LINES) -> list[dict]:
-    """The week's most significant actions, one per kind (rank), at most n, in date order. Congress.gov's
-    duplicate 'Passed/agreed to in ...:' lines and same-rank repeats are left out."""
-    acts = sorted(b.get("week_actions") or [],
-                  key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))
-    out, ranks = [], set()
-    for a in acts:
+    """At most n of the week's most significant actions, one per kind, in date order. Received in the
+    Senate, placed on the calendar and referrals are dropped when a more substantive action exists."""
+    out, ranks, seen = [], set(), set()
+    for a in _ordered(b):
+        p = plain_action(a)
         r = action_rank(a["text"])
-        if r in ranks or (out and r < 40):
+        if not p or r in ranks or p in seen or (out and r <= 40):
             continue
         ranks.add(r)
+        seen.add(p)
         out.append(a)
         if len(out) >= n:
             break
@@ -116,14 +307,13 @@ def item_rank(x: dict) -> int:
 
 
 def label_priority(x: dict) -> int:
-    """Position of the item's first label in the topic's LABEL_PRIORITY (lower comes first)."""
     pr = list(active().LABEL_PRIORITY)
     ts = x["verdict"]["topics"]
     return pr.index(ts[0]) if ts and ts[0] in pr else len(pr)
 
 
 def order_key(x: dict):
-    """Main-subject items before substantial parts, then by significance of the week's action, then the
+    """Main-subject items before substantial parts, then the week's most significant action, then the
     topic's label priority, then date."""
     v = x["verdict"]
     return (-CENT.get(v.get("centrality"), 0), -item_rank(x), label_priority(x), str(x.get("date") or ""), x["id"])
@@ -134,103 +324,186 @@ def lead_key(x: dict):
     return (-item_rank(x), -CENT.get(v.get("centrality"), 0), label_priority(x), str(x.get("date") or ""), x["id"])
 
 
-def can_lead(x: dict) -> bool:
-    """The lead is the most significant item whose main subject is in scope; for topics that allow it, a
-    substantial part whose first label is in LEAD_SUBSTANTIAL_LABELS (a hiring authority in a big bill)."""
-    if x.get("explored_in_email"):
-        return False
-    ts = x["verdict"]["topics"]
-    if active().LEAD_LABELS is not None and not (ts and ts[0] in active().LEAD_LABELS):
-        return False
-    c = x["verdict"].get("centrality")
-    if c == "main subject":
-        return True
-    ts = x["verdict"]["topics"]
-    return c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
+# ---------------------------------------------------------------- Record sections
+
+PROCEDURAL = re.compile(
+    r"^(?:introduction of bills|statements on introduced bills|introductory statement|text of amendments?|text of "
+    r"senate amendment|text of house amendment|executive (?:and other )?communications|reports? of committees|"
+    r"legislative session|executive session|unanimous consent|notice of intent|senate committee meetings|house committee "
+    r"meetings|committee meetings|additional (?:co)?sponsors|public bills|petitions|memorials|amendments submitted|"
+    r"authority for committees|privileges of the floor|orders for|message from the|messages from|appointments?|"
+    r"program|morning business|measures? (?:read|placed|referred|discharged)|enrolled bills|submitted resolutions|"
+    r"submission of concurrent|honoring|recognizing|tribute|remembering|celebrating|in memory|departing|congratulating|"
+    r"thanking|i came to work|daily digest|prayer|pledge of allegiance|adjournment|recess|quorum call)", re.I)
+
+
+def record_bill_dup(s: dict, bills: list[dict]) -> bool:
+    """True when the Record section is the floor text of a bill already listed: same title, or a heading
+    such as 'SENATE RESOLUTION 961--...' naming one of the listed bills."""
+    t = classify.norm(s.get("title") or "").lower().strip(" .")
+    for b in bills:
+        bt = classify.norm(b.get("title") or "").lower().strip(" .")
+        if bt and (t == bt or t.startswith(bt) or (len(t) > 25 and bt.startswith(t))):
+            return True
+    m = re.match(r"(?i)(senate|house) (joint |concurrent )?(resolution|bill) (\d+)", s.get("title") or "")
+    if m:
+        kind = {"senate": "s", "house": "h"}[m.group(1).lower()] + \
+               {"joint ": "jres", "concurrent ": "conres"}.get((m.group(2) or "").lower(), "") + \
+               ("res" if m.group(3).lower() == "resolution" and not m.group(2) else "")
+        if m.group(3).lower() == "bill":
+            kind = "s" if m.group(1).lower() == "senate" else "hr"
+        return any(b["id"].endswith(f"-{kind}-{m.group(4)}") for b in bills)
+    return False
 
 
 def featurable(x: dict) -> bool:
-    """Gets a bullet with a quote: the in-scope topic is the main subject or a substantial part. A Record
-    section also needs to be a member's own remarks on the main subject (not printed bill text or lists)."""
+    """Gets a bullet: the in-scope topic is the main subject or a substantial part. A Record section also
+    must not be procedural (bill lists, amendment text, communications, tributes)."""
     c = x["verdict"].get("centrality")
+    if c not in ("main subject", "substantial part"):
+        return False
     if x["kind"] == "record":
-        sp = x.get("speaker")
-        return c == "main subject" and bool(sp) and not sp.get("inserted")
-    return c in ("main subject", "substantial part")
+        return not PROCEDURAL.match(nice_case(x.get("title") or "")) and bool((x.get("title") or "").strip())
+    return True
 
 
 def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
-    """(featured, also, rest): featured get a bullet and a quote; also (passing mentions, and Record sections
-    that aren't a member's own remarks on the main subject) get one line each under "Also mentioned".
-    No length cap; rest is kept for callers and is always empty now."""
+    """(featured, also, list_only): featured get a bullet; also (bills and meetings that mention the topics in
+    passing) get one line under "Also mentioned"; list_only (Record sections that are procedural, passing,
+    or duplicate a listed bill) appear only in the full list."""
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
-    featured = [x for x in kept if featurable(x)]
-    also = sorted([x for x in kept if x not in featured], key=lead_key)   # most significant action first
-    return featured, also, []
+    bills = [x for x in kept if x["kind"] == "bill"]
+    featured, also, list_only = [], [], []
+    for x in kept:
+        if x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
+            list_only.append(x)
+        elif featurable(x):
+            featured.append(x)
+        else:
+            also.append(x)
+    return featured, sorted(also, key=lead_key), list_only
 
 
 # ---------------------------------------------------------------- the lead
+
+def lower_first(p: str) -> str:
+    """'Passed the Senate.' -> 'passed the Senate'; keeps House/Senate capitalized at the start."""
+    p = p.rstrip(".")
+    return p if re.match(r"(House|Senate)\b", p) else p[:1].lower() + p[1:]
+
 
 def action_phrase(b: dict) -> str:
     a = top_action(b)
     t = a["text"] if a else ""
     r = action_rank(t)
-    m = re.search(r"\b(House|Senate)\b", t)
-    chamber = m.group(1) if m else ("House" if re.search(r"suspend the rules", t, re.I) else None)  # suspension: House only
-    if r == 100:
-        return "became law"
-    if r == 95:
-        return "was signed by the President"
-    if r == 92:
-        return "was sent to the President"
-    if r == 90:
-        return f"passed the {chamber}" if chamber else "passed a chamber"
+    p = plain_action(a) if a else None
+    if b.get("section") == "new" and r < 68:
+        return "was introduced"
+    if r >= 90 and p:
+        return lower_first(p)
     if r == 72:
-        return "was ordered reported in committee" if re.search(r"ordered to be reported", t, re.I) else "was reported out of committee"
+        return "was approved in committee" if re.search(r"ordered to be reported", t, re.I) else "was reported by committee"
     if r == 68:
         return "was marked up in committee"
-    if b.get("section") == "new":
-        return "was introduced"
-    if r == 58:
-        return "cleared a cloture vote" if re.match(r"Cloture", t, re.I) else "was taken up on the floor"
-    if r == 50:
-        return f"was considered on the {chamber} floor" if chamber else "was considered on the floor"
-    if r == 40:
-        return "was placed on the calendar"
-    if r == 20 and re.search(r"Received in the (House|Senate)", t):
-        return f"was received in the {re.search(r'Received in the (House|Senate)', t).group(1)}"
-    if r == 20:
-        return "was referred to committee"
-    return "saw floor or committee action"
+    if p:
+        return lower_first(p)
+    return "saw action"
+
+
+def can_lead(x: dict) -> bool:
+    """The lead is the most significant item whose main subject is in scope (or, for hiring, a substantial
+    part whose first label is in LEAD_SUBSTANTIAL_LABELS) and whose week had real news: a floor or committee
+    action, a hearing, or a new bill. Being received in the Senate or placed on a calendar is not news."""
+    if x.get("explored_in_email") or x["kind"] == "record":
+        return False
+    ts = x["verdict"]["topics"]
+    if active().LEAD_LABELS is not None and not (ts and ts[0] in active().LEAD_LABELS):
+        return False
+    if x["kind"] == "bill" and x.get("section") != "new" and bill_rank(x) < 50:
+        return False
+    c = x["verdict"].get("centrality")
+    if c == "main subject":
+        return True
+    # a substantial part leads only with a quote that says what the provision does
+    return (c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
+            and quote_shown(x) is not None and len(x["verdict"]["quote"].split()) >= 8)
 
 
 def lead(featured: list[dict]) -> str:
-    """One sentence on the most significant featured item whose main subject is in scope, written by code.
-    Explored items never lead."""
     for x in sorted(featured, key=lead_key):
         if not can_lead(x):
             continue
         if x["kind"] == "bill":
-            s = f"{x['label']}, {esc(x['title'])}, {action_phrase(x)} this week"
-            if x.get("section") == "new" and x.get("sponsor"):
-                s = f"New this week: {x['label']}, {esc(x['title'])}, from {esc(x['sponsor'])}"
-            if x["verdict"].get("centrality") == "substantial part":   # say which part, in the bill's own words
-                return s + f". Among its provisions: “{esc(x['verdict']['quote'])}”"
+            name = f"{x['label']}, {esc(truncate(x['title']))},"
+            if x.get("section") == "new":
+                s = f"New this week: {x['label']}, {esc(truncate(x['title']))}" + (f", from {esc(x['sponsor'])}" if x.get("sponsor") else "")
+            else:
+                s = f"{name} {action_phrase(x)} this week"
+            if x["verdict"].get("centrality") == "substantial part":
+                return s + f". It includes: “{esc(x['verdict']['quote'])}”"
             return s + "."
-        if x["kind"] == "meeting":
-            com = esc(x["committees"][0]) if x.get("committees") else "A committee"
-            kind = "markup" if "markup" in str(x.get("type") or "").lower() else "hearing" if "hearing" in str(x.get("type") or "").lower() else "meeting"
-            return f"{com} held a {kind}: {esc(x['title'])}"
-        title = x["title"].title() if x["title"].isupper() else x["title"]
-        return f"{esc(x['speaker']['label'])} spoke on the {CHAMBER.get(x['chamber'], '')} floor: {esc(title)}."
+        com = x["committees"][0] if x.get("committees") else "A committee"
+        return f"{esc(com)} held a {meeting_kind(x)}: {esc(meeting_desc(x))}."
     return ""
 
 
-# ---------------------------------------------------------------- blocks
+# ---------------------------------------------------------------- hearings and markups
 
-def bill_line(b: dict, year: int) -> str:
-    bits = [f"**[{esc(b['label'])}]({url(b['url'])})** {esc(b['title'])}"]
+BILL_REF = re.compile(r"\b(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.)\s?(\d+)")
+NOMINEE = re.compile(r"([A-Z][A-Za-z.'\-]+(?: [A-Z][A-Za-z.'\-]+){1,3}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
+                     r"(?=, (?:vice|and|[A-Z][A-Za-z.'\-]+ [A-Z])|; |\.$|$)")
+
+
+def meeting_kind(m: dict) -> str:
+    t = str(m.get("type") or "").lower()
+    title = (m.get("title") or "").lower()
+    if "markup" in t or "business meeting" in t or title.startswith("business meeting") or "markup" in title:
+        return "markup"
+    if "nomination" in title:
+        return "nomination hearing"
+    return "hearing" if "hearing" in t else "meeting"
+
+
+def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
+    """A short description. Titles up to TITLE_MAX are kept. Longer ones (Senate business meetings and
+    nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
+    those whose own words match the topic's screen."""
+    title = " ".join((m.get("title") or "").split())
+    if len(title) <= TITLE_MAX:
+        return title
+    t = active()
+    refs = list(BILL_REF.finditer(title))
+    hits, screen_hits = [], []
+    for i, r in enumerate(refs):
+        seg = title[r.end(): refs[i + 1].start() if i + 1 < len(refs) else len(title)]
+        if t.groups(seg):
+            label = f"{re.sub(r'\s+', '', r.group(1))} {r.group(2)}"     # the form sources.bill_label writes
+            short = (bills_by_label or {}).get(label)
+            screen_hits.append(label)
+            if short:                                    # a bill Claude kept this week: described by its title
+                hits.append(f"{label} ({truncate(short, 45)})")
+    if not hits:
+        hits = screen_hits                               # none kept: the bills whose own words match the screen
+    noms = [f"{n.group(1)} to be {truncate(n.group(2), 70)}" for n in NOMINEE.finditer(title) if t.groups(n.group(0))]
+    kind = meeting_kind(m)
+    if hits or noms:
+        what = hits + noms
+        joined = what[0] if len(what) == 1 else ", ".join(what[:-1]) + " and " + what[-1]
+        head = "Markup including" if kind == "markup" else "Nomination hearing including" if noms and not hits else "Including"
+        return f"{head} {joined}"
+    return truncate(title)
+
+
+def meeting_link_text(m: dict) -> str:
+    ch = m.get("chamber") or ""
+    return f"{ch} {meeting_kind(m)}".strip()
+
+
+# ---------------------------------------------------------------- lines
+
+def bill_line(b: dict, year: int, actions: bool = True) -> str:
+    bits = [f"{link(b['label'], b['url'])} {esc(truncate(b['title']))}"]
     if b.get("sponsor"):
         bits.append(esc(b["sponsor"]))
     if b.get("section") == "new":
@@ -238,46 +511,55 @@ def bill_line(b: dict, year: int) -> str:
     elif b.get("section") == "late":
         bits.append(f"text published {short_date(b.get('text_issued'), year)}")
     line = " · ".join(bits)
-    if b.get("section") == "moved":
-        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(a['text'])}" for a in top_actions(b))
+    if actions and b.get("section") == "moved":
+        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a))}" for a in top_actions(b))
     return line
 
 
-def meeting_line(m: dict, year: int) -> str:
-    bits = [f"**[{esc(m['title'])}]({url(m['url'])})**", short_date(m["date"], year), esc(m.get("type") or "Meeting")]
+def meeting_line(m: dict, year: int, bills_by_label: dict | None = None) -> str:
+    bits = [esc(meeting_desc(m, bills_by_label)), short_date(m["date"], year)]
     if m.get("committees"):
         bits.append(esc("; ".join(m["committees"])))
     if m.get("status") and m["status"].lower() != "scheduled":
         bits.append(esc(m["status"]))
-    return " · ".join(bits)
+    return " · ".join(bits) + f" ({link(meeting_link_text(m), m['url'])})"
 
 
 def record_line(s: dict, year: int) -> str:
-    title = s["title"].title() if s["title"].isupper() else s["title"]
-    bits = [f"**[{esc(title)}]({url(s['url'])})**", short_date(s["date"], year), esc(CHAMBER.get(s.get("chamber"), s.get("chamber") or ""))]
+    who = ""
     if s.get("speaker"):
-        bits.append(esc(s["speaker"]["label"]) + (" (printed in the Record)" if s["speaker"].get("inserted") else ""))
-    return " · ".join(bits)
+        who = esc(s["speaker"]["label"]) + (" (printed in the Record)" if s["speaker"].get("inserted") else "") + ", "
+    where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
+    return (f"{who}{esc(where)} floor, {short_date(s['date'], year)}: {esc(truncate(nice_case(s['title'])))}"
+            f" ({link('Congressional Record', s['url'])})")
 
 
-LINE = {"bill": bill_line, "meeting": meeting_line, "record": record_line}
-
-
-def featured_block(x: dict, year: int) -> list[str]:
-    return [f"- {LINE[x['kind']](x, year)}  \n  {why(x)}"]
-
-
-def also_line(x: dict, year: int) -> str:
-    topics = esc("; ".join(x["verdict"]["topics"]))
-    tag = f" · *{topics}*" if topics else ""
+def line_for(x: dict, year: int, bills_by_label: dict) -> str:
     if x["kind"] == "bill":
-        a = top_action(x)
-        when = short_date(x.get("introduced") if x.get("section") == "new" else (a or {}).get("date"), year)
-        return f"- [{esc(x['label'])}]({url(x['url'])}) {esc(x['title'])} · {action_phrase(x)}, {when}{tag}"
+        return bill_line(x, year)
     if x["kind"] == "meeting":
-        return f"- [{esc(x['title'])}]({url(x['url'])}) · {short_date(x['date'], year)} · {esc(x.get('type') or 'Meeting')}{tag}"
-    title = x["title"].title() if x["title"].isupper() else x["title"]
-    return f"- [{esc(title)}]({url(x['url'])}) · {short_date(x['date'], year)}, {esc(CHAMBER.get(x.get('chamber'), ''))}{tag}"
+        return meeting_line(x, year, bills_by_label)
+    return record_line(x, year)
+
+
+def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
+    w = why(x)
+    return [f"- {line_for(x, year, bills_by_label)}" + (f"  \n  {w}" if w else "")]
+
+
+def also_line(x: dict, year: int, bills_by_label: dict) -> str:
+    ls = labels_shown(x)
+    tag = f" *({esc('; '.join(ls))})*" if ls else ""
+    if x["kind"] == "bill":
+        if x.get("section") == "new":
+            when = f"introduced {short_date(x.get('introduced'), year)}"
+        else:
+            a = top_action(x)
+            when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a))}" if a else ""
+        return f"- {link(x['label'], x['url'])} {esc(truncate(x['title']))} · {esc(when)}{tag}"
+    if x["kind"] == "meeting":
+        return f"- {esc(meeting_desc(x, bills_by_label))} · {short_date(x['date'], year)} ({link(meeting_link_text(x), x['url'])}){tag}"
+    return f"- {record_line(x, year)}{tag}"
 
 
 SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
@@ -287,9 +569,16 @@ SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("sectio
             ("Found this week, dated earlier", lambda x: x["kind"] == "bill" and x.get("section") == "late")]
 
 
+def _bills_by_label(wk: dict) -> dict:
+    """Bills Claude kept as in scope (main subject or substantial part), by label: a markup is described by these."""
+    return {b["label"]: b["title"] for b in wk.get("bills", []) if b.get("label") and b["verdict"]["status"] == "kept"
+            and b["verdict"].get("centrality") in ("main subject", "substantial part")}
+
+
 def body(start: dt.date, wk: dict) -> str:
     year = (start + dt.timedelta(days=6)).year
-    featured, also, rest = select(wk)
+    featured, also, _ = select(wk)
+    bl = _bills_by_label(wk)
     out = []
     ld = lead(featured)
     if ld:
@@ -297,11 +586,11 @@ def body(start: dt.date, wk: dict) -> str:
     for head, pick in SECTIONS:
         xs = [x for x in featured if pick(x)]
         if xs:
-            out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year)] + [""]
+            out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
     if also:
         out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
-        out += [also_line(x, year) for x in also] + [""]
-    out += [f"[Everything kept this week, with quotes]({url(active().list_url(start))})", ""]
+        out += [also_line(x, year, bl) for x in also] + [""]
+    out += [f"Everything kept this week, with quotes: {link('full list', active().list_url(start))}", ""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week; they are in the full list.", ""]
@@ -312,8 +601,9 @@ def body(start: dt.date, wk: dict) -> str:
 
 
 def full_list(start: dt.date, wk: dict) -> str:
-    """Every kept item with its topics, centrality and quote, for lists/<week>.md (linked from the email)."""
+    """Every kept item with its topics, centrality and quote, for lists/<slug>/<week>.md (linked from the email)."""
     year = (start + dt.timedelta(days=6)).year
+    bl = _bills_by_label(wk)
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
@@ -321,10 +611,14 @@ def full_list(start: dt.date, wk: dict) -> str:
            "Every item Claude kept from the keyword screen and the exploration sample, most significant first. "
            f"How it is made: {active().site}#how", ""]
     for x in kept:
-        out.append(f"- {LINE[x['kind']](x, year)}  \n  *{esc(x['verdict'].get('centrality') or '')}* · {why(x)}")
+        q = x["verdict"].get("quote")
+        ls = "; ".join(x["verdict"]["topics"])
+        out.append(f"- {line_for(x, year, bl)}  \n  *{esc(x['verdict'].get('centrality') or '')}*"
+                   + (" · *found outside the usual search*" if x.get("pool") else "")
+                   + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
     if unrev:
         out += ["", "## Passed the keyword screen, not reviewed", ""]
-        out += [f"- [{esc(x.get('label') or x['title'])}]({url(x['url'])})" for x in unrev]
+        out += [f"- {link(x.get('label') or 'item', x['url'])} {esc(truncate(x['title']))}" for x in unrev]
     return "\n".join(out) + "\n"
 
 

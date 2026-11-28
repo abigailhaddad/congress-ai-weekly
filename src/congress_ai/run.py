@@ -56,7 +56,7 @@ def attribute(item: dict) -> None:
     if pos < 0:
         return
     m, inserted = sources.speaker_at(g, pos)
-    if m:
+    if m and m.get("name") and m.get("party") and m.get("state"):   # GovInfo sometimes lists a member with no name
         item["speaker"] = {"label": sources.record_member_label(m), "bioguide": m["bioguide"], "inserted": inserted}
 
 
