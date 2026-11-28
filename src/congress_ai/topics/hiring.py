@@ -191,6 +191,7 @@ CENTRALITY_EXAMPLES = (
     'rule for an agency\'s civilian workforce (a direct-hire section in a defense authorization bill). Treat any '
     'section that grants an agency authority to appoint people as at least a substantial part.\n'
     '  "passing mention": a line in an item mainly about something else (an agency told to report on staffing).')
+SUMMARY_FOCUS = "for federal hiring or the federal civilian workforce"
 QUOTE_RULE = ("one sentence or clause from the passages that best shows the first label applies. For a section "
               "that grants or changes a hiring authority, quote the words that grant it (for example \"may appoint "
               "... without regard to ...\")")

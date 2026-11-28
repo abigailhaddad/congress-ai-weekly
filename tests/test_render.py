@@ -10,7 +10,8 @@ QUOTE = "an entity in a critical infrastructure sector shall report covered cybe
 def item(kind, centrality="main subject", topics=("Critical-infrastructure cybersecurity",), **kw):
     base = {"kind": kind, "id": kw.get("id", "x"), "title": "Sample Act", "groups": ["cyber_ci"],
             "verdict": {"status": "kept", "topics": list(topics), "centrality": centrality,
-                        "quote": kw.pop("quote", QUOTE), "quote_from": "claude"}}
+                        "quote": kw.pop("quote", QUOTE), "quote_from": "claude",
+                        "summary": kw.pop("summary", "Requires critical infrastructure owners to report cyber attacks to CISA.")}}
     base.update(kw)
     return base
 
@@ -125,19 +126,29 @@ def test_at_most_two_actions_and_no_bookkeeping():
 
 def test_lead_is_newsworthy_main_subject():
     body = render.body(START, week())
-    assert body.split("\n")[0] == "H.R. 3741, Biosecurity Act, was approved in committee this week."
+    assert body.split("\n")[0] == ("H.R. 3741, Biosecurity Act, was approved in committee this week. "
+                                   "It requires critical infrastructure owners to report cyber attacks to CISA.")
     assert "Tax Act" not in body.split("## Also mentioned")[0]
 
 
-def test_heading_quote_cannot_carry_a_substantial_lead():
-    from congress_ai import topics
-    topics.use("congress-hiring")
-    try:
-        b = bill(9237, centrality="substantial part", topics=["Layoffs, RIFs and hiring freezes"], actions=PASSED,
-                 quote="Department of Veterans Affairs reduction in force notice requirement.")
-        assert not render.can_lead(b)
-    finally:
-        topics.use("congress-ai")
+def test_no_description_no_lead_and_no_full_entry():
+    b = bill(9237, actions=PASSED, quote="Department of Veterans Affairs reduction in force notice requirement.", summary=None)
+    assert not render.can_lead(b) and not render.featurable(b)
+    featured, also, _ = render.select({"bills": [b], "meetings": [], "record": []})
+    assert featured == [] and also == [b]
+    nt = bill(5794, section="new", summary=None, has_text=False, title="A bill to ensure merit-based promotions")
+    assert "text not yet available" in render.body(START, {"bills": [nt], "meetings": [], "record": []})
+
+
+def test_description_line_comes_before_quote_and_redundant_quote_dropped():
+    b = bill(11114, section="new", summary="Lets the new museum hire staff outside the usual competitive-service rules.",
+             quote="such additional employees may be appointed without regard to the provisions of title 5 governing appointments in the competitive service")
+    block = render.featured_block(b, 2026, {})[0].split("\n")
+    assert block[1].strip() == "Lets the new museum hire staff outside the usual competitive-service rules."
+    assert block[2].strip().startswith("“such additional employees")
+    same = bill(1, summary="Requires critical infrastructure owners to report cyber attacks.",
+                quote="critical infrastructure owners shall report cyber attacks")
+    assert render.quote_shown(same) is None
 
 
 def test_received_or_calendar_alone_cannot_lead():
@@ -294,3 +305,15 @@ def test_publish_example_uses_the_approved_draft_exactly():
     import pytest
     with pytest.raises(SystemExit):
         run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: [])
+
+
+def test_description_is_checked_against_the_text():
+    src = ("National Museum of American LGBTQI+ History and Culture. such additional employees may be appointed without "
+           "regard to the provisions of title 5 governing appointments in the competitive service. Department of Veterans Affairs.")
+    ok = lambda s, t="X": classify.check_summary(s, src, t)[0]  # noqa: E731
+    assert ok("Lets the new museum hire staff outside the usual competitive-service rules.")
+    assert ok("Requires the VA to give notice before layoffs.")                      # VA = Veterans Affairs, in the text
+    assert not ok("Lets the museum hire 40 staff outside competitive-service rules.")  # 40 is not in the text
+    assert not ok("Lets the Smithsonian hire staff outside competitive-service rules.")  # Smithsonian is not in the text
+    assert not ok("Ensures merit-based promotions.", "A bill to ensure merit-based promotions, and for other purposes.")
+    assert not ok(" ".join(["word"] * 26))

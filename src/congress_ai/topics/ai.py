@@ -215,6 +215,7 @@ CENTRALITY_EXAMPLES = (
     'else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). '
     'Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, '
     'oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention.')
+SUMMARY_FOCUS = "for AI safety in the broad sense above"
 QUOTE_RULE = "one sentence or clause from the passages that best shows the first label applies"
 FALSE_HITS = ('a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, '
               'an unrelated "hack"')

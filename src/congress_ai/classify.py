@@ -46,6 +46,8 @@ def verdicts_model():
     Verdict = create_model(f"Verdict_{t.SLUG.replace('-', '_')}", id=(str, ...), keep=(bool, ...),
                            centrality=(Literal["main subject", "substantial part", "passing mention"], ...),
                            topics=(list[TopicLabel], Field(default_factory=list)),
+                           what_it_does=(str, Field("", description="One plain-English sentence, at most 25 words, "
+                                                                     "on what the item does; empty if the passages don't say")),
                            quote=(str, Field("", description="Exact words copied from one passage of this item, "
                                                               "at least one full clause")))
     Verdicts = create_model(f"Verdicts_{t.SLUG.replace('-', '_')}", verdicts=(list[Verdict], ...))
@@ -69,9 +71,57 @@ For each item:
 - centrality: how much of the item is about the in-scope topics.
   {t.CENTRALITY_EXAMPLES}
 - topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
-- quote: copy, character for character, {t.QUOTE_RULE}. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
+- what_it_does: one plain-English sentence of at most 25 words saying what the item does {t.SUMMARY_FOCUS}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
+- quote: copy, character for character, {t.QUOTE_RULE}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
 
 Return one verdict per item id, in the order given."""
+
+
+SMALL = {"The", "A", "An", "Requires", "Lets", "Bars", "Allows", "Directs", "Creates", "Establishes", "Prohibits",
+         "Sets", "Gives", "Makes", "Expands", "Extends", "Repeals", "Ends", "Adds", "Changes", "Funds", "Would", "It",
+         "This", "Examines", "Discusses", "Calls", "Urges", "Asks", "Reviews", "Considers", "Approves", "Limits",
+         "Exempts", "Authorizes", "Restricts", "Protects", "Moves", "Ensures", "Provides", "Increases", "Reduces",
+         "Federal", "Senate", "House", "Congress", "United", "States", "U.S.", "American", "Americans"}
+
+
+# An abbreviation in the description counts as in the text if its full name is there.
+EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel management"], "dhs": ["homeland security"],
+              "cisa": ["cybersecurity and infrastructure security agency"], "dod": ["department of defense", "defense"],
+              "nist": ["national institute of standards"], "bis": ["bureau of industry and security"],
+              "omb": ["office of management and budget"], "mspb": ["merit systems protection board"],
+              "fema": ["federal emergency management"], "nsf": ["national science foundation"],
+              "gao": ["government accountability office", "comptroller general"], "ses": ["senior executive service"],
+              "ai": ["artificial intelligence"], "it": ["information technology"], "fcc": ["federal communications commission"],
+              "doe": ["department of energy"], "hhs": ["health and human services"], "sec": ["securities and exchange commission"],
+              "chips": ["chips"], "ice": ["immigration and customs enforcement"], "fbi": ["federal bureau of investigation"]}
+
+
+def check_summary(sentence: str, source: str, title: str) -> tuple[bool, str]:
+    """The one-line description passes if it is at most 25 words, every number and every capitalized name or
+    acronym in it appears in the source, and it does not just repeat the title. Returns (ok, reason)."""
+    s = " ".join((sentence or "").split())
+    if not s:
+        return False, "empty"
+    if len(s.split()) > 25:
+        return False, "over 25 words"
+    src = norm(source).lower()
+    nums = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", norm(source))}
+    for n in re.findall(r"\d[\d,]*(?:\.\d+)?", s):
+        if n.replace(",", "").rstrip(".") not in nums:
+            return False, f"number {n} not in the text"
+    words = re.findall(r"[A-Za-z][\w'.\-]*", s)
+    for i, w in enumerate(words):
+        w2 = w.rstrip(".'")
+        name_like = w2.isupper() and len(w2) >= 2 or (w2[:1].isupper() and i > 0)
+        if name_like and w2 not in SMALL and w2.lower() not in src and \
+                not any(e in src for e in EXPANSIONS.get(w2.lower(), [])):
+            return False, f"name {w2!r} not in the text"
+    stop = {"the", "and", "for", "of", "to", "a", "an", "in", "on", "by", "bill", "act", "other", "purposes", "its", "with"}
+    stems = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 2 and w not in stop}  # noqa: E731
+    st, tt = stems(s), stems(norm(title))
+    if st and tt and len(st & tt) / len(st) > 0.7:
+        return False, "repeats the title"
+    return True, ""
 
 
 def check_labels(labels: list[str], quote: str, title: str) -> tuple[list[str], list[str]]:
@@ -203,7 +253,12 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
                                 "centrality_claude": v.centrality,
                                 "quote": quote, "quote_from": "claude" if ok else "screen", "claude_quote": v.quote,
                                 "labels_claude": [f"{t.label} ({t.confidence})" for t in v.topics],
-                                "labels_dropped": rejected + low}
+                                "labels_dropped": rejected + low,
+                                "summary_claude": v.what_it_does}
+                ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "")
+                x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
+                if v.what_it_does and not ok_s:
+                    problems.append(f"{x['id']}: description dropped ({why_s}): {v.what_it_does[:80]!r}")
         print(f"classified {min(i + BATCH, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
     return {"spend": spend.as_dict(), "problems": problems}
 

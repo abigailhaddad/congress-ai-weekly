@@ -42,7 +42,8 @@ def _bill(n, centrality, topic_labels, actions):
     return {"kind": "bill", "id": f"119-hr-{n}", "label": f"H.R. {n}", "title": f"Act {n}", "url": "u", "section": "moved",
             "sponsor": "Rep. Kat Cammack (R-FL)", "week_actions": actions,
             "verdict": {"status": "kept", "centrality": centrality, "topics": topic_labels,
-                        "quote": "may appoint qualified candidates without regard to section 3309", "quote_from": "claude"}}
+                        "quote": "may appoint qualified candidates without regard to section 3309", "quote_from": "claude",
+                        "summary": "Lets the agency hire staff outside competitive-service rules."}}
 
 
 PASSED = [{"date": "2026-11-18", "text": "Passed/agreed to in House: On passage Passed by recorded vote."}]
@@ -55,7 +56,7 @@ def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot()
     topics.use("congress-hiring")
     try:
         lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
-        assert lead.startswith("H.R. 8800, Act 8800, passed the House this week. It includes: “may appoint")
+        assert lead == "H.R. 8800, Act 8800, passed the House this week. It lets the agency hire staff outside competitive-service rules."
     finally:
         topics.use("congress-ai")
     wk["bills"][0]["verdict"]["topics"] = ["AI in government"]
@@ -112,7 +113,7 @@ def test_classify_raises_a_chips_passing_mention_to_substantial(monkeypatch):
     q = "Of the amounts made available, $500,000,000 shall be for the CHIPS for America Fund for semiconductor incentives."
     item = {"id": "b1", "kind": "bill", "title": "Appropriations Act", "source": "Title. " + q,
             "passages": [{"text": q}]}
-    verdict = NS(id="b1", keep=True, centrality="passing mention", quote=q,
+    verdict = NS(id="b1", keep=True, centrality="passing mention", quote=q, what_it_does="Funds CHIPS semiconductor incentives.",
                  topics=[NS(label="CHIPS Act and chip manufacturing", confidence="high")])
     fake = NS(stop_reason="end_turn", parsed_output=NS(verdicts=[verdict]),
               usage=NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0))

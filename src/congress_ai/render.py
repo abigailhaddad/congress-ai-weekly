@@ -133,6 +133,12 @@ def quote_shown(item: dict) -> str | None:
         return None                                     # the purpose line, which restates the official title
     if nq.endswith("and for other purposes"):
         return None
+    summ = item["verdict"].get("summary")
+    if summ:                                            # drop a quote that adds nothing beyond the description
+        stem = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 3}  # noqa: E731
+        qs, ss = stem(q), stem(summ)
+        if qs and len(qs & ss) / len(qs) > 0.6:
+            return None
     return q
 
 
@@ -360,8 +366,8 @@ def featurable(x: dict) -> bool:
     """Gets a bullet: the in-scope topic is the main subject or a substantial part. A Record section also
     must not be procedural (bill lists, amendment text, communications, tributes)."""
     c = x["verdict"].get("centrality")
-    if c not in ("main subject", "substantial part"):
-        return False
+    if c not in ("main subject", "substantial part") or not x["verdict"].get("summary"):
+        return False                                    # no checked description: one line under Also mentioned
     if x["kind"] == "record":
         return not PROCEDURAL.match(nice_case(x.get("title") or "")) and bool((x.get("title") or "").strip())
     return True
@@ -422,12 +428,12 @@ def can_lead(x: dict) -> bool:
         return False
     if x["kind"] == "bill" and x.get("section") != "new" and bill_rank(x) < 50:
         return False
+    if not x["verdict"].get("summary"):
+        return False                                    # the lead must say what the item does
     c = x["verdict"].get("centrality")
     if c == "main subject":
         return True
-    # a substantial part leads only with a quote that says what the provision does
-    return (c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
-            and quote_shown(x) is not None and len(x["verdict"]["quote"].split()) >= 8)
+    return c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
 
 
 def lead(featured: list[dict]) -> str:
@@ -440,9 +446,7 @@ def lead(featured: list[dict]) -> str:
                 s = f"New this week: {x['label']}, {esc(truncate(x['title']))}" + (f", from {esc(x['sponsor'])}" if x.get("sponsor") else "")
             else:
                 s = f"{name} {action_phrase(x)} this week"
-            if x["verdict"].get("centrality") == "substantial part":
-                return s + f". It includes: “{esc(x['verdict']['quote'])}”"
-            return s + "."
+            return s + f". It {esc(lower_first(x['verdict']['summary']))}."
         com = x["committees"][0] if x.get("committees") else "A committee"
         return f"{esc(com)} held a {meeting_kind(x)}: {esc(meeting_desc(x))}."
     return ""
@@ -543,8 +547,11 @@ def line_for(x: dict, year: int, bills_by_label: dict) -> str:
 
 
 def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
+    out = f"- {line_for(x, year, bills_by_label)}"
+    if x["verdict"].get("summary"):
+        out += f"  \n  {esc(x['verdict']['summary'])}"
     w = why(x)
-    return [f"- {line_for(x, year, bills_by_label)}" + (f"  \n  {w}" if w else "")]
+    return [out + (f"  \n  {w}" if w else "")]
 
 
 def also_line(x: dict, year: int, bills_by_label: dict) -> str:
@@ -556,7 +563,8 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
         else:
             a = top_action(x)
             when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a))}" if a else ""
-        return f"- {link(x['label'], x['url'])} {esc(truncate(x['title']))} · {esc(when)}{tag}"
+        na = " · text not yet available" if not x.get("has_text", True) else ""
+        return f"- {link(x['label'], x['url'])} {esc(truncate(x['title']))} · {esc(when)}{na}{tag}"
     if x["kind"] == "meeting":
         return f"- {esc(meeting_desc(x, bills_by_label))} · {short_date(x['date'], year)} ({link(meeting_link_text(x), x['url'])}){tag}"
     return f"- {record_line(x, year)}{tag}"
@@ -595,8 +603,9 @@ def body(start: dt.date, wk: dict) -> str:
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week; they are in the full list.", ""]
     out += ["*Items found by a keyword screen, plus a small random sample from outside it; Claude, an AI model, chose which "
-            "to keep, their topics and the quotes. Code checks every quote appears word for word in the source and writes "
-            "every bill number, name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
+            "to keep, wrote the one-line descriptions, and picked the topics and quotes. Code checks every quote appears word "
+            "for word in the source, checks the descriptions' names and numbers against it, and writes every bill number, "
+            "name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
     return "\n".join(out)
 
 
@@ -613,7 +622,8 @@ def full_list(start: dt.date, wk: dict) -> str:
     for x in kept:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
-        out.append(f"- {line_for(x, year, bl)}  \n  *{esc(x['verdict'].get('centrality') or '')}*"
+        summ = x["verdict"].get("summary")
+        out.append(f"- {line_for(x, year, bl)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
                    + (" · *found outside the usual search*" if x.get("pool") else "")
                    + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
     if unrev:
