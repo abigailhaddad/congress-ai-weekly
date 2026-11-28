@@ -20,7 +20,7 @@ from urllib.parse import quote as urlquote
 
 from zoneinfo import ZoneInfo
 
-from . import classify
+from . import classify, committees
 from .topics import active
 
 _EASTERN = ZoneInfo("America/New_York")
@@ -645,20 +645,10 @@ def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
     return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
 
 
-COMMITTEE_SHORT = {"Health, Education, Labor, and Pensions": "HELP", "Homeland Security and Governmental Affairs": "Homeland Security"}
-
-
 def committee_short(name: str) -> tuple[str, bool]:
-    """'House Oversight and Government Reform Subcommittee on X' -> ('House Oversight', True): the full committee's
-    short name, and whether it was a subcommittee."""
-    name = " ".join((name or "").split())
-    sub = " Subcommittee on " in name or name.endswith(" Subcommittee")
-    name = re.split(r" Subcommittee\b", name)[0]
-    name = re.sub(r"\s*\((?:Special|Select|Permanent Select|Joint)\)", "", name)
-    m = re.match(r"(House|Senate|Joint)\s+(.*)$", name)
-    chamber, rest = (m.group(1), m.group(2)) if m else ("", name)
-    rest = COMMITTEE_SHORT.get(rest, re.split(r",| and ", rest)[0].strip())
-    return (f"{chamber} {rest}".strip(), sub)
+    """'House Oversight and Government Reform Subcommittee on X' -> ('House Oversight', True). Unknown names come
+    back in full."""
+    return committees.short(name)
 
 
 def adds_to(summary: str, title: str) -> bool:

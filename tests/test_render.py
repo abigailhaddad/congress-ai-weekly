@@ -474,3 +474,40 @@ def test_coming_up_short_committee_names_and_no_restated_description():
     assert "- Thu Dec 3 · Senate Banking · Oversight hearing on United States export controls ([Senate hearing](" in cu
     assert "Holds oversight hearings" not in cu                     # description restated the title: dropped
     assert "Examines how to defend" not in cu                       # same
+
+
+def test_committee_table_covers_congress_gov_list_and_every_entry_shortens():
+    import json
+    from pathlib import Path
+    from congress_ai import committees
+    listed = json.loads((Path(__file__).parent / "fixtures/committees-119.json").read_text())
+    table = {r[0]: r for r in committees.TABLE}
+    assert {r["code"] for r in listed} == set(table)                  # every top-level committee, and nothing else
+    for r in listed:
+        assert table[r["code"]][1:3] == (r["chamber"], r["name"])
+    for code, chamber, name, short in committees.TABLE:
+        meeting_name = re.sub(r" Committee$", "", name)
+        meeting_name = meeting_name if chamber == "Joint" else f"{chamber} {meeting_name}"
+        assert render.committee_short(meeting_name) == (short, False), meeting_name
+        assert render.committee_short(f"{meeting_name} Subcommittee on Oversight") == (short, True), meeting_name
+        assert render.committee_short(f"{chamber} {name}") == (short, False), name
+    expect = {"House Ways and Means": "House Ways and Means", "House Energy and Commerce": "House Energy and Commerce",
+              "House Education and Workforce": "House Education and Workforce",
+              "House Oversight and Government Reform": "House Oversight", "Senate Aging (Special)": "Senate Aging",
+              "Senate Intelligence (Select)": "Senate Intelligence",
+              "Senate Health, Education, Labor, and Pensions": "Senate HELP",
+              "Senate Commerce, Science, and Transportation": "Senate Commerce",
+              "House Judiciary Select Subcommittee to Investigate the Remaining Questions Surrounding January 6, 2021":
+                  "House Judiciary"}
+    for name, short in expect.items():
+        assert render.committee_short(name)[0] == short, name
+
+
+def test_committee_curly_apostrophe():
+    assert render.committee_short("House Veterans\u2019 Affairs") == ("House Veterans' Affairs", False)
+
+
+def test_unknown_committee_shown_in_full():
+    name = "House Select Committee on Something New, Created Next Year"
+    assert render.committee_short(name) == (name, False)
+    assert render.committee_short("Judiciary Subcommittee on Courts") == ("Judiciary Subcommittee on Courts", False)
