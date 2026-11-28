@@ -141,7 +141,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
     ap.add_argument("--topic", default="congress-ai", choices=sorted(topics.MODULES),
-                    help="which email: congress-ai (AI safety) or congress-hiring (federal hiring)")
+                    help="which email: congress-ai (AI safety) or congress-workforce (federal workforce)")
     ap.add_argument("--state", type=Path, help="default state/<topic>.json")
     ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
     ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")

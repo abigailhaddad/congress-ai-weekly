@@ -3,7 +3,7 @@
 Bills: title + text, screened with the AI-words group included (as in production). Hearings: the title.
 Spends real money (about 30 items, a few cents). Writes tests/fixtures/recall/model_result.json.
 
-    python checks/recall_model.py [congress-ai|congress-hiring]
+    python checks/recall_model.py [congress-ai|congress-workforce]
 """
 import gzip
 import json

@@ -1,4 +1,4 @@
-"""Topic: Federal hiring in Congress (slug congress-hiring). Tuesday email.
+"""Topic: Federal workforce in Congress (slug congress-workforce). Tuesday email.
 
 Changes to how the federal government hires and manages its civilian workforce: hiring authorities (direct
 hire, excepted service, Pathways, term and temporary appointments, agency-specific authorities in big bills),
@@ -14,7 +14,7 @@ change or substantively discuss federal hiring or workforce rules. tests/test_re
 """
 from __future__ import annotations
 
-SLUG = "congress-hiring"
+SLUG = "congress-workforce"
 # GovInfo full-text phrases for checks/recall_week.py, the independent recall check.
 RECALL_PHRASES = ['"direct hire"', '"excepted service"', '"Schedule F"', '"Schedule Policy/Career"', '"probationary period"',
                   '"reduction in force"', '"hiring freeze"', '"veterans\' preference"', '"Office of Personnel Management"',
@@ -72,6 +72,10 @@ GROUPS: dict[str, list[str]] = {
             r"critical pay", r"basic pay", r"rates? of pay", r"\bsection 53\d\d\b", r"\bFEPCA\b", r"pay comparability",
             # added after the recall set's VA bonus-payment hearing title missed
             r"bonus (?:payments?|pay)", r"employee bonus\w*", r"bonuses? (?:for|to) (?:\w+ )?employees"],
+    # Benefits and leave (workforce topic, not only hiring).
+    "benefits": [r"paid (?:parental |family )?leave", r"(?:annual|sick|bereavement|parental) leave", r"\bFEHB\b|\bFERS\b|\bCSRS\b",
+                 r"federal employees'? (?:retirement|health benefits|group life)", r"Federal Employees' Compensation Act",
+                 r"thrift savings (?:plan|fund)"],
     # Telework and return to office.
     "telework": [r"telework\w*", r"remote work", r"return[- ]to[- ](?:the[- ])?office", r"in-person work", r"official duty station"],
     # USAJOBS, assessments, qualifications.
@@ -121,4 +125,5 @@ GROUP_LABEL = {"authorities": "Hiring authorities", "schedule_f": "Schedule Poli
                "veterans_pref": "Veterans' preference", "probation_removal": "Probation, removals and appeals",
                "rif_freeze": "Layoffs, RIFs and hiring freezes", "merit_opm": "Merit system, OPM and MSPB authority",
                "ses": "Senior Executive Service", "pay": "Pay and locality pay", "telework": "Telework and return to office",
-               "assessment": "Hiring process and assessments", "clearance": "Security clearances"}
+               "assessment": "Hiring process and assessments", "clearance": "Security clearances",
+               "benefits": "Benefits and leave"}

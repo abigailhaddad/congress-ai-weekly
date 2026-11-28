@@ -1,5 +1,5 @@
 # Builds the weekly Congress emails for the Federal Data Stories newsletter. The Tuesday schedule runs both topics,
-# congress-ai ("AI safety in Congress") and congress-hiring ("Federal hiring in Congress"), as separate matrix jobs,
+# congress-ai ("AI safety in Congress") and congress-workforce ("Federal workforce in Congress"), as separate matrix jobs,
 # each with its own concurrency queue. A manual dispatch runs the one topic chosen.
 # Each topic's screen is in src/congress_ai/topics/, its prompt, labels, model and cap in config/<slug>.yaml.
 #
@@ -21,7 +21,7 @@ on:
       topic:
         description: "Which email"
         type: choice
-        options: [congress-ai, congress-hiring]
+        options: [congress-ai, congress-workforce]
         default: congress-ai
       week:
         description: "Monday the week starts (blank = last full week)"
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false   # one topic failing never stops the other
       matrix:
-        topic: ${{ fromJSON(github.event_name == 'schedule' && '["congress-ai","congress-hiring"]' || format('["{0}"]', inputs.topic)) }}
+        topic: ${{ fromJSON(github.event_name == 'schedule' && '["congress-ai","congress-workforce"]' || format('["{0}"]', inputs.topic)) }}
     concurrency:
       # one queue per topic: GitHub keeps only one pending run per group, so a shared group would let one topic's
       # run cancel the other's queued run

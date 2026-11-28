@@ -18,7 +18,7 @@ def test_readme_has_nothing_that_drifts():
 
 
 def test_readme_links_the_site_pages():
-    for slug in ("congress-ai", "congress-hiring"):
+    for slug in ("congress-ai", "congress-workforce"):
         assert f"https://data-stories.abigailhaddad.com/{slug}/" in README
         assert f"https://data-stories.abigailhaddad.com/{slug}/#how" in README
     assert "huggingface.co" not in README   # this repo has no dataset

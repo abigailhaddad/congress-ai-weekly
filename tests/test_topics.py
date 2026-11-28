@@ -4,7 +4,7 @@ from congress_ai import classify, explore, render, topics
 
 
 def test_two_topics_share_the_pipeline_with_their_own_config():
-    ai, hi = topics.get("congress-ai"), topics.get("congress-hiring")
+    ai, hi = topics.get("congress-ai"), topics.get("congress-workforce")
     assert ai.TAG == "AI safety in Congress" and hi.TAG == "Federal workforce in Congress"
     assert set(ai.LABELS) & set(hi.LABELS) == {"Appropriations language"}
     for t in (ai, hi):
@@ -14,7 +14,7 @@ def test_two_topics_share_the_pipeline_with_their_own_config():
 
 
 def test_hiring_screen_catches_statutory_hiring_language():
-    hi = topics.get("congress-hiring")
+    hi = topics.get("congress-workforce")
     s = ("The Secretary may appoint qualified candidates to positions in the Bureau without regard to the provisions "
          "of subchapter I of chapter 33 of title 5, United States Code.")
     assert "authorities" in hi.groups(s)
@@ -23,7 +23,7 @@ def test_hiring_screen_catches_statutory_hiring_language():
 
 
 def test_hiring_labels_checked_against_the_quote():
-    topics.use("congress-hiring")
+    topics.use("congress-workforce")
     try:
         ok, bad = classify.check_labels(["Hiring authorities", "Telework and return to office"],
                                         "may appoint, without regard to the provisions of title 5", "X Act")
@@ -53,7 +53,7 @@ REPORTED = [{"date": "2026-11-18", "text": "Ordered to be Reported by Unanimous 
 def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot():
     wk = {"bills": [_bill(8800, "substantial part", ["Hiring authorities"], PASSED),
                     _bill(1, "main subject", ["Pay and locality pay"], REPORTED)], "meetings": [], "record": []}
-    topics.use("congress-hiring")
+    topics.use("congress-workforce")
     try:
         lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
         assert lead == ("[H.R. 8800](u), Act 8800 from Rep. Kat Cammack (R-FL), passed the House on Nov 18. "
@@ -68,17 +68,17 @@ def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot()
 def test_exploration_seed_differs_by_topic():
     misses = {"bills": [{"id": f"b{i}", "kind": "bill", "source": "personnel employee workforce data model"} for i in range(60)]}
     a = [x["id"] for x in explore.sample(misses, "2026-11-16")]
-    topics.use("congress-hiring")
+    topics.use("congress-workforce")
     try:
         b = [x["id"] for x in explore.sample(misses, "2026-11-16")]
-        assert explore.log_path().as_posix() == "exploration/congress-hiring/log.csv"
+        assert explore.log_path().as_posix() == "exploration/congress-workforce/log.csv"
     finally:
         topics.use("congress-ai")
     assert a != b
 
 
 def test_hiring_screen_skips_common_false_hits():
-    hi = topics.get("congress-hiring")
+    hi = topics.get("congress-workforce")
     for s in ("The member serves at will of the Board.", "terminated for cause by the lessor",
               "a summer internship at a local museum", "the suitability of the site for a museum",
               "collective bargaining agreements between franchisors and franchisees"):
@@ -89,7 +89,7 @@ def test_hiring_screen_skips_common_false_hits():
 def test_hiring_lead_must_be_about_how_the_government_hires():
     wk = {"bills": [_bill(3296, "main subject", ["Federal workforce, other"], PASSED),
                     _bill(11042, "main subject", ["Layoffs, RIFs and hiring freezes"], REPORTED)], "meetings": [], "record": []}
-    topics.use("congress-hiring")
+    topics.use("congress-workforce")
     try:
         assert render.body(dt.date(2026, 11, 16), wk).split("\n")[0].startswith("[H.R. 11042](u), Act 11042 from Rep. Kat Cammack (R-FL), was approved in committee")
         wk["bills"].pop()
@@ -169,3 +169,22 @@ def test_biosecurity_label_excludes_general_public_health():
     assert classify.check_labels(["Biosecurity and DNA synthesis"], synth, "X")[0] == ["Biosecurity and DNA synthesis"]
     assert "Not general public health, vaccine, influenza or pandemic-preparedness programs" in \
         topics.get("congress-ai").LABELS["Biosecurity and DNA synthesis"][0]
+
+
+
+def test_workforce_lead_can_be_pay_or_telework():
+    topics.use("congress-workforce")
+    try:
+        pay = _bill(5, "main subject", ["Pay and locality pay"], PASSED)
+        pay["verdict"]["summary"] = "Raises federal civilian pay by 4 percent in 2027."
+        tele = _bill(6, "main subject", ["Telework and return to office"], REPORTED)
+        tele["verdict"]["summary"] = "Requires agencies to report telework participation."
+        other = _bill(7, "main subject", ["Federal workforce, other"], PASSED)
+        assert render.lead([pay, tele]).startswith("[H.R. 5](u)")          # passage outranks committee approval
+        assert render.lead([tele]).startswith("[H.R. 6](u)")
+        assert render.lead([other]) == ""                                  # 'other' still can't lead
+        assert topics.active().TAG == "Federal workforce in Congress"
+        assert "Benefits and leave" in topics.active().LEAD_LABELS
+        assert "is staffing, not a hiring authority" in topics.active().KEEP_RULE
+    finally:
+        topics.use("congress-ai")

@@ -12,9 +12,9 @@ from pathlib import Path
 
 from congress_ai import topics
 
-FIX = Path(__file__).parent / "fixtures" / "recall" / "congress-hiring"
+FIX = Path(__file__).parent / "fixtures" / "recall" / "congress-workforce"
 ROWS = json.loads((FIX / "recall_set.json").read_text())
-T = topics.get("congress-hiring")
+T = topics.get("congress-workforce")
 KNOWN_MISSES = {
     "CHRG-119shrg60000",   # "NOMINATION OF SCOTT KUPOR AND ERIC M. UELAND": the listing names OPM, the title doesn't
     "CHRG-119hhrg60814",   # "LOCKING IN THE DOGE CUTS: ENDING WASTE, FRAUD, AND ABUSE FOR GOOD"

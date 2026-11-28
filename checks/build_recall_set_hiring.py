@@ -1,4 +1,4 @@
-"""Builds tests/fixtures/recall/congress-hiring/: known in-scope federal-hiring items from the 119th Congress.
+"""Builds tests/fixtures/recall/congress-workforce/: known in-scope federal-hiring items from the 119th Congress.
 
 Bills: the newest text version GovInfo has, gzipped (public domain), with the Congress.gov title. For the
 NDAA, whose full text is too large for a fixture, an excerpt: the section that grants direct-hire authority,
@@ -17,8 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from congress_ai import http, sources, topics  # noqa: E402
 
-T = topics.use("congress-hiring")
-OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall" / "congress-hiring"
+T = topics.use("congress-workforce")
+OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall" / "congress-workforce"
 
 BILLS = {
     "119-hr-492": "Schedule Policy/Career and Schedule F: Saving the Civil Service Act",

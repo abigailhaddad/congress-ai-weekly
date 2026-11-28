@@ -14,7 +14,7 @@ def prose(text: str) -> str:
     return re.sub(r"\]\([^)]*\)", "]", text)   # link targets are allowed to contain anything
 
 
-@pytest.mark.parametrize("slug", ["congress-ai", "congress-hiring"])
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce"])
 def test_methods_page_hard_codes_nothing_that_changes(slug):
     t = topics.get(slug)
     raw = (ROOT / "methods" / f"{slug}.md").read_text()
@@ -36,7 +36,7 @@ def test_methods_page_hard_codes_nothing_that_changes(slug):
     assert [l.split(":")[0] for l in lines[1:]] == ["- Data", "- Keyword screen", "- Claude", "- Checks", "- Full lists"]
 
 
-@pytest.mark.parametrize("slug", ["congress-ai", "congress-hiring"])
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce"])
 def test_config_loads_and_fills_the_prompt(slug):
     from congress_ai import classify
     topics.use(slug)
