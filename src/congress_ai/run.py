@@ -246,7 +246,8 @@ def approved_example(tag: str, start: dt.date, finder=None) -> tuple[str, str]:
     if len(found) != 1:
         raise SystemExit(f"expected one Buttondown example draft for {tag} {start}, found {len(found)}")
     e = found[0]
-    return re.sub(r"^\[Example\]\s*", "", e.get("subject") or ""), e.get("body") or ""
+    body = re.sub(r"^\s*<!--\s*buttondown-editor-mode:[^>]*-->\s*", "", e.get("body") or "")   # Buttondown's editor marker
+    return re.sub(r"^\[Example\]\s*", "", e.get("subject") or ""), body
 
 
 def posts_sent(r: dict) -> bool:

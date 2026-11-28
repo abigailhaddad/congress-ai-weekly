@@ -317,7 +317,8 @@ def test_example_edition_post_for_the_hub(tmp_path):
 
 def test_publish_example_uses_the_approved_draft_exactly():
     from congress_ai import run
-    drafts = [{"subject": "[Example] AI safety in Congress: week of Nov 16–22", "body": "Approved body.", "status": "draft"}]
+    drafts = [{"subject": "[Example] AI safety in Congress: week of Nov 16–22",
+               "body": "<!-- buttondown-editor-mode: fancy -->Approved body.", "status": "draft"}]
     assert run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: drafts) == \
         ("AI safety in Congress: week of Nov 16–22", "Approved body.")
     import pytest
