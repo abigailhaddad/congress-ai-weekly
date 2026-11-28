@@ -1,6 +1,6 @@
 """The keyword screen and exploration terms of the active topic.
 
-The patterns themselves live in one readable file per topic: src/congress_ai/topics/ai.py (AI safety) and
+The patterns themselves live in one readable file per topic: src/congress_ai/topics/ai.py (AI news) and
 src/congress_ai/topics/hiring.py (federal hiring). These functions apply the active topic's patterns
 (topics.use() picks it; run.py does that from --topic).
 """

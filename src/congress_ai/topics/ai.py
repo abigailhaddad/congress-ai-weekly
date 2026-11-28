@@ -1,4 +1,4 @@
-"""Topic: AI safety in Congress (slug congress-ai). Tuesday email.
+"""Topic: AI news in Congress (slug congress-ai). Tuesday email.
 
 Everything specific to this topic lives here: the keyword screen (GROUPS), the looser exploration terms
 (BROAD), the closed label set with definitions and the regex each label's quote must match (LABELS), and

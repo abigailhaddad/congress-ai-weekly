@@ -213,19 +213,38 @@ def lead_key(x: dict):
 # ---------------------------------------------------------------- Record sections
 
 PROCEDURAL = re.compile(
-    r"^(?:introduction of bills|statements on introduced bills|introductory statement|text of amendments?|text of "
-    r"senate amendment|text of house amendment|executive (?:and other )?communications|reports? of committees|"
-    r"legislative session|executive session|unanimous consent|notice of intent|senate committee meetings|house committee "
-    r"meetings|committee meetings|additional (?:co)?sponsors|public bills|petitions|memorials|amendments submitted|"
+    r"^(?:introduction of bills|statements on introduced bills|introductory statement|executive (?:and other )?"
+    r"communications|reports? of committees|notice of intent|senate committee meetings|house committee meetings|"
+    r"committee meetings|additional (?:co)?sponsors|public bills|petitions|memorials|amendments submitted|"
     r"authority for committees|privileges of the floor|orders for|message from the|messages from|appointments?|"
     r"program|morning business|measures? (?:read|placed|referred|discharged)|enrolled bills|submitted resolutions|"
-    r"submission of concurrent|honoring|recognizing|tribute|remembering|celebrating|in memory|departing|congratulating|"
-    r"thanking|i came to work|daily digest|prayer|pledge of allegiance|adjournment|recess|quorum call)", re.I)
+    r"submission of concurrent|daily digest|prayer|pledge of allegiance|adjournment|recess|quorum call)", re.I)
+
+# Headings that say nothing about the speech under them ("Legislative session", "Recognizing ..."): the speech is
+# judged on what it says, like any other item, and its line leaves the heading out.
+GENERIC_TITLE = re.compile(
+    r"^(?:legislative session|executive session|unanimous consent|honoring|recognizing|tribute|remembering|"
+    r"celebrating|in memory|departing|congratulating|thanking|i came to work)", re.I)
+AMENDMENT_TITLE = re.compile(r"^text of (?:(senate|house) amendment (\d+)|amendments?)", re.I)
+
+
+def _words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", (t or "").lower()) if len(w) > 3}
+
+
+def same_description(s: dict, b: dict) -> bool:
+    """The two checked descriptions share most of their words (the shorter's words, half or more)."""
+    a, c = _words(s["verdict"].get("summary")), _words(b["verdict"].get("summary"))
+    return bool(a and c) and len(a & c) >= 0.5 * min(len(a), len(c))
 
 
 def record_bill_dup(s: dict, bills: list[dict]) -> bool:
     """True when the Record section is the floor text of a bill already listed: same title, or a heading
-    such as 'SENATE RESOLUTION 961--...' naming one of the listed bills."""
+    such as 'SENATE RESOLUTION 961--...' naming one of the listed bills. A speech about a listed bill (a section
+    with a speaker whose description says something the bill's doesn't) is not a duplicate: Sen. Lee explaining
+    the data center section of a bill is news of its own; the text of a bill passed by unanimous consent is not."""
+    if s.get("speaker") and not any(same_description(s, b) for b in bills):
+        return False
     t = classify.norm(s.get("title") or "").lower().strip(" .")
     for b in bills:
         bt = classify.norm(b.get("title") or "").lower().strip(" .")
@@ -244,7 +263,7 @@ def record_bill_dup(s: dict, bills: list[dict]) -> bool:
 
 def featurable(x: dict) -> bool:
     """Gets a bullet: the in-scope topic is the main subject or a substantial part. A Record section also
-    must not be procedural (bill lists, amendment text, communications, tributes)."""
+    must not be procedural (bill lists, communications, prayers); a generic heading or amendment text is fine."""
     c = x["verdict"].get("centrality")
     if c not in ("main subject", "substantial part") or not x["verdict"].get("summary"):
         return False                                    # no checked description: one line under Also mentioned
@@ -414,8 +433,12 @@ def record_line(s: dict, year: int) -> str:
     if s.get("speaker"):
         who = esc(s["speaker"]["label"]) + (" (printed in the Record)" if s["speaker"].get("inserted") else "") + ", "
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
-    return (f"{who}{esc(where)} floor, {short_date(s['date'], year)}: {esc(truncate(nice_case(s['title'])))}"
-            f" ({link('Congressional Record', s['url'])})")
+    title = nice_case(s.get("title") or "")
+    am = AMENDMENT_TITLE.match(title)
+    if am:
+        title = f"{am.group(1).capitalize()} Amendment {am.group(2)}" if am.group(1) else "Amendments"
+    head = "" if GENERIC_TITLE.match(title) else f": {esc(truncate(title))}"
+    return f"{who}{esc(where)} floor, {short_date(s['date'], year)}{head} ({link('Congressional Record', s['url'])})"
 
 
 def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False) -> str:

@@ -1,7 +1,7 @@
 [project]
 name = "congress-ai-weekly"
 version = "0.1.0"
-description = "Weekly email: what happened in Congress that might touch AI safety, for the Federal Data Stories newsletter"
+description = "Weekly email: AI news from Congress, for the Federal Data Stories newsletter"
 requires-python = ">=3.11"
 dependencies = [
     "anthropic>=0.75",

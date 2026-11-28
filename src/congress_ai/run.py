@@ -1,4 +1,4 @@
-"""Build (and optionally send) one week's "AI safety in Congress" email.
+"""Build (and optionally send) one week's "AI news in Congress" email.
 
     congress-ai --topic congress-ai --week 2026-11-16 --mode dry-run --out out/
 
@@ -150,7 +150,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
     ap.add_argument("--topic", default="congress-ai", choices=sorted(topics.MODULES),
-                    help="which email: congress-ai (AI safety) or congress-workforce (federal workforce)")
+                    help="which email: congress-ai (AI news) or congress-workforce (federal workforce)")
     ap.add_argument("--state", type=Path, help="default state/<topic>.json")
     ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
     ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")

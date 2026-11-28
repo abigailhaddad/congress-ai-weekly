@@ -1,23 +1,23 @@
-# AI safety in Congress: everything the model is told and allowed, for the weekly email (congress-ai).
+# AI news in Congress: everything the model is told and allowed, for the weekly email (congress-ai).
 # The keyword screen and exploration terms are in src/congress_ai/topics/ai.py. Code reads this file at run time; edit it here.
 # prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
 #   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
 # promote_labels: items with these labels are never a passing mention.
 slug: congress-ai
-tag: AI safety in Congress
+tag: AI news in Congress
 schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low
 cap_usd_per_week: 3.0
 batch_size: 8
-scope: a weekly email on congressional activity that might touch AI safety, read broadly
+scope: a weekly email of AI news from Congress, read broadly
 keep_rule: 'keep: true if any passage is in scope, even a passing mention. When unsure, keep it. Federal IT modernization, cloud and software projects are in scope only when AI is involved (an electronic health record rollout is not). Cybersecurity counts when it concerns critical infrastructure, government networks or cyber incident policy; data-security rules inside a program about something else (how evidence is stored, for example) are a passing mention at most.'
 centrality_examples: |-
   "main subject": the item is mainly about them (a cyber incident reporting bill, a hearing on chip export controls, a floor speech about deepfakes).
     "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a broader item (a cybersecurity title in a defense bill).
-    "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention.
-summary_focus: for AI safety in the broad sense above
+    "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention. A provision that itself regulates, requires, funds or restricts the use of AI is at least a "substantial part", even inside a bill about something else (an agency told to plan automated decision support for benefit claims; AI systems covered by a children's online safety rule). AI named only as an example, a research topic in a list, or a word in a definition stays a passing mention (AI listed among tools a cancer study may use).
+summary_focus: for AI news in the broad sense above
 quote_rule: one sentence or clause from the passages that best shows the first label applies
 false_hits: a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, an unrelated "hack"
 labels:

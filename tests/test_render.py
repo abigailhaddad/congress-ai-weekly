@@ -204,19 +204,42 @@ def test_no_also_mentioned_section():
     full = render.full_list(START, wk)
     assert "H.R. 1" in full and "H.R. 2" in full
 
-# 9. procedural and passing Record sections stay out of the email; floor text of a listed bill is deduped
+# 9. procedural and passing Record sections stay out of the email; a speech under a generic heading is judged on
+#    what it says, with the heading left out; floor text of a listed bill is deduped, a speech about it is not
 
 def test_procedural_and_passing_record_sections_only_in_full_list():
     procedural = [speech(i, title=t) for i, t in enumerate(
-        ["INTRODUCTION OF BILLS AND JOINT RESOLUTIONS", "Text of Senate Amendment 7014", "EXECUTIVE COMMUNICATIONS, ETC.",
-         "LEGISLATIVE SESSION", "HONORING MARY TURNER", "DEPARTING MEMBERS OF CONGRESS", "I CAME TO WORK", ""])]
+        ["INTRODUCTION OF BILLS AND JOINT RESOLUTIONS", "EXECUTIVE COMMUNICATIONS, ETC.", "PRAYER", ""])]
     wk = {"bills": [], "meetings": [], "record": procedural + [speech(50, centrality="passing mention", title="THE EMPIRE IS STRIKING BACK"),
                                                              speech(51)]}
     featured, also, list_only = render.select(wk)
     assert [x["id"] for x in featured] == ["CREC-51"] and also == []
     body = render.body(START, wk)
-    assert "Mary Turner" not in body and "Introduction of bills" not in body and "Empire" not in body
-    assert "Mary Turner" in render.full_list(START, wk).title() or "MARY TURNER" in render.full_list(START, wk).upper()
+    assert "Introduction of bills" not in body and "Empire" not in body and "Prayer" not in body
+    assert "EMPIRE" in render.full_list(START, wk).upper()
+
+
+def test_generic_headings_and_amendments_are_judged_on_content():
+    rec = [speech(1, title="LEGISLATIVE SESSION"), speech(2, title="HONORING MARY TURNER"),
+           speech(3, title="RECOGNIZING THE DEATH OF JOHN DAVISON \"JAY\" ROCKEFELLER IV"),
+           speech(4, title="Text of Senate Amendment 7021"), speech(5, title="HONORING A RETIRING STAFFER", centrality="passing mention")]
+    featured, _, _ = render.select({"bills": [], "meetings": [], "record": rec})
+    assert [x["id"] for x in featured] == ["CREC-1", "CREC-2", "CREC-3", "CREC-4"]
+    lines = [render.record_line(x, 2026) for x in rec]
+    assert lines[0].startswith("Sen. Charles E. Schumer (D-NY), Senate floor, Nov 20 ([Congressional Record]")
+    assert "Mary Turner" not in lines[1] and "Rockefeller" not in lines[2]
+    assert ": Senate Amendment 7021 (" in lines[3]
+
+
+def test_speech_about_a_listed_bill_is_shown_when_it_adds_something():
+    b = bill(2347, title="Bipartisan American Affordability and Jobs Act of 2026",
+             summary="Creates a Data Center Community Assistance Program and promotes AI tools for permitting reviews.")
+    lee = speech(7, title="BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026")
+    lee["verdict"]["summary"] = "Explains section 2107 requiring FERC to make data centers pay their interconnection costs."
+    assert not render.record_bill_dup(lee, [b])
+    passed = speech(8, title="BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026")
+    passed["verdict"]["summary"] = "Creates a Data Center Community Assistance Program and promotes AI tools for permitting."
+    assert render.record_bill_dup(passed, [b])
 
 
 def test_record_floor_text_of_a_listed_bill_is_deduped():
@@ -307,7 +330,7 @@ def test_speaker_needs_a_name_party_and_state():
 def test_example_edition_post_for_the_hub(tmp_path):
     from congress_ai import posts
     body = render.body(START, week())
-    p = posts.write_post(tmp_path, "AI safety in Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
+    p = posts.write_post(tmp_path, "AI news in Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
     text = p.read_text()
     assert p.as_posix().endswith("posts/congress-ai/2026-11-16.md")
     front, rest = text.split("---\n", 2)[1], text.split("---\n", 2)[2]
@@ -318,13 +341,13 @@ def test_example_edition_post_for_the_hub(tmp_path):
 
 def test_publish_example_uses_the_approved_draft_exactly():
     from congress_ai import run
-    drafts = [{"subject": "[Example] AI safety in Congress: week of Nov 16–22",
+    drafts = [{"subject": "[Example] AI news in Congress: week of Nov 16–22",
                "body": "<!-- buttondown-editor-mode: fancy -->Approved body.", "status": "draft"}]
-    assert run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: drafts) == \
-        ("AI safety in Congress: week of Nov 16–22", "Approved body.")
+    assert run.approved_example("AI news in Congress", START, finder=lambda tag, ed: drafts) == \
+        ("AI news in Congress: week of Nov 16–22", "Approved body.")
     import pytest
     with pytest.raises(SystemExit):
-        run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: [])
+        run.approved_example("AI news in Congress", START, finder=lambda tag, ed: [])
 
 
 def test_description_is_checked_against_the_text():
