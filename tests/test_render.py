@@ -327,3 +327,5 @@ def test_description_is_checked_against_the_text():
     assert not ok("Lets the Smithsonian hire staff outside competitive-service rules.")  # Smithsonian is not in the text
     assert not ok("Ensures merit-based promotions.", "A bill to ensure merit-based promotions, and for other purposes.")
     assert not ok(" ".join(["word"] * 26))
+    assert classify.check_summary("Records OPM's telework report.", "Office of Personnel Management telework report", "X")[0]
+    assert classify.check_summary("Urges a pay raise, citing DOGE-driven shortages.", "DOGE cuts and pay raise", "X")[0]

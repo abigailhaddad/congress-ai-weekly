@@ -111,7 +111,7 @@ def check_summary(sentence: str, source: str, title: str) -> tuple[bool, str]:
             return False, f"number {n} not in the text"
     words = re.findall(r"[A-Za-z][\w'.\-]*", s)
     for i, w in enumerate(words):
-        w2 = w.rstrip(".'")
+        w2 = re.sub(r"['’]s$", "", w.rstrip(".'")).split("-")[0]   # OPM's -> OPM; DOGE-driven -> DOGE
         name_like = w2.isupper() and len(w2) >= 2 or (w2[:1].isupper() and i > 0)
         if name_like and w2 not in SMALL and w2.lower() not in src and \
                 not any(e in src for e in EXPANSIONS.get(w2.lower(), [])):
