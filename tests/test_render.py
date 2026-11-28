@@ -294,17 +294,15 @@ def test_speaker_needs_a_name_party_and_state():
 
 
 def test_example_edition_post_for_the_hub(tmp_path):
-    from congress_ai import posts, run
-    note = run.example_note(START)
-    assert note == "*Example edition: built from the week of Nov 16–22 before the first email went out.*"
-    p = posts.write_post(tmp_path, "AI safety in Congress", "congress-ai", "2026-11-16",
-                         render.subject(START), note + "\n\n" + render.body(START, week()))
+    from congress_ai import posts
+    body = render.body(START, week())
+    p = posts.write_post(tmp_path, "AI safety in Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
     text = p.read_text()
     assert p.as_posix().endswith("posts/congress-ai/2026-11-16.md")
-    assert text.startswith('---\ntopic: "AI safety in Congress"\nslug: congress-ai\nweek: 2026-11-16\nsubject: "AI safety in Congress: week of Nov 16–22"')
-    assert text.split("---\n", 2)[2].startswith(note)
-    assert "[Example]" not in text.split("---\n", 2)[1]   # the hub refuses subjects starting with [Example]
-
+    front, rest = text.split("---\n", 2)[1], text.split("---\n", 2)[2]
+    assert "example: true" in front and "[Example]" not in front
+    assert rest.strip() == body.strip()                     # no note in the body
+    assert "example" not in posts.write_post(tmp_path, "T", "congress-ai", "2026-11-23", "S", "b").read_text().split("---")[1]
 
 
 def test_publish_example_uses_the_approved_draft_exactly():
