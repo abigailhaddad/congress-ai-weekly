@@ -332,3 +332,17 @@ def test_description_is_checked_against_the_text():
     assert not ok(" ".join(["word"] * 26))
     assert classify.check_summary("Records OPM's telework report.", "Office of Personnel Management telework report", "X")[0]
     assert classify.check_summary("Urges a pay raise, citing DOGE-driven shortages.", "DOGE cuts and pay raise", "X")[0]
+
+
+
+def test_official_titles_are_not_shown_short_titles_are():
+    off = bill(5781, section="new", title="A bill to require the Director of the Office of Personnel Management to carry out a research program",
+               summary="Requires OPM to run a research program testing modernized position classification.")
+    line = render.bill_line(off, 2026)
+    assert line.startswith("[H.R. 5781](") and "A bill to" not in line and "Rep. Kat Cammack (R-FL) · introduced Nov 17" in line
+    assert render.lead([off]).startswith("New this week: H.R. 5781, from Rep. Kat Cammack (R-FL). It requires OPM")
+    short = bill(5776, section="new", title="Parental Bereavement Leave Expansion Act of 2026")
+    assert "Parental Bereavement Leave Expansion Act of 2026" in render.bill_line(short, 2026)
+    passing = bill(1672, section="new", centrality="passing mention", title="Recognizing violence against women in politics")
+    assert "Recognizing" not in render.body(START, {"bills": [passing], "meetings": [], "record": []})
+    assert render.short_title({"title": "To direct the Secretary of Energy to develop a website"}) == ""

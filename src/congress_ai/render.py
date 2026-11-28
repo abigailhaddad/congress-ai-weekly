@@ -63,6 +63,18 @@ def truncate(s: str, n: int = TITLE_MAX) -> str:
 
 
 # upper-case form -> how to write it
+OFFICIAL_TITLE = re.compile(r"(?i)^(?:to |a bill |an act |a resolution |a joint resolution |a concurrent resolution |"
+                            r"making |providing |expressing |recognizing |supporting |designating |authorizing |"
+                            r"directing |requesting |condemning |calling )")
+
+
+def short_title(b: dict) -> str:
+    """The bill's short title, cut at TITLE_MAX; empty when it only has an official 'A bill to ...' title,
+    which would just repeat the description (Abigail)."""
+    t = " ".join(str(b.get("title") or "").split())
+    return "" if OFFICIAL_TITLE.match(t) else truncate(t)
+
+
 ACRONYMS = {a.upper(): a for a in ("AI", "U.S.", "USA", "CISA", "NIST", "DHS", "VA", "FBI", "DOD", "DOE", "NASA", "NDAA",
                                     "OPM", "SES", "DOGE", "IT", "FEMA", "PRC", "CCP", "NDAs", "TSA", "IRS", "GAO", "OMB",
                                     "FCC", "FTC", "NSA", "CIA", "MSPB", "FY", "H.R.", "II", "III", "IV", "USPS", "HHS",
@@ -437,9 +449,10 @@ def lead(featured: list[dict]) -> str:
         if not can_lead(x):
             continue
         if x["kind"] == "bill":
-            name = f"{x['label']}, {esc(truncate(x['title']))},"
+            st = short_title(x)
+            name = f"{x['label']}, {esc(st)}," if st else x["label"]
             if x.get("section") == "new":
-                s = f"New this week: {x['label']}, {esc(truncate(x['title']))}" + (f", from {esc(x['sponsor'])}" if x.get("sponsor") else "")
+                s = f"New this week: {x['label']}" + (f", {esc(st)}" if st else "") + (f", from {esc(x['sponsor'])}" if x.get("sponsor") else "")
             else:
                 s = f"{name} {action_phrase(x)} this week"
             return s + f". It {esc(lower_first(x['verdict']['summary']))}."
@@ -503,7 +516,8 @@ def meeting_link_text(m: dict) -> str:
 # ---------------------------------------------------------------- lines
 
 def bill_line(b: dict, year: int, actions: bool = True) -> str:
-    bits = [f"{link(b['label'], b['url'])} {esc(truncate(b['title']))}"]
+    st = short_title(b)
+    bits = [link(b["label"], b["url"]) + (f" {esc(st)}" if st else "")]
     if b.get("sponsor"):
         bits.append(esc(b["sponsor"]))
     if b.get("section") == "new":
@@ -556,7 +570,8 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
             a = top_action(x)
             when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a))}" if a else ""
         na = " · text not yet available" if not x.get("has_text", True) else ""
-        return f"- {link(x['label'], x['url'])} {esc(truncate(x['title']))} · {esc(when)}{na}{tag}"
+        st = short_title(x)
+        return f"- {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "") + f" · {esc(when)}{na}{tag}"
     if x["kind"] == "meeting":
         return f"- {esc(meeting_desc(x, bills_by_label))} · {short_date(x['date'], year)} ({link(meeting_link_text(x), x['url'])}){tag}"
     return f"- {record_line(x, year)}{tag}"
