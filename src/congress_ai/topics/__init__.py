@@ -21,7 +21,8 @@ from . import ai, hiring
 
 MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring)}
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
-CONFIG_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/config/{slug}.yaml"
+REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one place the repo URL is written
+CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"
 
 
 def load_config(slug: str) -> dict:
@@ -39,7 +40,7 @@ def load_config(slug: str) -> dict:
             "LEAD_SUBSTANTIAL_LABELS": tuple(c.get("lead_substantial_labels") or ()),
             "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n")}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
-LIST_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/{slug}/{week}.md"
+LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"
 
 
 @dataclass

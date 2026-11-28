@@ -627,7 +627,8 @@ def body(start: dt.date, wk: dict) -> str:
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
-    out += [f"Written with Claude. {link('How this is made', active().site + '#how')}"]   # one short line (Abigail)
+    from .topics import REPO_URL
+    out += [f"Written with Claude. {link('How this is made', active().site + '#how')} · {link('Code', REPO_URL)}"]   # one line
     return "\n".join(out)
 
 

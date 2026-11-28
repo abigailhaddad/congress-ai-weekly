@@ -53,7 +53,7 @@ def test_links_are_short_identifiers_never_titles():
     body = render.body(START, week())
     texts = re.findall(r"\[([^\]]+)\]\(", body)
     assert texts and all(re.fullmatch(r"(?:H\.R\.|S\.) \d+|(?:House|Senate) (?:hearing|markup|nomination hearing|meeting)|"
-                                      r"Congressional Record|How this is made", t) for t in texts), texts
+                                      r"Congressional Record|How this is made|Code", t) for t in texts), texts
 
 
 # 2. titles capped, long meeting titles replaced by what's in scope
@@ -262,7 +262,8 @@ def test_no_counts_in_subject_or_headings():
 def test_members_labelled_and_one_line_footer():
     body = render.body(START, week())
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
-    assert body.rstrip().endswith("Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/congress-ai/#how)")
+    assert body.rstrip().splitlines()[-1] == ("Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/congress-ai/#how)"
+                                              " · [Code](https://github.com/abigailhaddad/congress-ai-weekly)")
     assert "lists/" not in body and "full list" not in body.lower()
 
 
