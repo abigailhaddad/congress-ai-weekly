@@ -273,10 +273,45 @@ def featurable(x: dict) -> bool:
     return True
 
 
+PURPOSE = re.compile(r"^(?:a (?:joint |concurrent )?(?:bill|resolution) )?to ([a-z]+)\b(.*?)(?:,? and for other purposes)?\.?$",
+                     re.I | re.S)
+
+
+def third_person(verb: str) -> str:
+    v = verb.lower()
+    if re.search(r"(?:s|sh|ch|x|z)$", v):
+        v += "es"
+    elif re.search(r"[^aeiou]y$", v):
+        v = v[:-1] + "ies"
+    else:
+        v += "s"
+    return v[:1].upper() + v[1:]
+
+
+def purpose_description(title: str | None) -> str | None:
+    """'A bill to require the SEC to issue rules ..., and for other purposes.' -> 'Requires the SEC to issue
+    rules ....' The official purpose is what the bill does in Congress's own words; used only when Claude's
+    sentence failed the checks (it often restates such a title) so a bill kept in scope still says what it does."""
+    m = PURPOSE.match((title or "").strip())
+    if not m:
+        return None
+    return f"{third_person(m.group(1))}{m.group(2).rstrip(' ,;.')}."
+
+
+def fill_missing_descriptions(items: list[dict]) -> None:
+    for x in items:
+        v = x["verdict"]
+        if x["kind"] == "bill" and not v.get("summary") and v.get("status") == "kept":
+            d = purpose_description(x.get("title"))
+            if d:
+                v["summary"], v["summary_from"] = d, "official title"
+
+
 def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     """(featured, also, list_only): featured get a bullet; also (bills and meetings that mention the topics in
     passing) get one line under "Also mentioned"; list_only (Record sections that are procedural, passing,
     or duplicate a listed bill) appear only in the full list."""
+    fill_missing_descriptions(wk["bills"])
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"
                    and not x.get("upcoming")], key=order_key)
     bills = [x for x in kept if x["kind"] == "bill"]

@@ -140,7 +140,8 @@ def test_no_description_no_lead_and_no_full_entry():
     assert featured == [] and also == [b]
     nt = bill(5794, section="new", summary=None, has_text=False, title="A bill to ensure merit-based promotions")
     wk = {"bills": [nt], "meetings": [], "record": []}
-    assert "5794" not in render.body(START, wk) and "5794" in render.full_list(START, wk)   # fallbacks: full list only
+    # no checked sentence, but the official purpose says what it does: shown, in Congress's words
+    assert "Ensures merit-based promotions." in render.body(START, wk)
 
 
 def test_description_line_comes_before_quote_and_redundant_quote_dropped():
@@ -575,3 +576,17 @@ def test_same_amendment_printed_again_is_shown_once():
     rec[2]["verdict"]["summary"] = "Bars data centers from public lands managed by the Interior Department."
     featured, _, list_only = render.select({"bills": [], "meetings": [], "record": rec})
     assert [x["id"] for x in featured] == ["CREC-1", "CREC-3"] and [x["id"] for x in list_only] == ["CREC-2"]
+
+
+def test_bill_without_a_checked_sentence_says_what_it_does_from_its_official_purpose():
+    assert render.purpose_description("A bill to require the Securities and Exchange Commission to issue rules relating "
+                                      "to the use of artificial intelligence by public companies, and for other purposes.") == \
+        "Requires the Securities and Exchange Commission to issue rules relating to the use of artificial intelligence by public companies."
+    assert render.purpose_description("A bill to amend the Internal Revenue Code of 1986 to extend the advanced manufacturing "
+                                      "investment credit.") == \
+        "Amends the Internal Revenue Code of 1986 to extend the advanced manufacturing investment credit."
+    assert render.purpose_description("To modify the process, and for other purposes.") == "Modifies the process."
+    assert render.purpose_description("Stealth Bot Prohibition Act") is None
+    b = bill(5785, section="new", summary=None, title="A bill to require the SEC to issue rules on AI, and for other purposes.")
+    featured, _, _ = render.select({"bills": [b], "meetings": [], "record": []})
+    assert featured == [b] and b["verdict"]["summary"] == "Requires the SEC to issue rules on AI."
