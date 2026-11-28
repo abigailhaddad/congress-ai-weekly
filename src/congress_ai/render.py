@@ -6,7 +6,7 @@ Readability rules (from Abigail's review of the first test copies):
 - link text is only a short identifier ("S. 3741", "Senate hearing", "Congressional Record"), never a title;
 - titles are plain text, at most TITLE_MAX characters, cut at a word;
 - long hearing and markup titles are replaced by the in-scope bills or nominees they list (meeting_desc);
-- Congress.gov action text is translated into plain English (plain_action); unknown actions keep the raw text;
+- Congress.gov action text is translated into plain English (congress_common.actions, short lines); unknown actions keep the raw text;
 - a quote that only restates the title or purpose line, or is an all-caps heading, is not shown;
 - labels go after the quote, in parentheses; "..., other" labels are not shown;
 - procedural Record sections (bill lists, amendment text, communications) never appear in the email.
@@ -19,7 +19,8 @@ import re
 from zoneinfo import ZoneInfo
 
 from congress_common import upcoming
-from congress_common.action_sentences import ACTION_RANKS, SILENT, action_rank, plain_action  # noqa: F401
+from congress_common import actions
+from congress_common.actions import rank as action_rank
 from congress_common.checks import OFFICIAL_TITLE, adds_to, short_title  # noqa: F401
 from congress_common.footer import footer
 from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate, url  # noqa: F401
@@ -135,6 +136,16 @@ ACTION_LINES = 2      # a bill shows at most this many of its week's actions, mo
 CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
 
 
+def plain_action(a: dict, b: dict | None = None) -> str | None:
+    """One action in plain English (congress_common.actions); None for procedure that is never shown. An action no
+    rule covers keeps its text, minus Record cites, vote and calendar numbers."""
+    bill_type = str((b or {}).get("bill_key") or (b or {}).get("id") or "").split("-")[1:2]
+    p = actions.plain(a, bill_type[0] if bill_type else "")
+    if p:
+        return p[1]
+    return None if actions.dropped(a) else (actions.raw_line(a) or None)
+
+
 def _ordered(b: dict) -> list[dict]:
     return sorted(b.get("week_actions") or [],
                   key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))
@@ -143,7 +154,7 @@ def _ordered(b: dict) -> list[dict]:
 def top_action(b: dict) -> dict | None:
     """The week's most significant action that has a plain-English form."""
     for a in _ordered(b):
-        if plain_action(a):
+        if plain_action(a, b):
             return a
     return None
 
@@ -153,7 +164,7 @@ def top_actions(b: dict, n: int = ACTION_LINES) -> list[dict]:
     Senate, placed on the calendar and referrals are dropped when a more substantive action exists."""
     out, ranks, seen = [], set(), set()
     for a in _ordered(b):
-        p = plain_action(a)
+        p = plain_action(a, b)
         r = action_rank(a["text"])
         if not p or r in ranks or p in seen or (out and r <= 40):
             continue
@@ -276,7 +287,7 @@ def action_phrase(b: dict) -> str:
     a = top_action(b)
     t = a["text"] if a else ""
     r = action_rank(t)
-    p = plain_action(a) if a else None
+    p = plain_action(a, b) if a else None
     if b.get("section") == "new" and r < 68:
         return "was introduced"
     if r >= 90 and p:
@@ -316,7 +327,7 @@ def lead_item(featured: list[dict]) -> dict | None:
 
 def _action_clause(p: str) -> str:
     """'Approved by the X Committee.' -> 'was approved by the X Committee'; 'Passed the Senate, 62–33.' -> 'passed ...'."""
-    p = p.rstrip(".")
+    p = re.sub(r", with changes$", " with changes", p.rstrip("."))
     if re.match(r"(Approved|Reported|Signed|Sent|Placed|Received|Referred|Introduced|Debated)\b", p):
         return "was " + p[:1].lower() + p[1:]
     if re.match(r"(Passed|Became|Agreed)\b", p):
@@ -338,7 +349,7 @@ def lead(featured: list[dict], year: int | None = None) -> str:
         if x.get("section") == "new":
             return f"New this week: {name} introduced {short_date(x.get('introduced'), year)}. {summary}".replace(",,", ",")
         a = top_action(x)
-        clause = _action_clause(plain_action(a)) if a else action_phrase(x)
+        clause = _action_clause(plain_action(a, x)) if a else action_phrase(x)
         when = f" on {short_date(a['date'], year)}" if a else " this week"
         return f"{name} {esc(clause)}{when}. {summary}"
     if x.get("committees"):
@@ -372,7 +383,7 @@ def bill_line(b: dict, year: int, actions: bool = True) -> str:
         bits.append(f"text published {short_date(b.get('text_issued'), year)}")
     line = " · ".join(bits)
     if actions and b.get("section") == "moved":
-        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a))}" for a in top_actions(b))
+        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in top_actions(b))
     return line
 
 
@@ -430,7 +441,7 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
             when = f"introduced {short_date(x.get('introduced'), year)}"
         else:
             a = top_action(x)
-            when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a))}" if a else ""
+            when = f"{short_date(a['date'], year)}: {lower_first(plain_action(a, x))}" if a else ""
         na = " · text not yet available" if not x.get("has_text", True) else ""
         st = short_title(x)
         return f"- {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "") + f" · {esc(when)}{na}{tag}"

@@ -97,29 +97,29 @@ def test_record_titles_in_sentence_case():
 
 def test_actions_in_plain_english():
     p = lambda t, **kw: render.plain_action({"text": t, **kw})  # noqa: E731
-    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent."
-    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33."
-    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate."
-    assert p(REPORTED[0]["text"]) == "Approved by the Senate Commerce, Science, and Transportation Committee."
+    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent"
+    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33"
+    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate"
+    assert p(REPORTED[0]["text"]) == "Approved by Senate Commerce, with changes"
     assert p("Reported (Amended) by the Committee on Education and Workforce. H. Rept. 119-887.") == \
-        "Reported by the House Education and Workforce Committee (H. Rept. 119-887)."
+        "Reported by House Education and Workforce (H. Rept. 119-887)"
     assert p("Ordered to be Reported by Unanimous Consent.", committee="Natural Resources Committee", committee_code="hsii00") == \
-        "Approved by the House Natural Resources Committee."
-    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote."
+        "Approved by House Natural Resources"
+    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote"
     assert p("Message on Senate action sent to the House.") is None
     assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
-    assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action."
+    assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action"
 
 
 def test_at_most_two_actions_and_no_bookkeeping():
     b = bill(1, actions=PASSED)
     shown = [render.plain_action(a) for a in render.top_actions(b)]
-    assert shown == ["Senate voted 65–31 to end debate.", "Passed the Senate with changes, 62–33."]
+    assert shown == ["Senate voted 65–31 to end debate", "Passed the Senate with changes, 62–33"]
     body = render.body(START, {"bills": [b], "meetings": [], "record": []})
     for junk in ("Passed/agreed to in", "Record Vote Number", "Calendar No.", "consideration: CR", "in the nature of a substitute"):
         assert junk not in body
     rep = [render.plain_action(a) for a in render.top_actions(bill(2, actions=REPORTED))]
-    assert rep == ["Approved by the Senate Commerce, Science, and Transportation Committee."]   # calendar dropped
+    assert rep == ["Approved by Senate Commerce, with changes"]   # calendar dropped
 
 
 # 5. the lead says something newsworthy
@@ -127,8 +127,8 @@ def test_at_most_two_actions_and_no_bookkeeping():
 def test_lead_is_newsworthy_main_subject():
     body = render.body(START, week())
     assert body.split("\n")[0] == ("[H.R. 3741](https://www.congress.gov/bill/119th-congress/house-bill/3741), Biosecurity Act "
-                                   "from Rep. Kat Cammack (R-FL), was approved by the Senate Commerce, Science, and Transportation "
-                                   "Committee on Nov 18. Requires critical infrastructure owners to report cyber attacks to CISA.")
+                                   "from Rep. Kat Cammack (R-FL), was approved by Senate Commerce with changes "
+                                   "on Nov 18. Requires critical infrastructure owners to report cyber attacks to CISA.")
     assert "Tax Act" not in body and "Also mentioned" not in body   # passing mentions are only in the full list
     assert "Tax Act" in render.full_list(START, week())
 
