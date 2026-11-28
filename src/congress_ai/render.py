@@ -587,7 +587,10 @@ def line_for(x: dict, year: int, bills_by_label: dict) -> str:
 
 def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
     w = why(x)
-    return [f"- {line_for(x, year, bills_by_label)}  \n  {esc(x['verdict']['summary'])}" + (f" {w}" if w else "")]
+    line = f"- {line_for(x, year, bills_by_label)}"
+    if x["kind"] == "meeting" and not adds_to(x["verdict"]["summary"], meeting_desc(x, bills_by_label)):
+        return [line + (f"  \n  {w}" if w else "")]      # the description only restated the meeting's title
+    return [f"{line}  \n  {esc(x['verdict']['summary'])}" + (f" {w}" if w else "")]
 
 
 def also_line(x: dict, year: int, bills_by_label: dict) -> str:

@@ -511,3 +511,16 @@ def test_unknown_committee_shown_in_full():
     name = "House Select Committee on Something New, Created Next Year"
     assert render.committee_short(name) == (name, False)
     assert render.committee_short("Judiciary Subcommittee on Courts") == ("Judiciary Subcommittee on Courts", False)
+
+
+def test_past_meeting_description_dropped_when_it_restates_the_title():
+    m = upcoming_meeting(9, "2026-11-19")
+    m.update(upcoming=False, title="Hearings to examine the nominations of Michael LoSapio, of New York, to be Director of "
+             "the Cybersecurity and Infrastructure Security Agency, Department of Homeland Security, and others")
+    m["verdict"]["summary"] = ("Examines nominations including Michael LoSapio to be Director of the Cybersecurity and "
+                               "Infrastructure Security Agency.")
+    out = render.featured_block(m, 2026, {})
+    assert len(out) == 1 and "Examines nominations" not in out[0] and "LoSapio" in out[0]
+    m["verdict"]["summary"] = "Examines how Commerce is spending CHIPS Act manufacturing funds and plant delays."
+    m["title"] = "Hearings to examine CHIPS Act implementation"
+    assert "Examines how Commerce" in render.featured_block(m, 2026, {})[0]
