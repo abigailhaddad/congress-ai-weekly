@@ -43,9 +43,14 @@ def week():
             "record": [speech(1)]}
 
 
-def test_one_action_per_bill_without_the_duplicate_prefix():
+def test_at_most_two_actions_per_bill_without_the_duplicate_prefix():
     b = bill(1, actions=PASSED)
     assert render.top_action(b)["text"].startswith("Passed Senate with an amendment")
+    shown = [a["text"] for a in render.top_actions(b)]
+    assert len(shown) == 2 and not any(t.startswith("Passed/agreed to in") for t in shown)
+    assert shown[0].startswith("Cloture") and shown[1].startswith("Passed Senate")   # date order
+    body = render.body(START, {"bills": [b], "meetings": [], "record": []})
+    assert "Passed/agreed to in" not in body and "Considered by Senate" not in body
     assert render.action_phrase(b) == "passed the Senate"
     assert render.action_phrase(bill(2, actions=REPORTED)) == "was ordered reported in committee"
 
@@ -53,21 +58,18 @@ def test_one_action_per_bill_without_the_duplicate_prefix():
 def test_lead_is_the_top_main_subject_item_not_a_passing_mention():
     body = render.body(START, week())
     assert body.split("\n")[0] == "H.R. 3741, Biosecurity Act, was ordered reported in committee this week."
-    assert "Tax Act" not in body.split("## Also this week")[0]          # passing mention: one line at most
-    assert "[H.R. 2347]" in body.split("## Also this week")[1]
+    assert "Tax Act" not in body.split("## Also mentioned")[0]          # passing mention: one line, lower down
+    assert "[H.R. 2347]" in body.split("## Also mentioned")[1]
 
 
-def test_caps_on_featured_floor_and_also():
-    wk = {"bills": [bill(i, actions=REPORTED) for i in range(1, 20)] +
+def test_no_cap_and_significance_order():
+    wk = {"bills": [bill(i, section="new") for i in range(1, 20)] + [bill(500, actions=PASSED)] +
                    [bill(100 + i, centrality="passing mention") for i in range(15)],
           "meetings": [], "record": [speech(i) for i in range(6)]}
     featured, also, rest = render.select(wk)
-    assert len(featured) == render.FEATURE_MAX
-    assert sum(x["kind"] == "record" for x in featured) <= render.FLOOR_MAX
-    assert len(also) == render.ALSO_MAX and rest
-    body = render.body(START, wk)
-    assert len([l for l in body.splitlines() if l.startswith("- **")]) == render.FEATURE_MAX
-    assert len(body.splitlines()) < 60
+    assert len(featured) == 19 + 1 + 6 and len(also) == 15 and rest == []
+    assert featured[0]["id"] == "119-hr-500"                      # passed a chamber outranks new bills and floor
+    assert [x["kind"] for x in featured][-6:] == ["record"] * 6    # floor mentions rank last
 
 
 def test_floor_needs_a_members_own_remarks_on_the_main_subject():

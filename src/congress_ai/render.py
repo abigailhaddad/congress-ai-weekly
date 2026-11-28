@@ -54,9 +54,7 @@ def why(item: dict) -> str:
 
 # ---------------------------------------------------------------- ranking
 
-FEATURE_MAX = 12      # items with a bullet and a quote
-FLOOR_MAX = 3         # of which Record sections
-ALSO_MAX = 10         # one-line "Also this week" entries
+ACTION_LINES = 2      # a bill shows at most this many of its week's actions, most significant first
 CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
 LIST_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/{week}.md"
 
@@ -69,7 +67,8 @@ ACTION_RANKS = [
                     r"Resolution agreed to in|On motion to suspend the rules and pass the bill.*Agreed to", re.I)),
     (72, re.compile(r"Reported (?:by|with|without|to|\(Amended\))|Ordered to be Reported|ordered to be reported", re.I)),
     (68, re.compile(r"Mark-?up Session Held", re.I)),
-    (55, re.compile(r"Cloture .*invoked|Considered by Senate|Considered under suspension|DEBATE", re.I)),
+    (58, re.compile(r"Cloture .*invoked|Motion to proceed .*agreed to", re.I)),
+    (50, re.compile(r"Considered by Senate|Considered under suspension|DEBATE|Motion to proceed", re.I)),
     (40, re.compile(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", re.I)),
     (20, re.compile(r"Received in the|Referred to|Introduced in", re.I)),
 ]
@@ -86,6 +85,23 @@ def top_action(b: dict) -> dict | None:
     if not acts:
         return None
     return sorted(acts, key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))[0]
+
+
+def top_actions(b: dict, n: int = ACTION_LINES) -> list[dict]:
+    """The week's most significant actions, one per kind (rank), at most n, in date order. Congress.gov's
+    duplicate 'Passed/agreed to in ...:' lines and same-rank repeats are left out."""
+    acts = sorted(b.get("week_actions") or [],
+                  key=lambda a: (-action_rank(a["text"]), a["text"].startswith("Passed/agreed to in"), a["date"]))
+    out, ranks = [], set()
+    for a in acts:
+        r = action_rank(a["text"])
+        if r in ranks or (out and r < 40):
+            continue
+        ranks.add(r)
+        out.append(a)
+        if len(out) >= n:
+            break
+    return sorted(out, key=lambda a: a["date"])
 
 
 def bill_rank(b: dict) -> int:
@@ -120,20 +136,13 @@ def featurable(x: dict) -> bool:
 
 
 def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
-    """(featured, also, rest): featured get a bullet and quote, also get one line, rest are only in the full list."""
+    """(featured, also, rest): featured get a bullet and a quote; also (passing mentions, and Record sections
+    that aren't a member's own remarks on the main subject) get one line each under "Also mentioned".
+    No length cap; rest is kept for callers and is always empty now."""
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
-    featured, floor = [], 0
-    for x in kept:
-        if len(featured) >= FEATURE_MAX or not featurable(x):
-            continue
-        if x["kind"] == "record":
-            if floor >= FLOOR_MAX:
-                continue
-            floor += 1
-        featured.append(x)
-    others = [x for x in kept if x not in featured]
-    return featured, others[:ALSO_MAX], others[ALSO_MAX:]
+    featured = [x for x in kept if featurable(x)]
+    return featured, [x for x in kept if x not in featured], []
 
 
 # ---------------------------------------------------------------- the lead
@@ -186,14 +195,14 @@ def bill_line(b: dict, year: int) -> str:
     bits = [f"**[{esc(b['label'])}]({url(b['url'])})** {esc(b['title'])}"]
     if b.get("sponsor"):
         bits.append(esc(b["sponsor"]))
-    a = top_action(b)
     if b.get("section") == "new":
         bits.append(f"introduced {short_date(b.get('introduced'), year)}")
     elif b.get("section") == "late":
         bits.append(f"text published {short_date(b.get('text_issued'), year)}")
-    elif a:
-        bits.append(f"{short_date(a['date'], year)}: {esc(a['text'])}")
-    return " · ".join(bits)
+    line = " · ".join(bits)
+    if b.get("section") == "moved":
+        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(a['text'])}" for a in top_actions(b))
+    return line
 
 
 def meeting_line(m: dict, year: int) -> str:
@@ -251,7 +260,8 @@ def body(start: dt.date, wk: dict) -> str:
         if xs:
             out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year)] + [""]
     if also:
-        out += ["## Also this week", ""] + [also_line(x, year) for x in also] + [""]
+        out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
+        out += [also_line(x, year) for x in also] + [""]
     out += [f"[Everything kept this week, with quotes]({url(LIST_URL.format(week=start))})", ""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
