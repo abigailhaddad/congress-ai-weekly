@@ -1,0 +1,212 @@
+"""Build (and optionally send) one week's "AI safety in Congress" email.
+
+    congress-ai --week 2026-11-16 --mode dry-run --out out/
+
+--week is the Monday the week starts (default: the last full Monday–Sunday week, US Eastern).
+--mode dry-run (default) writes out/<week>.md, <week>.json (counts, spend, problems) and
+<week>.items.json (every screened item with Claude's verdict) and touches nothing else. draft saves a
+Buttondown draft (with --preview-to, also a test copy to those addresses); send sends to the topic's tag.
+
+Needs CONGRESS_API_KEY (api.data.gov) and ANTHROPIC_API_KEY. Without the Anthropic key, or with --no-llm,
+every screened item is listed as not reviewed and nothing is sent.
+
+state/state.json remembers which bill text versions were already screened and which bills were already
+reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
+save it (--save-state); manual and example runs don't.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+from . import classify, explore, http, render, screen, sources, week
+
+TOPIC = "AI safety in Congress"
+SLUG = "congress-ai"
+STATE = Path("state/state.json")
+KEEP_SEEN_DAYS = 90
+
+
+def find_raw(quote: str, text: str) -> int:
+    """Position of a (normalized) quote in raw Record text, allowing any whitespace and GPO's `` '' quote marks."""
+    parts = []
+    for ch in classify.norm(quote):
+        if ch == " ":
+            parts.append(r"\s+")
+        elif ch == '"':
+            parts.append(r"(?:\"|``|''|“|”)")
+        elif ch == "'":
+            parts.append(r"(?:'|’|‘)")
+        elif ch == "-":
+            parts.append(r"(?:-|—|–|--)")
+        else:
+            parts.append(re.escape(ch))
+    m = re.search("".join(parts), text)
+    return m.start() if m else -1
+
+
+def attribute(item: dict) -> None:
+    """For a kept Record section: the member speaking where the quote appears, from GovInfo's member list."""
+    g = item.pop("granule", None)
+    if not g or item["verdict"]["status"] != "kept":
+        return
+    pos = find_raw(item["verdict"]["quote"], g["text"])
+    if pos < 0:
+        return
+    m, inserted = sources.speaker_at(g, pos)
+    if m:
+        item["speaker"] = {"label": sources.record_member_label(m), "bioguide": m["bioguide"], "inserted": inserted}
+
+
+def slim(x: dict) -> dict:
+    y = {k: v for k, v in x.items() if k not in ("source", "granule")}
+    y["source_chars"] = len(x.get("source") or "")
+    return y
+
+
+def load_state(p: Path) -> dict:
+    return json.loads(p.read_text()) if p.exists() else {"seen_versions": {}, "reported": {}}
+
+
+def save_state(p: Path, state: dict, wk: dict, start: dt.date, as_of: dt.datetime) -> None:
+    for v in wk["versions"]:
+        state["seen_versions"][v["package_id"]] = v["date_issued"]
+    cutoff = str(as_of.date() - dt.timedelta(days=KEEP_SEEN_DAYS))
+    state["seen_versions"] = {k: d for k, d in sorted(state["seen_versions"].items()) if (d or "") >= cutoff}
+    for b in wk["bills"]:
+        if b["verdict"]["status"] == "kept":
+            state["reported"].setdefault(b["id"], str(start))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
+
+
+def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
+    wk = week.collect(start, as_of, state)
+    items = wk["bills"] + wk["meetings"] + wk["record"]   # Record last: if the cap binds, it binds there
+
+    # exploration: a seeded sample of what the screen passed over (explore.py)
+    explored = []
+    for x in explore.sample(wk["misses"], str(start)):
+        if x["kind"] == "bill" and not week.complete_bill(x, start, wk["end"], state, wk["first_run"], wk["errors"], {}):
+            continue   # no action this week to show it under
+        explored.append(screen.explore_passages(x))
+
+    if use_llm:
+        res = classify.classify(items, cap)
+        res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)))
+    else:
+        for x in items + explored:
+            x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "why": "no model"}
+        res = {"spend": None, "problems": ["model not called"]}
+        res_x = {"spend": None, "problems": ["model not called"]}
+    for x in explore.pick_for_email(explored, render.item_rank):
+        x["explored_in_email"] = True
+        {"bill": wk["bills"], "meeting": wk["meetings"], "record": wk["record"]}[x["kind"]].append(x)
+    for x in wk["record"] + [x for x in explored if x["kind"] == "record"]:
+        attribute(x)
+    wk["explored"] = explored
+    count = lambda xs, s: sum(1 for x in xs if x["verdict"]["status"] == s)  # noqa: E731
+    screened = {k: [x for x in wk[k] if not x.get("explored_in_email")] for k in ("bills", "meetings", "record")}
+    stats = {k: {"screened": len(v), "kept": count(v, "kept"), "dropped": count(v, "dropped"),
+                 "unreviewed": count(v, "unreviewed")} for k, v in screened.items()}
+    xstats = {"sampled": len(explored), "broad": sum(x["pool"] == "broad" for x in explored),
+              "control": sum(x["pool"] == "control" for x in explored), "kept": count(explored, "kept"),
+              "dropped": count(explored, "dropped"), "unreviewed": count(explored, "unreviewed"),
+              "in_email": sum(bool(x.get("explored_in_email")) for x in explored),
+              "pool_sizes": {"missed_screen": sum(len(v) for v in wk["misses"].values()),
+                             "hit_broad": sum(1 for v in wk["misses"].values() for x in v if x.get("broad_terms"))}}
+    kept = sum(s["kept"] for s in stats.values()) + xstats["in_email"]
+    meta = {"topic": TOPIC, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
+            "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
+            "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
+            "record_days": wk["record_days"], "quiet": kept == 0,
+            "quotes_from_screen": sum(1 for x in items if x["verdict"].get("quote_from") == "screen")}
+    subject = render.subject(start) if kept else None
+    body = render.body(start, wk) if kept else None
+    return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="congress-ai")
+    ap.add_argument("--week", help="Monday the week starts (default: last full week)")
+    ap.add_argument("--as-of", help="treat this moment (ISO, UTC) as now for the Congress.gov update window")
+    ap.add_argument("--mode", choices=["dry-run", "draft", "send"], default="dry-run")
+    ap.add_argument("--out", type=Path, default=Path("out"))
+    ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
+    ap.add_argument("--state", type=Path, default=STATE)
+    ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")
+    ap.add_argument("--cap", type=float, default=classify.CAP_USD, help="most to spend on Claude this run, USD")
+    ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
+    ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
+    ap.add_argument("--no-llm", action="store_true")
+    a = ap.parse_args(argv)
+    if a.preview_to and a.mode != "draft":
+        ap.error("--preview-to needs --mode draft")
+    as_of = dt.datetime.fromisoformat(a.as_of.replace("Z", "+00:00")) if a.as_of else dt.datetime.now(dt.timezone.utc)
+    if as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=dt.timezone.utc)
+    start = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
+    if start.weekday() != 0:
+        ap.error("--week must be a Monday")
+    if as_of.astimezone(week.EASTERN).date() <= start + dt.timedelta(days=6):
+        ap.error("the week has not ended yet")
+    http.CACHE = a.cache
+    use_llm = not a.no_llm and bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+    if not use_llm and not a.no_llm:
+        print("ANTHROPIC_API_KEY is not set: items will be listed as not reviewed, and nothing will be sent", file=sys.stderr)
+
+    state = load_state(a.state)
+    e = build(start, as_of, state, use_llm, a.cap)
+    a.out.mkdir(parents=True, exist_ok=True)
+    stem = a.out / str(start)
+    stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
+    stem.with_suffix(".items.json").write_text(json.dumps([slim(x) for x in e["items"] + e["explored"]], indent=1,
+                                                          ensure_ascii=False, default=str))
+    xrows = explore.log_rows(str(start), e["explored"])
+    explore._write(stem.with_suffix(".exploration.csv"), explore.LOG_FIELDS, xrows)
+    if a.save_state:
+        save_state(a.state, state, e["week"], start, as_of)
+        explore.append(explore.LOG, explore.LOG_FIELDS, str(start), xrows)
+        explore.append(explore.INSCOPE, explore.INSCOPE_FIELDS, str(start),
+                       explore.inscope_rows(str(start), e["items"] + e["explored"]))
+    print(json.dumps({"week": str(start), "quiet": e["meta"]["quiet"], "screen": e["meta"]["screen"],
+                      "explore": e["meta"]["explore"], "spend": (e["meta"]["llm"] or {}).get("spend"),
+                      "spend_explore": (e["meta"]["llm_explore"] or {}).get("spend")}))
+    if e["meta"]["quiet"]:
+        return 0
+    stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
+    mode = a.mode
+    if mode == "send":
+        why = []
+        if e["meta"]["fetch_errors"]:
+            why.append(f"{len(e['meta']['fetch_errors'])} fetch errors")
+        if not use_llm or any(s["unreviewed"] for s in e["meta"]["screen"].values()):
+            why.append("some items were not reviewed by Claude")
+        if why:
+            print("NOT SENDING, saving a draft instead: " + "; ".join(why), file=sys.stderr)
+            mode = "draft"
+    if mode != "dry-run":
+        from topic_mail import send
+        subject = ("[Example] " if a.example else "") + e["subject"]
+        edition = f"{start}-example" if a.example else str(start)
+        r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
+        print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
+        if mode == "send" and not a.example and posts_sent(r):
+            from . import posts
+            p = posts.write_post(Path("."), TOPIC, SLUG, str(start), e["subject"], e["body"])
+            print(json.dumps({"post": str(p)}))
+    return 0
+
+
+def posts_sent(r: dict) -> bool:
+    from . import posts
+    return posts.was_sent(r)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

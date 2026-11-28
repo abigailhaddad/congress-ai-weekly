@@ -1,0 +1,27 @@
+[project]
+name = "congress-ai-weekly"
+version = "0.1.0"
+description = "Weekly email: what happened in Congress that might touch AI safety, for the Federal Data Stories newsletter"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.75",
+    "pydantic>=2.7",
+    "requests>=2.31",
+    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@dcd7fd5",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+congress-ai = "congress_ai.run:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/congress_ai"]

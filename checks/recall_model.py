@@ -1,0 +1,42 @@
+"""How many of the recall set's known positives Claude keeps, given exactly what the pipeline would show it.
+
+Bills: title + text, screened with the AI-words group included (as in production). Hearings: the title.
+Spends real money (about 30 items, a few cents). Writes tests/fixtures/recall/model_result.json.
+
+    python checks/recall_model.py
+"""
+import gzip
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from congress_ai import classify, screen  # noqa: E402
+
+FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall"
+
+
+def main():
+    rows = json.loads((FIX / "recall_set.json").read_text())
+    items = []
+    for r in rows:
+        text = gzip.decompress((FIX / r["text_file"]).read_bytes()).decode() if r.get("text_file") else ""
+        it = screen.screen_item({"id": r["id"], "kind": r["kind"], "title": r["title"],
+                                 "source": r["title"] + "\n\n" + text})
+        if it is None:
+            print(f"{r['id']}: does not pass the screen")
+            continue
+        items.append(it)
+    res = classify.classify(items, cap=1.0)
+    out = [{"id": x["id"], "title": x["title"][:90], "status": x["verdict"]["status"], "topics": x["verdict"]["topics"],
+            "quote": x["verdict"]["quote"], "quote_from": x["verdict"]["quote_from"]} for x in items]
+    (FIX / "model_result.json").write_text(json.dumps({"spend": res["spend"], "problems": res["problems"], "items": out},
+                                                      indent=1, ensure_ascii=False) + "\n")
+    kept = sum(o["status"] == "kept" for o in out)
+    print(json.dumps({"set": len(rows), "passed_screen": len(items), "kept": kept, "spend": res["spend"]}, indent=1))
+    for o in out:
+        print(o["status"], o["id"], o["topics"], (o["quote"] or "")[:100])
+
+
+if __name__ == "__main__":
+    main()

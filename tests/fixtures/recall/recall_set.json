@@ -1,0 +1,302 @@
+[
+ {
+  "id": "119-hr-5079",
+  "kind": "bill",
+  "title": "Widespread Information Management for the Welfare of Infrastructure and Government Act",
+  "text_file": "BILLS-119hr5079ih.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: reauthorizes the Cybersecurity Information Sharing Act of 2015",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/5079",
+  "heldout": false
+ },
+ {
+  "id": "119-s-2983",
+  "kind": "bill",
+  "title": "Extending Expired Cybersecurity Authorities Act",
+  "text_file": "BILLS-119s2983pcs.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: extends expired cybersecurity authorities",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/2983",
+  "heldout": false
+ },
+ {
+  "id": "119-hr-807",
+  "kind": "bill",
+  "title": "Public and Private Sector Ransomware Response Coordination Act of 2025",
+  "text_file": "BILLS-119hr807ih.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: ransomware response coordination",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/807",
+  "heldout": false
+ },
+ {
+  "id": "119-s-245",
+  "kind": "bill",
+  "title": "Insure Cybersecurity Act of 2025",
+  "text_file": "BILLS-119s245rs.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: cyber insurance",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/245",
+  "heldout": false
+ },
+ {
+  "id": "119-s-5400",
+  "kind": "bill",
+  "title": "STRIDE Act",
+  "text_file": "BILLS-119s5400is.txt.gz",
+  "why": "Chip and compute export controls: semiconductor export controls (STRIDE Act)",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5400",
+  "heldout": false
+ },
+ {
+  "id": "119-hr-8287",
+  "kind": "bill",
+  "title": "Semiconductor Controls Effectiveness Act of 2026",
+  "text_file": "BILLS-119hr8287ih.txt.gz",
+  "why": "Chip and compute export controls: Semiconductor Controls Effectiveness Act",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/8287",
+  "heldout": false
+ },
+ {
+  "id": "119-s-4281",
+  "kind": "bill",
+  "title": "Multilateral Alignment of Technology Controls on Hardware (MATCH) Act",
+  "text_file": "BILLS-119s4281is.txt.gz",
+  "why": "Chip and compute export controls: multilateral alignment of controls on chipmaking equipment (MATCH Act)",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4281",
+  "heldout": false
+ },
+ {
+  "id": "119-hr-8036",
+  "kind": "bill",
+  "title": "Interagency Coordination in Export Controls Act of 2026",
+  "text_file": "BILLS-119hr8036ih.txt.gz",
+  "why": "Chip and compute export controls: interagency coordination in export controls",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/8036",
+  "heldout": false
+ },
+ {
+  "id": "119-s-3741",
+  "kind": "bill",
+  "title": "Biosecurity Modernization and Innovation Act of 2026",
+  "text_file": "BILLS-119s3741rs.txt.gz",
+  "why": "Biosecurity and DNA synthesis: Biosecurity Modernization and Innovation Act (gene synthesis)",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3741",
+  "heldout": false
+ },
+ {
+  "id": "119-s-3852",
+  "kind": "bill",
+  "title": "GRID Act",
+  "text_file": "BILLS-119s3852is.txt.gz",
+  "why": "Data centers and energy for AI: GRID Act, rates for data center load",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3852",
+  "heldout": false
+ },
+ {
+  "id": "119-s-5645",
+  "kind": "bill",
+  "title": "Data Center Community Empowerment Act of 2026",
+  "text_file": "BILLS-119s5645is.txt.gz",
+  "why": "Data centers and energy for AI: Data Center Community Empowerment Act",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5645",
+  "heldout": false
+ },
+ {
+  "id": "119-s-4882",
+  "kind": "bill",
+  "title": "ICTS Supply Chain Security Act of 2026",
+  "text_file": "BILLS-119s4882is.txt.gz",
+  "why": "Chip and compute export controls / cybersecurity: ICTS supply chain security",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4882",
+  "heldout": true
+ },
+ {
+  "id": "119-s-4840",
+  "kind": "bill",
+  "title": "Export Control Enforcement and Enhancement Act",
+  "text_file": "BILLS-119s4840is.txt.gz",
+  "why": "Chip and compute export controls: export control enforcement",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4840",
+  "heldout": true
+ },
+ {
+  "id": "119-s-4835",
+  "kind": "bill",
+  "title": "Bureau of Industry and Security License Administration Enhancement Act",
+  "text_file": "BILLS-119s4835is.txt.gz",
+  "why": "Chip and compute export controls: BIS license administration",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4835",
+  "heldout": true
+ },
+ {
+  "id": "119-s-5368",
+  "kind": "bill",
+  "title": "Water Cyber Shield Act of 2026",
+  "text_file": "BILLS-119s5368is.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: water system cyber defense",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5368",
+  "heldout": true
+ },
+ {
+  "id": "119-s-1018",
+  "kind": "bill",
+  "title": "Cybersecurity for Rural Water Systems Act",
+  "text_file": "BILLS-119s1018is.txt.gz",
+  "why": "Critical-infrastructure cybersecurity: rural water system cybersecurity",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/1018",
+  "heldout": true
+ },
+ {
+  "id": "119-s-4491",
+  "kind": "bill",
+  "title": "Biodefense Diplomacy Enhancement Act",
+  "text_file": "BILLS-119s4491is.txt.gz",
+  "why": "Biosecurity and DNA synthesis: biodefense diplomacy",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4491",
+  "heldout": true
+ },
+ {
+  "id": "119-s-753",
+  "kind": "bill",
+  "title": "Strengthening Exports Against China Act",
+  "text_file": "BILLS-119s753is.txt.gz",
+  "why": "Chip and compute export controls: strengthening exports against China",
+  "ai_words_in_text": false,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/753",
+  "heldout": true
+ },
+ {
+  "id": "119-s-4570",
+  "kind": "bill",
+  "title": "U.S. Tech PATH Act",
+  "text_file": "BILLS-119s4570rs.txt.gz",
+  "why": "Chip and compute export controls: trusted hardware procurement (U.S. Tech PATH Act)",
+  "ai_words_in_text": true,
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/4570",
+  "heldout": true
+ },
+ {
+  "id": "CHRG-119hhrg61338",
+  "kind": "meeting",
+  "title": "IN DEFENSE OF DEFENSIVE MEASURES: REAUTHORIZING CYBERSECURITY INFORMATION-SHARING ACTIVITIES THAT UNDERPIN U.S. NATIONAL CYBER DEFENSE",
+  "held": "2025-05-15",
+  "why": "Critical-infrastructure cybersecurity: reauthorizing cyber information sharing",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg61338",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg60983",
+  "kind": "meeting",
+  "title": "REGULATORY HARM OR HARMONIZATION? EXAMINING THE OPPORTUNITY TO IMPROVE THE CYBER REGULATORY REGIME",
+  "held": "2025-03-11",
+  "why": "Critical-infrastructure cybersecurity: cyber regulation, including incident reporting",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg60983",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg62627",
+  "kind": "meeting",
+  "title": "FULLY OPERATIONAL: STUXNET 15 YEARS LATER AND THE EVOLUTION OF CYBER THREATS TO CRITICAL INFRASTRUCTURE",
+  "held": "2025-07-22",
+  "why": "Critical-infrastructure cybersecurity: cyber threats to critical infrastructure",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg62627",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg64504",
+  "kind": "meeting",
+  "title": "DATA CENTERS, TELECOMMUNICATIONS NETWORKS, AND SPACE-BASED SYSTEMS: MODERNIZING DHS'S SRMA ROLE FOR THE COMMUNICATIONS AND IT SECTORS",
+  "held": "2026-04-29",
+  "why": "Data centers and energy for AI / cybersecurity: DHS sector risk management for data centers",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg64504",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg63557",
+  "kind": "meeting",
+  "title": "OVERSIGHT OF THE DEPARTMENT OF HOMELAND SECURITY: CISA, TSA, S&T",
+  "held": "2026-01-21",
+  "why": "Critical-infrastructure cybersecurity: oversight of CISA",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg63557",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119shrg62989",
+  "kind": "meeting",
+  "title": "SIGNAL UNDER SIEGE: DEFENDING AMERICA'S COMMUNICATIONS NETWORKS",
+  "held": "2025-12-02",
+  "why": "Critical-infrastructure cybersecurity: defending communications networks (Salt Typhoon)",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119shrg62989",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg60348",
+  "kind": "meeting",
+  "title": "GLOBAL NETWORKS AT RISK: SECURING THE FUTURE OF COMMUNICATIONS INFRASTRUCTURE",
+  "held": "2025-04-30",
+  "why": "Critical-infrastructure cybersecurity: securing communications infrastructure",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg60348",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg60547",
+  "kind": "meeting",
+  "title": "UNCONSTRAINED ACTORS: ASSESSING GLOBAL CYBER THREATS TO THE HOMELAND",
+  "held": "2025-01-22",
+  "why": "Critical-infrastructure cybersecurity: global cyber threats to the homeland",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg60547",
+  "heldout": false
+ },
+ {
+  "id": "CHRG-119hhrg62704",
+  "kind": "meeting",
+  "title": "SURVEYING THE THREAT OF AGROTERRORISM: PERSPECTIVES ON FOOD, AGRICULTURE, AND VETERINARY DEFENSE",
+  "held": "2025-09-16",
+  "why": "Biosecurity and DNA synthesis: agroterrorism and veterinary defense",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg62704",
+  "heldout": true
+ },
+ {
+  "id": "CHRG-119shrg64653",
+  "kind": "meeting",
+  "title": "MEASURING WHAT MATTERS: SCIENCE, STANDARDS, AND STRATEGIC COMPETITION",
+  "held": "2026-07-21",
+  "why": "AI and frontier models / standards: science, standards and strategic competition",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119shrg64653",
+  "heldout": true
+ },
+ {
+  "id": "CHRG-119shrg65604",
+  "kind": "meeting",
+  "title": "THE DEPARTMENT'S CYBER FORCE GENERATION PLAN AND THE ASSOCIATED IMPLEMENTATION PLAN",
+  "held": "2026-01-28",
+  "why": "Critical-infrastructure cybersecurity: DoD cyber force generation",
+  "ai_words_in_text": false,
+  "url": "https://www.govinfo.gov/app/details/CHRG-119shrg65604",
+  "heldout": true
+ }
+]

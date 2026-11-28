@@ -1,0 +1,207 @@
+"""Collects one week's screened items: bills with actions, new bills, late-found bill text, committee
+meetings, and Congressional Record sections. No model is called here.
+
+The week is Monday through Sunday, US Eastern dates (Congress.gov action dates and Record dates are
+Eastern calendar dates; committee meeting times come in UTC and are converted).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import sys
+from zoneinfo import ZoneInfo
+
+from . import screen, sources
+
+EASTERN = ZoneInfo("America/New_York")
+LATE_DAYS = 14   # bill text issued this many days before the week, first seen this run, counts as found late
+
+# Record granules that only list bills or cosponsors (the bills themselves are screened directly),
+# or are page front matter. Counted in meta["excluded"], never silently dropped.
+RECORD_SKIP_TITLES = {"PUBLIC BILLS AND RESOLUTIONS", "ADDITIONAL COSPONSORS", "ADDITIONAL SPONSORS",
+                      "HOUSE OF REPRESENTATIVES", "SENATE", "DAILY DIGEST", "CONGRESSIONAL RECORD"}
+RECORD_SKIP_CLASSES = {"DIGEST"}   # the Daily Digest summarizes the day; its meetings are covered directly
+
+
+def last_full_week(today: dt.date) -> dt.date:
+    """Monday of the most recent Monday–Sunday week that has ended before today."""
+    return today - dt.timedelta(days=today.weekday() + 7)
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def _in(d: str | None, start: dt.date, end: dt.date) -> bool:
+    try:
+        return start <= dt.date.fromisoformat(str(d)[:10]) <= end
+    except ValueError:
+        return False
+
+
+def dedupe_actions(actions: list[dict]) -> list[dict]:
+    """Congress.gov lists some actions twice (House and Library of Congress sources); keep one per date+text."""
+    seen, out = set(), []
+    for a in sorted(actions, key=lambda a: (a.get("actionDate") or "", a.get("actionTime") or "")):
+        k = (a.get("actionDate"), " ".join(str(a.get("text") or "").split()))
+        if k not in seen:
+            seen.add(k)
+            out.append(a)
+    return out
+
+
+def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_run: bool,
+                  errors: list, excluded: dict) -> bool:
+    """Adds sponsor, dates, actions, section and links to a bill item. False if it has no place in the email."""
+    k = item["id"]
+    try:
+        d = sources.bill_detail(k)
+        acts = dedupe_actions(sources.bill_actions(k))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"bill {k}: {exc}")
+        return False
+    item["title"] = d.get("title") or item["title"]
+    item["introduced"] = d.get("introducedDate")
+    item["sponsor"] = sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None
+    item["week_actions"] = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split())}
+                            for a in acts if _in(a.get("actionDate"), start, end)]
+    item["latest_action"] = {"date": (d.get("latestAction") or {}).get("actionDate"),
+                             "text": (d.get("latestAction") or {}).get("text")}
+    if _in(item["introduced"], start, end):
+        item["section"] = "new"
+    elif item["week_actions"]:
+        item["section"] = "moved"
+    elif k not in state.setdefault("reported", {}) and item.get("text_issued") and not first_run:
+        item["section"] = "late"
+    else:
+        why = "bill text matched, no action in the week, already reported or first run"
+        excluded[why] = excluded.get(why, 0) + 1
+        return False
+    item["url"] = sources.bill_url(k)
+    item["label"] = sources.bill_label(k)
+    return True
+
+
+def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
+    end = start + dt.timedelta(days=6)
+    congress = sources.congress_for(end)
+    excluded: dict[str, int] = {}
+    errors: list[str] = []
+
+    # ---- bill text issued in the week (and late-issued text from the two weeks before, if not yet seen)
+    seen = state.setdefault("seen_versions", {})
+    first_run = not seen
+    lo = start if first_run else start - dt.timedelta(days=LATE_DAYS)
+    versions = [v for v in sources.published_versions(lo, end, congress) if v["package_id"] not in seen]
+    log(f"bill text versions issued {lo}..{end} not seen before: {len(versions)}")
+    text_by_key: dict[str, dict] = {}
+    for v in versions:
+        try:
+            v["text"] = sources.bill_text(v["package_id"])
+        except Exception as exc:  # noqa: BLE001 - counted and reported, never silent
+            errors.append(f"text {v['package_id']}: {exc}")
+            continue
+        prev = text_by_key.get(v["key"])
+        if prev is None or (v["date_issued"] or "") >= (prev["date_issued"] or ""):
+            text_by_key[v["key"]] = v
+
+    # ---- bills with any action dated in the week: Congress.gov's updated list, filtered by latest action date
+    upd = sources.updated_bills(congress, dt.datetime.combine(start - dt.timedelta(days=1), dt.time(), dt.timezone.utc),
+                                as_of.astimezone(dt.timezone.utc))
+    acting = {}
+    for b in upd:
+        k = sources.bill_key(b["congress"], b["type"], b["number"])
+        la = (b.get("latestAction") or {}).get("actionDate")
+        if la and la >= str(start):
+            acting[k] = b
+    log(f"bills updated since {start - dt.timedelta(days=1)}: {len(upd)}; latest action on/after {start}: {len(acting)}")
+
+    bills = []
+    misses = {"bills": [], "meetings": [], "record": []}   # items the screen passed over, for explore.py
+    for k in sorted(set(acting) | set(text_by_key)):
+        b = acting.get(k)
+        tv = text_by_key.get(k)
+        title = (b or {}).get("title") or (tv or {}).get("title") or ""
+        text = tv["text"] if tv else None
+        pkg = tv["package_id"] if tv else None
+        if text is None:
+            try:
+                pkg = sources.latest_text_package(k)
+                text = sources.bill_text(pkg) if pkg else ""
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"text {k}: {exc}")
+                text = ""
+        raw = {"id": k, "kind": "bill", "title": title, "source": title + "\n\n" + (text or ""), "text_package": pkg,
+               "text_issued": tv and tv["date_issued"], "has_text": bool(text)}
+        item = screen.screen_item(raw)
+        if item is None:
+            if k in acting:
+                misses["bills"].append(raw)
+            continue
+        if not complete_bill(item, start, end, state, first_run, errors, excluded):
+            continue
+        bills.append(item)
+    log(f"bills passing the screen: {len(bills)}")
+
+    # ---- committee meetings dated in the week
+    ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
+                          as_of.astimezone(dt.timezone.utc))
+    meetings = []
+    bill_keys = {b["id"] for b in bills}
+    for m in ms:
+        try:
+            when = dt.datetime.fromisoformat(str(m.get("date")).replace("Z", "+00:00")).astimezone(EASTERN)
+        except ValueError:
+            continue
+        if not (start <= when.date() <= end):
+            continue
+        related = [sources.bill_key(x.get("congress"), x.get("type"), x.get("number"))
+                   for x in ((m.get("relatedItems") or {}).get("bills") or []) if x.get("type")]
+        wit = [" ".join(x for x in (w.get("name"), w.get("position"), w.get("organization")) if x)
+               for w in m.get("witnesses") or []]
+        docs = [d.get("description") or d.get("name") or "" for d in m.get("meetingDocuments") or []]
+        src = "\n".join([m.get("title") or ""] + wit + docs)
+        raw = {"id": f"meeting-{str(m.get('chamber')).lower()}-{m.get('eventId')}",
+               "kind": "meeting", "title": m.get("title") or "", "source": src,
+               "force": bool(set(related) & bill_keys)}
+        item = screen.screen_item(raw)
+        (misses["meetings"] if item is None else meetings).append(item or raw)
+        (item or raw).update({"date": when.date().isoformat(), "type": m.get("type"), "status": m.get("meetingStatus"),
+                     "chamber": m.get("chamber"), "committees": [c.get("name") for c in m.get("committees") or []],
+                     "related_bills": related, "url": sources.meeting_url(m)})
+    log(f"committee meetings checked: {len(ms)}; in the week and passing the screen: {len(meetings)}")
+
+    # ---- Congressional Record, each day of the week
+    record = []
+    n_gran = 0
+    try:
+        days = sources.record_days(start, end)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"record listing {start}..{end}: {exc}")
+        days = []
+    for day in days:
+        try:
+            gs = sources.record_day(day)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"record {day}: {exc}")
+            continue
+        n_gran += len(gs)
+        for g in gs:
+            t = (g["title"] or "").strip().upper()
+            digest = "-PgD" in g["granule_id"] or t.startswith("DAILY DIGEST")
+            if digest or g["granule_class"] in RECORD_SKIP_CLASSES or t in RECORD_SKIP_TITLES or "FrontMatter" in g["granule_id"]:
+                why = "Record: Daily Digest" if digest else f"Record: {g['granule_class'] or '?'} / {t or '(untitled)'}"
+                excluded[why] = excluded.get(why, 0) + 1
+                continue
+            raw = {"id": g["granule_id"], "kind": "record", "title": g["title"],
+                   "source": g["title"] + "\n\n" + g["text"]}
+            item = screen.screen_item(raw)
+            (misses["record"] if item is None else record).append(item or raw)
+            (item or raw).update({"date": g["date"], "chamber": g["granule_class"], "cite": g["cite"], "url": g["url"],
+                                  "granule": g})
+    log(f"Record granules: {n_gran}; passing the screen: {len(record)}")
+
+    return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings,
+            "record": record, "misses": misses, "record_days": [str(d) for d in days], "versions": versions, "first_run": first_run, "excluded": excluded,
+            "errors": errors, "counts": {"versions_new": len(versions), "bills_updated": len(upd),
+                                         "bills_acting": len(acting), "meetings_checked": len(ms),
+                                         "record_granules": n_gran}}
