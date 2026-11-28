@@ -223,6 +223,8 @@ def test_generic_headings_and_amendments_are_judged_on_content():
     rec = [speech(1, title="LEGISLATIVE SESSION"), speech(2, title="HONORING MARY TURNER"),
            speech(3, title="RECOGNIZING THE DEATH OF JOHN DAVISON \"JAY\" ROCKEFELLER IV"),
            speech(4, title="Text of Senate Amendment 7021"), speech(5, title="HONORING A RETIRING STAFFER", centrality="passing mention")]
+    for r, w in zip(rec, ["chips", "deepfakes", "biosecurity", "quantum", "satellites"]):
+        r["verdict"]["summary"] = f"On {w}."
     featured, _, _ = render.select({"bills": [], "meetings": [], "record": rec})
     assert [x["id"] for x in featured] == ["CREC-1", "CREC-2", "CREC-3", "CREC-4"]
     lines = [render.record_line(x, 2026) for x in rec]
@@ -304,6 +306,8 @@ def test_no_cap_and_significance_order():
     wk = {"bills": [bill(i, section="new") for i in range(1, 20)] + [bill(500, actions=PASSED)] +
                    [bill(100 + i, centrality="passing mention") for i in range(15)],
           "meetings": [], "record": [speech(i) for i in range(6)]}
+    for r, w in zip(wk["record"], ["chips", "deepfakes", "biosecurity", "quantum", "satellites", "elections"]):
+        r["verdict"]["summary"] = f"On {w}."              # six different speeches, not one printed six times
     featured, also, _ = render.select(wk)
     assert len(featured) == 19 + 1 + 6 and len(also) == 15
     assert featured[0]["id"] == "119-hr-500"
@@ -563,3 +567,11 @@ def test_full_list_keeps_congress_gov_committee_names():
     m = upcoming_meeting(5, "2026-11-18")
     m.update(upcoming=False, committees=["House Small Business Subcommittee on Contracting and Infrastructure"])
     assert "House Small Business Subcommittee on Contracting and Infrastructure" in render.meeting_line(m, 2026, full_names=True)
+
+
+def test_same_amendment_printed_again_is_shown_once():
+    rec = [speech(1, title="Text of Senate Amendment 7015"), speech(2, title="TEXT OF AMENDMENTS"),
+           speech(3, title="Text of Senate Amendment 7024")]
+    rec[2]["verdict"]["summary"] = "Bars data centers from public lands managed by the Interior Department."
+    featured, _, list_only = render.select({"bills": [], "meetings": [], "record": rec})
+    assert [x["id"] for x in featured] == ["CREC-1", "CREC-3"] and [x["id"] for x in list_only] == ["CREC-2"]

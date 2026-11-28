@@ -287,6 +287,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
             list_only.append(x)                         # no label survived the quote check: not shown as in scope
         elif x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
             list_only.append(x)
+        elif x["kind"] == "record" and any(f["kind"] == "record" and same_description(x, f) for f in featured):
+            list_only.append(x)                         # the same amendment or remarks printed again: shown once
         elif featurable(x):
             featured.append(x)
         else:
