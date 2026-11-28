@@ -147,10 +147,9 @@ def labels_shown(item: dict) -> list[str]:
 
 
 def why(item: dict) -> str:
-    """The labels for an email entry, in parentheses. Quotes are not shown in the email (Abigail: with a
-    description on every entry they are redundant); they appear in the full list."""
-    ls = labels_shown(item)
-    return f"*({esc('; '.join(ls))})*" if ls else ""   # explored items look like any other; the full list marks them
+    """Nothing extra in the email: no quotes (redundant next to the description) and no topic labels (only some
+    items had them). Labels still drive ranking, the lead and the quote check; the full list shows both."""
+    return ""
 
 
 # ---------------------------------------------------------------- actions
@@ -549,8 +548,7 @@ def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
 
 
 def also_line(x: dict, year: int, bills_by_label: dict) -> str:
-    ls = labels_shown(x)
-    tag = f" *({esc('; '.join(ls))})*" if ls else ""
+    tag = ""                                            # no topic labels in the email (Abigail)
     if x["kind"] == "bill":
         if x.get("section") == "new":
             when = f"introduced {short_date(x.get('introduced'), year)}"

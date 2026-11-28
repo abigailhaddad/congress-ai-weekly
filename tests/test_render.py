@@ -144,7 +144,7 @@ def test_description_line_comes_before_quote_and_redundant_quote_dropped():
     b = bill(11114, section="new", summary="Lets the new museum hire staff outside the usual competitive-service rules.",
              quote="such additional employees may be appointed without regard to the provisions of title 5 governing appointments in the competitive service")
     block = render.featured_block(b, 2026, {})[0].split("\n")
-    assert block[1].strip() == "Lets the new museum hire staff outside the usual competitive-service rules. *(Critical-infrastructure cybersecurity)*"
+    assert block[1].strip() == "Lets the new museum hire staff outside the usual competitive-service rules."
     assert len(block) == 2
     same = bill(1, summary="Requires critical infrastructure owners to report cyber attacks.",
                 quote="critical infrastructure owners shall report cyber attacks")
@@ -176,12 +176,12 @@ def test_title_restatements_and_headings_not_shown():
 
 # 7. labels after the quote; "..., other" not shown
 
-def test_email_shows_description_and_labels_but_no_quote():
-    assert render.why(bill(1)) == "*(Critical-infrastructure cybersecurity)*"
-    assert render.why(bill(2, topics=["Federal workforce, other"])) == ""
+def test_email_shows_description_but_no_quote_and_no_labels():
     body = render.body(START, week())
     assert QUOTE not in body and "Requires critical infrastructure owners" in body
-    assert QUOTE in render.full_list(START, week())
+    assert "Critical-infrastructure cybersecurity" not in body
+    full = render.full_list(START, week())
+    assert QUOTE in full and "Critical-infrastructure cybersecurity" in full
 
 
 def test_failed_quote_keeps_item_out_of_the_email():
