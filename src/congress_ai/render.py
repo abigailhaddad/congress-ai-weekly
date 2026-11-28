@@ -720,11 +720,22 @@ def full_list(start: dt.date, wk: dict) -> str:
                    + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
     if up:
-        out += ["", "## Coming up", ""]
-        out += [f"- {x.get('date') or 'week of ' + str(x.get('floor_week'))} · {esc(x.get('label') or meeting_desc(x))} · "
-                f"{esc(x.get('status') or 'House floor')} · *{esc(x['verdict'].get('centrality') or '')}*"
-                + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
-                + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else "") for x in up]
+        in_email = {x["id"] for x in coming_up(wk, {b.get("bill_key") or b["id"] for b in select(wk)[0]})}
+        as_of = wk.get("as_of")
+        stamp = as_of.astimezone(_EASTERN).strftime("%Y-%m-%d %H:%M %Z") if as_of else "unknown"
+        rechecked = wk.get("upcoming_rechecked_at")
+        out += ["", "## Coming up", "",
+                f"Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}"
+                + (f"; meeting status re-checked {rechecked}" if rechecked else "") + ".", ""]
+        for x in up:
+            when = x.get("date") or "week of " + str(x.get("floor_week"))
+            what = x.get("label") or meeting_desc(x)
+            status = x.get("status") or "on the House floor schedule"
+            shown = "in the email" if x["id"] in in_email else "not in the email"
+            out.append(f"- {when} · {link(what, x['url'])} · status: {esc(status)} · {shown} · "
+                       f"*{esc(x['verdict'].get('centrality') or '')}*"
+                       + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
+                       + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""))
     if unrev:
         out += ["", "## Passed the keyword screen, not reviewed", ""]
         out += [f"- {link(x.get('label') or 'item', x['url'])} {esc(truncate(x['title']))}" for x in unrev]

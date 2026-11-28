@@ -163,6 +163,7 @@ def refresh_upcoming(wk: dict) -> list[str]:
     """Right before a send: re-check each Coming up meeting's status on Congress.gov (no cache) and mark any that
     is no longer Scheduled, so it is dropped. Returns what changed."""
     changed = []
+    wk["upcoming_rechecked_at"] = dt.datetime.now(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
     for x in wk.get("upcoming", []):
         if x["kind"] != "meeting":
             continue

@@ -438,3 +438,12 @@ def test_joint_hearing_listed_once_and_quoted_titles_cleaned():
     assert cu.count("Defend, Detect, Disclose") == 1 and "(joint hearing)" in cu and "“" not in cu
     assert render.meeting_desc({"title": "Oversight hearings to examine United States export controls."}) == \
         "Oversight hearing on United States export controls"
+
+
+
+def test_full_list_records_coming_up_with_as_of_and_status():
+    wk = {**week(), "upcoming": [upcoming_meeting(1, "2026-12-02"), upcoming_meeting(3, "2026-12-02", status="Canceled")],
+          "as_of": AS_OF}
+    full = render.full_list(START, wk).split("## Coming up")[1]
+    assert "as of 2026-11-24 16:00 EST" in full
+    assert "status: Scheduled · in the email" in full and "status: Canceled · not in the email" in full

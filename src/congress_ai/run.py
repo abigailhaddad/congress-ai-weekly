@@ -218,10 +218,11 @@ def main(argv=None) -> int:
     if mode in ("send", "draft") and e["week"].get("upcoming"):
         # Coming up: re-check meeting status right before saving or sending; canceled or postponed ones drop out
         changed = week.refresh_upcoming(e["week"])
+        print(json.dumps({"coming_up_rechecked": changed}), file=sys.stderr)
         if changed:
-            print(json.dumps({"coming_up_rechecked": changed}), file=sys.stderr)
             e["body"] = render.body(start, e["week"])
             stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
+        (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))   # record what Coming up said, and why
     if mode == "send":
         why = []
         if e["meta"]["fetch_errors"]:
