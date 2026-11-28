@@ -50,7 +50,9 @@ permissions:
   issues: write     # screen proposals from exploration (never edits the patterns itself)
 
 concurrency:
-  group: weekly
+  # one queue per topic: GitHub keeps only one pending run per group, so a shared group made a second dispatch
+  # cancel the first one's queued run
+  group: weekly-${{ inputs.topic || github.event.schedule }}
   cancel-in-progress: false
 
 jobs:
