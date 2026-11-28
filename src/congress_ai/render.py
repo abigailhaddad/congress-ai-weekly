@@ -645,22 +645,53 @@ def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
     return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
 
 
+COMMITTEE_SHORT = {"Health, Education, Labor, and Pensions": "HELP", "Homeland Security and Governmental Affairs": "Homeland Security"}
+
+
+def committee_short(name: str) -> tuple[str, bool]:
+    """'House Oversight and Government Reform Subcommittee on X' -> ('House Oversight', True): the full committee's
+    short name, and whether it was a subcommittee."""
+    name = " ".join((name or "").split())
+    sub = " Subcommittee on " in name or name.endswith(" Subcommittee")
+    name = re.split(r" Subcommittee\b", name)[0]
+    name = re.sub(r"\s*\((?:Special|Select|Permanent Select|Joint)\)", "", name)
+    m = re.match(r"(House|Senate|Joint)\s+(.*)$", name)
+    chamber, rest = (m.group(1), m.group(2)) if m else ("", name)
+    rest = COMMITTEE_SHORT.get(rest, re.split(r",| and ", rest)[0].strip())
+    return (f"{chamber} {rest}".strip(), sub)
+
+
+def adds_to(summary: str, title: str) -> bool:
+    """False when a description only restates the title (most of its words are the title's)."""
+    stem = lambda t: {w[:5] for w in re.findall(r"[a-z]+", (t or "").lower()) if len(w) > 3}  # noqa: E731
+    ss, tt = stem(summary), stem(title)
+    return bool(ss) and len(ss & tt) / len(ss) <= 0.6
+
+
 def coming_up_block(x: dict) -> list[str]:
-    summary = esc(x["verdict"]["summary"])
+    summary = x["verdict"]["summary"]
     if x["kind"] == "meeting":
         d = dt.date.fromisoformat(x["date"])
-        com = x["committees"][0] if x.get("committees") else (x.get("chamber") or "")
-        if x.get("joint"):
-            com += " (joint hearing)"
+        com, sub = committee_short(x["committees"][0] if x.get("committees") else (x.get("chamber") or ""))
+        note = ("joint subcommittee hearing" if x.get("joint") and sub else "joint hearing" if x.get("joint")
+                else "subcommittee hearing" if sub else "")
+        if note and meeting_kind(x) != "hearing":
+            note = note.replace("hearing", meeting_kind(x))
         kind = meeting_kind(x).capitalize()
         desc = meeting_desc(x)
-        what = desc if desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including")) else f"{kind}: {desc}"
-        line = f"- {d:%a} {d:%b} {d.day} · {esc(com)} · {esc(what)} ({link(meeting_link_text(x), x['url'])})"
+        says_kind = desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including"))
+        what = desc if (says_kind or note) else f"{kind}: {desc}"
+        line = (f"- {d:%a} {d:%b} {d.day} · {esc(com)}" + (f" ({note})" if note else "")
+                + f" · {esc(what)} ({link(meeting_link_text(x), x['url'])})")
+        if not adds_to(summary, desc):
+            return [line]                               # the description only restated the title
     else:
         w = dt.date.fromisoformat(x["floor_week"])
         st = short_title(x)
         line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
-    return [f"{line}  \n  {summary}"]
+        if st and not adds_to(summary, st):
+            return [line]
+    return [f"{line}  \n  {esc(summary)}"]
 
 
 SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),

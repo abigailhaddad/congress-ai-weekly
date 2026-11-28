@@ -397,7 +397,7 @@ def test_coming_up_lists_future_scheduled_items_one_line_each():
     wk = {**week(), "upcoming": [upcoming_meeting(1, "2026-12-02"), upcoming_floor(3296)], "as_of": AS_OF}
     body = render.body(START, wk)
     cu = body.split("## Coming up")[1].split("Written with Claude")[0]
-    assert "- Wed Dec 2 · Senate Commerce, Science, and Transportation · Hearing on CHIPS Act implementation" in cu
+    assert "- Wed Dec 2 · Senate Commerce · Hearing on CHIPS Act implementation" in cu
     assert "[Senate hearing](https://www.congress.gov/event/x)" in cu
     assert "- Week of Nov 30 · House floor · [S. 3296](" in cu
     assert body.index("## Coming up") < body.index("Written with Claude")
@@ -435,7 +435,7 @@ def test_joint_hearing_listed_once_and_quoted_titles_cleaned():
     b["committees"] = ["House Oversight Subcommittee on Cybersecurity"]
     wk = {**week(), "upcoming": [a, b], "as_of": AS_OF}
     cu = render.body(START, wk).split("## Coming up")[1]
-    assert cu.count("Defend, Detect, Disclose") == 1 and "(joint hearing)" in cu and "“" not in cu
+    assert cu.count("Defend, Detect, Disclose") == 1 and "“" not in cu
     assert render.meeting_desc({"title": "Oversight hearings to examine United States export controls."}) == \
         "Oversight hearing on United States export controls"
 
@@ -447,3 +447,30 @@ def test_full_list_records_coming_up_with_as_of_and_status():
     full = render.full_list(START, wk).split("## Coming up")[1]
     assert "as of 2026-11-24 16:00 EST" in full
     assert "status: Scheduled · in the email" in full and "status: Canceled · not in the email" in full
+
+
+
+def test_coming_up_short_committee_names_and_no_restated_description():
+    assert render.committee_short("House Oversight and Government Reform Subcommittee on Economic Growth, Energy Policy, "
+                                  "and Regulatory Affairs") == ("House Oversight", True)
+    assert render.committee_short("Senate Banking, Housing, and Urban Affairs") == ("Senate Banking", False)
+    assert render.committee_short("Senate Aging (Special)") == ("Senate Aging", False)
+    assert render.committee_short("Senate Health, Education, Labor, and Pensions") == ("Senate HELP", False)
+    a, b = upcoming_meeting(1, "2026-12-02"), upcoming_meeting(2, "2026-12-02")
+    for x in (a, b):
+        x["title"] = "Defend, Detect, Disclose: Responding to AI-Enabled Cyber Incidents"
+        x["chamber"] = "House"
+        x["committees"] = ["House Oversight and Government Reform Subcommittee on Cybersecurity, Information Technology, "
+                           "and Government Innovation"]
+        x["verdict"]["summary"] = "Examines how to defend against, detect and disclose cyber incidents enabled by AI."
+    c = upcoming_meeting(3, "2026-12-03")
+    c["title"] = "Oversight hearings to examine United States export controls."
+    c["committees"] = ["Senate Banking, Housing, and Urban Affairs"]
+    c["verdict"]["summary"] = "Holds oversight hearings on United States export controls."
+    cu = render.body(START, {**week(), "upcoming": [a, b, c], "as_of": AS_OF}).split("## Coming up")[1].split("Written")[0]
+    assert ("- Wed Dec 2 · House Oversight (joint subcommittee hearing) · Defend, Detect, Disclose: Responding to "
+            "AI-Enabled Cyber Incidents ([House hearing](") in cu
+    assert "Hearing:" not in cu and "Subcommittee on" not in cu
+    assert "- Thu Dec 3 · Senate Banking · Oversight hearing on United States export controls ([Senate hearing](" in cu
+    assert "Holds oversight hearings" not in cu                     # description restated the title: dropped
+    assert "Examines how to defend" not in cu                       # same
