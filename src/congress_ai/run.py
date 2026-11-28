@@ -149,9 +149,14 @@ def main(argv=None) -> int:
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
     ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--publish-example", action="store_true",
+                    help="write this week's email to posts/<topic>/<week>.md for the hub, with a note that it is an "
+                         "example edition; emails no one (implies --mode dry-run). Only after Abigail approves it.")
     a = ap.parse_args(argv)
     if a.preview_to and a.mode != "draft":
         ap.error("--preview-to needs --mode draft")
+    if a.publish_example and (a.mode != "dry-run" or a.example or a.preview_to):
+        ap.error("--publish-example only writes posts/; use it with --mode dry-run and without --example/--preview-to")
     as_of = dt.datetime.fromisoformat(a.as_of.replace("Z", "+00:00")) if a.as_of else dt.datetime.now(dt.timezone.utc)
     if as_of.tzinfo is None:
         as_of = as_of.replace(tzinfo=dt.timezone.utc)
@@ -193,6 +198,12 @@ def main(argv=None) -> int:
     # the full list the email links to; the workflow commits lists/ so the link works
     a.lists.mkdir(parents=True, exist_ok=True)
     (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
+    if a.publish_example:
+        from . import posts
+        p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"],
+                             example_note(start) + "\n\n" + e["body"])
+        print(json.dumps({"example_post": str(p)}))
+        return 0
     mode = a.mode
     if mode == "send":
         why = []
@@ -214,6 +225,11 @@ def main(argv=None) -> int:
             p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
             print(json.dumps({"post": str(p)}))
     return 0
+
+
+def example_note(start: dt.date) -> str:
+    """The line at the top of an example edition published to the hub."""
+    return (f"*Example edition: built from the week of {render.week_label(start)} before the first email went out.*")
 
 
 def posts_sent(r: dict) -> bool:
