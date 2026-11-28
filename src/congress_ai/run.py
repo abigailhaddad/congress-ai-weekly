@@ -24,7 +24,11 @@ import re
 import sys
 from pathlib import Path
 
-from . import classify, explore, http, render, screen, sources, topics, week
+from congress_common import http
+
+from . import classify, explore, render, screen, sources, topics, week
+
+http.UA = {"User-Agent": "congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"}
 
 KEEP_SEEN_DAYS = 90
 
