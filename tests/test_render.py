@@ -323,7 +323,12 @@ def test_description_is_checked_against_the_text():
     assert ok("Requires the VA to give notice before layoffs.")                      # VA = Veterans Affairs, in the text
     assert not ok("Lets the museum hire 40 staff outside competitive-service rules.")  # 40 is not in the text
     assert not ok("Lets the Smithsonian hire staff outside competitive-service rules.")  # Smithsonian is not in the text
-    assert not ok("Ensures merit-based promotions.", "A bill to ensure merit-based promotions, and for other purposes.")
+    assert not ok("Ensures merit-based promotions.", "Merit-Based Promotions Act")
+    assert ok("Ensures merit-based promotions.", "A bill to ensure merit-based promotions, and for other purposes.")  # official title: fine
+    assert classify.check_summary("Examines cybersecurity challenges for small business contractors.", "cybersecurity small business contractors",
+                                  "Examining Cybersecurity Challenges for Small Business Contractors", "meeting")[0]
+    assert classify.check_summary("Directs CDC to run wastewater surveillance.", "Centers for Disease Control and Prevention wastewater", "X")[0]
+    assert classify.check_summary("Warns of AI-enabled threats.", "artificial intelligence threats", "X")[0]
     assert not ok(" ".join(["word"] * 26))
     assert classify.check_summary("Records OPM's telework report.", "Office of Personnel Management telework report", "X")[0]
     assert classify.check_summary("Urges a pay raise, citing DOGE-driven shortages.", "DOGE cuts and pay raise", "X")[0]

@@ -80,10 +80,21 @@ EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel managemen
               "gao": ["government accountability office", "comptroller general"], "ses": ["senior executive service"],
               "ai": ["artificial intelligence"], "it": ["information technology"], "fcc": ["federal communications commission"],
               "doe": ["department of energy"], "hhs": ["health and human services"], "sec": ["securities and exchange commission"],
-              "chips": ["chips"], "ice": ["immigration and customs enforcement"], "fbi": ["federal bureau of investigation"]}
+              "chips": ["chips", "creating helpful incentives to produce semiconductors"],
+              "ice": ["immigration and customs enforcement"], "fbi": ["federal bureau of investigation"],
+              "nga": ["national geospatial"], "cdc": ["centers for disease control", "disease control"],
+              "tsa": ["transportation security administration"], "ntia": ["national telecommunications and information"],
+              "faa": ["federal aviation administration"], "ftc": ["federal trade commission"], "nsa": ["national security agency"],
+              "nasa": ["national aeronautics"], "usda": ["department of agriculture"], "dot": ["department of transportation"],
+              "doj": ["department of justice"], "irs": ["internal revenue"], "nih": ["national institutes of health"],
+              "fda": ["food and drug"], "epa": ["environmental protection agency"], "ostp": ["office of science and technology policy"],
+              "uscis": ["citizenship and immigration services"], "cbp": ["customs and border protection"],
+              "nsf": ["national science foundation"], "noaa": ["national oceanic"], "ferc": ["federal energy regulatory"],
+              "nerc": ["electric reliability"], "osti": ["scientific and technical information"], "gsa": ["general services administration"],
+              "usps": ["postal service"], "ssa": ["social security administration"], "hud": ["housing and urban development"]}
 
 
-def check_summary(sentence: str, source: str, title: str) -> tuple[bool, str]:
+def check_summary(sentence: str, source: str, title: str, kind: str = "bill") -> tuple[bool, str]:
     """The one-line description passes if it is at most 25 words, every number and every capitalized name or
     acronym in it appears in the source, and it does not just repeat the title. Returns (ok, reason)."""
     s = " ".join((sentence or "").split())
@@ -105,8 +116,11 @@ def check_summary(sentence: str, source: str, title: str) -> tuple[bool, str]:
             return False, f"name {w2!r} not in the text"
     stop = {"the", "and", "for", "of", "to", "a", "an", "in", "on", "by", "bill", "act", "other", "purposes", "its", "with"}
     stems = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 2 and w not in stop}  # noqa: E731
+    # Repeating the title only matters for a bill with a short title. A hearing title, or an official
+    # "To amend ..." title, is not what a reader sees as the bill's name, and a plain restatement helps.
+    official = re.match(r"(?i)^(?:to |a bill |an act |a resolution |a joint resolution |a concurrent resolution |making |providing |expressing )", norm(title))
     st, tt = stems(s), stems(norm(title))
-    if st and tt and len(st & tt) / len(st) > 0.7:
+    if kind == "bill" and not official and st and tt and len(st & tt) / len(st) > 0.7:
         return False, "repeats the title"
     return True, ""
 
@@ -246,7 +260,7 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                                 "labels_claude": [f"{t.label} ({t.confidence})" for t in v.topics],
                                 "labels_dropped": rejected + low,
                                 "summary_claude": v.what_it_does}
-                ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "")
+                ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])
                 x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
                 if v.what_it_does and not ok_s:
                     problems.append(f"{x['id']}: description dropped ({why_s}): {v.what_it_does[:80]!r}")
