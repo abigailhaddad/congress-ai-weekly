@@ -9,6 +9,7 @@ example_prefix: "[Example] "               # test copies and example drafts
 
 # Section headings, in the order the email shows them.
 sections:
+  top: Top item                             # heading over the opening item
   moved: Bills that moved
   meetings: Hearings and markups
   new: New bills

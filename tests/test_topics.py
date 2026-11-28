@@ -55,13 +55,13 @@ def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot()
                     _bill(1, "main subject", ["Pay and locality pay"], REPORTED)], "meetings": [], "record": []}
     topics.use("congress-workforce")
     try:
-        lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
+        lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[2]
         assert lead == ("[H.R. 8800](u), Act 8800 from Rep. Kat Cammack (R-FL), passed the House on Nov 18. "
                         "Lets the agency hire staff outside competitive-service rules.")
     finally:
         topics.use("congress-ai")
     wk["bills"][0]["verdict"]["topics"] = ["AI in government"]
-    lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
+    lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[2]
     assert lead.startswith("[H.R. 1](u), Act 1 from Rep. Kat Cammack (R-FL), was approved in committee on Nov 18.")
 
 
@@ -91,7 +91,7 @@ def test_hiring_lead_must_be_about_how_the_government_hires():
                     _bill(11042, "main subject", ["Layoffs, RIFs and hiring freezes"], REPORTED)], "meetings": [], "record": []}
     topics.use("congress-workforce")
     try:
-        assert render.body(dt.date(2026, 11, 16), wk).split("\n")[0].startswith("[H.R. 11042](u), Act 11042 from Rep. Kat Cammack (R-FL), was approved in committee")
+        assert render.body(dt.date(2026, 11, 16), wk).split("\n")[2].startswith("[H.R. 11042](u), Act 11042 from Rep. Kat Cammack (R-FL), was approved in committee")
         wk["bills"].pop()
         assert render.body(dt.date(2026, 11, 16), wk).startswith("## Bills that moved")   # no hiring change: no lead line
     finally:

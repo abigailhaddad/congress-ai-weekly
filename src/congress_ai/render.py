@@ -553,7 +553,7 @@ def body(start: dt.date, wk: dict) -> str:
     out = []
     ld, top = lead(featured, year), lead_item(featured)
     if ld:
-        out += [ld, ""]
+        out += [f"## {_S['top']}", "", ld, ""]
     for head, pick in SECTIONS:
         xs = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
         if xs:
