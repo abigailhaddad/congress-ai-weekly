@@ -1,6 +1,6 @@
 """Build (and optionally send) one week's "AI safety in Congress" email.
 
-    congress-ai --week 2026-11-16 --mode dry-run --out out/
+    congress-ai --topic congress-ai --week 2026-11-16 --mode dry-run --out out/
 
 --week is the Monday the week starts (default: the last full Monday–Sunday week, US Eastern).
 --mode dry-run (default) writes out/<week>.md, <week>.json (counts, spend, problems) and
@@ -10,7 +10,7 @@ Buttondown draft (with --preview-to, also a test copy to those addresses); send 
 Needs CONGRESS_API_KEY (api.data.gov) and ANTHROPIC_API_KEY. Without the Anthropic key, or with --no-llm,
 every screened item is listed as not reviewed and nothing is sent.
 
-state/state.json remembers which bill text versions were already screened and which bills were already
+state/<topic>.json remembers which bill text versions were already screened and which bills were already
 reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
 save it (--save-state); manual and example runs don't.
 """
@@ -24,11 +24,8 @@ import re
 import sys
 from pathlib import Path
 
-from . import classify, explore, http, render, screen, sources, week
+from . import classify, explore, http, render, screen, sources, topics, week
 
-TOPIC = "AI safety in Congress"
-SLUG = "congress-ai"
-STATE = Path("state/state.json")
 KEEP_SEEN_DAYS = 90
 
 
@@ -123,7 +120,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
               "pool_sizes": {"missed_screen": sum(len(v) for v in wk["misses"].values()),
                              "hit_broad": sum(1 for v in wk["misses"].values() for x in v if x.get("broad_terms"))}}
     kept = sum(s["kept"] for s in stats.values()) + xstats["in_email"]
-    meta = {"topic": TOPIC, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
+    meta = {"topic": topics.active().TAG, "slug": topics.active().SLUG, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
             "record_days": wk["record_days"], "quiet": kept == 0,
@@ -143,8 +140,10 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", choices=["dry-run", "draft", "send"], default="dry-run")
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
-    ap.add_argument("--state", type=Path, default=STATE)
-    ap.add_argument("--lists", type=Path, default=Path("lists"), help="where the full weekly list (linked from the email) goes")
+    ap.add_argument("--topic", default="congress-ai", choices=sorted(topics.MODULES),
+                    help="which email: congress-ai (AI safety) or congress-hiring (federal hiring)")
+    ap.add_argument("--state", type=Path, help="default state/<topic>.json")
+    ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
     ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")
     ap.add_argument("--cap", type=float, default=classify.CAP_USD, help="most to spend on Claude this run, USD")
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
@@ -166,8 +165,13 @@ def main(argv=None) -> int:
     if not use_llm and not a.no_llm:
         print("ANTHROPIC_API_KEY is not set: items will be listed as not reviewed, and nothing will be sent", file=sys.stderr)
 
+    t = topics.use(a.topic)
+    a.state = a.state or t.state_path
+    a.lists = a.lists or t.lists_dir
     state = load_state(a.state)
     e = build(start, as_of, state, use_llm, a.cap)
+    a.out.mkdir(parents=True, exist_ok=True)
+    a.out = a.out / t.SLUG
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / str(start)
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
@@ -177,8 +181,8 @@ def main(argv=None) -> int:
     explore._write(stem.with_suffix(".exploration.csv"), explore.LOG_FIELDS, xrows)
     if a.save_state:
         save_state(a.state, state, e["week"], start, as_of)
-        explore.append(explore.LOG, explore.LOG_FIELDS, str(start), xrows)
-        explore.append(explore.INSCOPE, explore.INSCOPE_FIELDS, str(start),
+        explore.append(explore.log_path(), explore.LOG_FIELDS, str(start), xrows)
+        explore.append(explore.inscope_path(), explore.INSCOPE_FIELDS, str(start),
                        explore.inscope_rows(str(start), e["items"] + e["explored"]))
     print(json.dumps({"week": str(start), "quiet": e["meta"]["quiet"], "screen": e["meta"]["screen"],
                       "explore": e["meta"]["explore"], "spend": (e["meta"]["llm"] or {}).get("spend"),
@@ -203,11 +207,11 @@ def main(argv=None) -> int:
         from topic_mail import send
         subject = ("[Example] " if a.example else "") + e["subject"]
         edition = f"{start}-example" if a.example else str(start)
-        r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
-        print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
+        r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
+        print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
         if mode == "send" and not a.example and posts_sent(r):
             from . import posts
-            p = posts.write_post(Path("."), TOPIC, SLUG, str(start), e["subject"], e["body"])
+            p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
             print(json.dumps({"post": str(p)}))
     return 0
 

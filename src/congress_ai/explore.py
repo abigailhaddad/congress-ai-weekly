@@ -2,18 +2,18 @@
 
 Each week:
 1. sample(): a seeded random sample of items the screen passed over: up to N_BROAD that hit one of the
-   exploration terms (patterns.BROAD) and up to N_CONTROL that hit nothing at all (a control).
+   exploration terms (the topic's BROAD) and up to N_CONTROL that hit nothing at all (a control).
 2. Claude classifies them exactly as it does screened items (run.py), inside the same weekly cost cap.
-3. log_rows(): every explored item goes to exploration/log.csv with the terms it matched and Claude's
-   verdict and quote. In-scope quotes from all kept items go to exploration/inscope.csv.
+3. log_rows(): every explored item goes to exploration/<slug>/log.csv with the terms it matched and Claude's
+   verdict and quote. In-scope quotes from all kept items go to exploration/<slug>/inscope.csv.
 4. At most MAX_IN_EMAIL explored items judged in scope go in the email, marked as found outside the
    usual search (pick_for_email).
 5. proposals(): when a term reaches MIN_HITS in-scope items and MIN_RATE of its explored items over
    the last WINDOW_WEEKS weeks, or a word or phrase recurs in in-scope quotes without being in any list,
    proposal_text() writes it up; the weekly workflow opens or updates a GitHub issue with it.
-   Nothing here edits patterns.GROUPS: a person decides.
+   Nothing here edits a topic's GROUPS: a person decides.
 
-    python -m congress_ai.explore propose --out out/proposal.md
+    python -m congress_ai.explore propose --topic congress-ai --out out/proposal.md
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import patterns
+from .topics import active
 
 N_BROAD = 25
 N_CONTROL = 8
@@ -36,9 +37,18 @@ MIN_RATE = 0.30
 MIN_PHRASE_ITEMS = 3
 MIN_PHRASE_WEEKS = 2
 
-LOG = Path("exploration/log.csv")
-INSCOPE = Path("exploration/inscope.csv")
-DECLINED = Path("exploration/declined.txt")   # one term or phrase per line: never propose these again
+# Per topic: exploration/<slug>/log.csv, inscope.csv, declined.txt (one term or phrase per line: never propose)
+def log_path() -> Path:
+    return active().explore_dir / "log.csv"
+
+
+def inscope_path() -> Path:
+    return active().explore_dir / "inscope.csv"
+
+
+def declined_path() -> Path:
+    return active().explore_dir / "declined.txt"
+
 LOG_FIELDS = ["week", "item_id", "kind", "pool", "broad_terms", "verdict", "topics", "quote", "title", "url", "emailed"]
 INSCOPE_FIELDS = ["week", "item_id", "found_by", "topics", "quote"]
 
@@ -52,7 +62,7 @@ def sample(misses: dict, week: str, n_broad: int = N_BROAD, n_control: int = N_C
         x["broad_terms"] = patterns.broad_terms(x["source"])
     broad = sorted((x for x in pool if x["broad_terms"]), key=lambda x: x["id"])
     none = sorted((x for x in pool if not x["broad_terms"]), key=lambda x: x["id"])
-    rng = random.Random(f"congress-ai-explore:{week}")
+    rng = random.Random(f"{active().SLUG}-explore:{week}")
     picked = rng.sample(broad, min(n_broad, len(broad)))
     control = rng.sample(none, min(n_control, len(none)))
     for x in picked:
@@ -173,16 +183,16 @@ def proposal_text(stats: dict[str, dict], terms: list[str], new: list[tuple[str,
     """Markdown for the GitHub issue. Empty string when there is nothing to propose."""
     if not terms and not new:
         return ""
-    out = ["Proposed additions to the keyword screen (`src/congress_ai/patterns.py`, `GROUPS`). "
+    out = [f"Proposed additions to the {active().TAG} keyword screen (`src/congress_ai/topics/{active().m.__name__.rsplit('.', 1)[-1]}.py`, `GROUPS`). "
            "Nothing has been changed; to accept one, add its pattern to a group. To stop a proposal recurring, "
-           "add the term to `exploration/declined.txt`.", ""]
+           f"add the term to `{declined_path()}`.", ""]
     if terms:
         out += [f"## Exploration terms in scope at least {MIN_HITS} times and {MIN_RATE:.0%} of the time "
                 f"(last {WINDOW_WEEKS} weeks of exploration)", ""]
         for t in terms:
             s = stats[t]
             out += [f"### `{t}`: {s['in_scope']} of {s['explored']} explored items in scope ({s['rate']:.0%})", "",
-                    f"Pattern: `{patterns.BROAD.get(t, t)}`", ""]
+                    f"Pattern: `{active().BROAD.get(t, t)}`", ""]
             for r in s["examples"][:5]:
                 out.append(f"- {r['week']}: [{r['title'][:120]}]({r['url']}) ({r['topics'].replace(';', '; ')}): "
                            f"“{r['quote'][:300]}”")
@@ -196,19 +206,23 @@ def proposal_text(stats: dict[str, dict], terms: list[str], new: list[tuple[str,
 
 
 def declined() -> set[str]:
-    if not DECLINED.exists():
+    p = declined_path()
+    if not p.exists():
         return set()
-    return {l.strip() for l in DECLINED.read_text().splitlines() if l.strip() and not l.startswith("#")}
+    return {l.strip() for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")}
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="congress_ai.explore")
     ap.add_argument("command", choices=["propose"])
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--topic", default="congress-ai")
     a = ap.parse_args(argv)
+    from . import topics
+    topics.use(a.topic)
     dec = declined()
-    stats = term_stats(recent(_read(LOG)))
-    text = proposal_text(stats, promotable(stats, dec), new_phrases(recent(_read(INSCOPE)), dec))
+    stats = term_stats(recent(_read(log_path())))
+    text = proposal_text(stats, promotable(stats, dec), new_phrases(recent(_read(inscope_path())), dec))
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(text)
     print(f"proposal: {'none' if not text else a.out} (as of {dt.date.today()})")

@@ -1,20 +1,29 @@
-# Builds the weekly "AI safety in Congress" email for the Federal Data Stories newsletter.
+# Builds the weekly Congress emails for the Federal Data Stories newsletter, one topic per run:
+#   congress-ai      "AI safety in Congress"       Tuesdays 21:00 UTC
+#   congress-hiring  "Federal hiring in Congress"  Wednesdays 21:00 UTC
+# Both share the pipeline; each topic's patterns, labels and prompt wording are in src/congress_ai/topics/.
 #
 # Secrets: CONGRESS_API_KEY (api.data.gov key, also used for GovInfo); ANTHROPIC_API_KEY (claude-opus-5-5 classifies
 # screened items, capped per run: src/congress_ai/classify.py CAP_USD); BUTTONDOWN_API_KEY (draft/send only);
 # PREVIEW_TO (example runs: the only address a test copy goes to).
-# out/<week>.md is the email, <week>.json the counts/spend/problems, <week>.items.json every screened item with
-# Claude's verdict; all are uploaded as a run artifact.
-name: Weekly AI safety in Congress
+# out/<topic>/<week>.md is the email, <week>.json the counts/spend/problems, <week>.items.json every screened item
+# with Claude's verdict; all are uploaded as a run artifact.
+name: Weekly Congress topics
 
-# Tuesdays 21:00 UTC (4 or 5 pm Eastern) for the previous Monday–Sunday: by then the Record for the week is on
-# GovInfo, and Congress.gov has Monday's committee actions. A scheduled run SENDS only when the repository variable
-# SEND_ENABLED is "true"; otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead.
+# For the previous Monday–Sunday: by Tuesday evening the Record for the week is on GovInfo and Congress.gov has
+# Monday's committee actions. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
+# otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead.
 on:
   schedule:
-    - cron: "0 21 * * 2"
+    - cron: "0 21 * * 2"   # congress-ai
+    - cron: "0 21 * * 3"   # congress-hiring
   workflow_dispatch:
     inputs:
+      topic:
+        description: "Which email"
+        type: choice
+        options: [congress-ai, congress-hiring]
+        default: congress-ai
       week:
         description: "Monday the week starts (blank = last full week)"
         required: false
@@ -28,7 +37,7 @@ on:
         type: boolean
         default: false
       recall_check:
-        description: "Also run checks/recall_model.py (Claude on the recall test set, a few cents) and checks/recall_week.py"
+        description: "Also run checks/recall_model.py (Claude on the topic's recall test set, a few cents) and checks/recall_week.py"
         type: boolean
         default: false
 
@@ -50,6 +59,7 @@ jobs:
       BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}
       PYTHONUNBUFFERED: "1"
+      TOPIC: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 21 * * 3' && 'congress-hiring' || 'congress-ai') || inputs.topic }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,6 +70,7 @@ jobs:
       - name: Build the week
         run: |
           set -o pipefail
+          echo "topic: $TOPIC"
           if [ -z "$CONGRESS_API_KEY" ]; then echo "::error::CONGRESS_API_KEY secret not set"; exit 1; fi
           if [ "${{ github.event_name }}" = "schedule" ]; then
             if [ "${{ vars.SEND_ENABLED }}" = "true" ]; then MODE=send; else MODE=draft; fi
@@ -71,43 +82,45 @@ jobs:
             ARGS=(--mode "${{ inputs.mode }}")
           fi
           if [ -n "${{ inputs.week }}" ]; then ARGS+=(--week "${{ inputs.week }}"); fi
-          congress-ai "${ARGS[@]}" --out out 2> >(tee -a out-stderr.log >&2)
+          congress-ai --topic "$TOPIC" "${ARGS[@]}" --out out 2> >(tee -a out-stderr.log >&2)
       - name: Propose screen additions from exploration
-        # Opens or updates one GitHub issue labelled screen-proposal; Abigail decides. Scheduled runs only.
+        # Opens or updates one GitHub issue per topic, labelled screen-proposal-<topic>; Abigail decides. Scheduled runs only.
         if: success() && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m congress_ai.explore propose --out out/proposal.md
-          if [ ! -s out/proposal.md ]; then echo "No proposals."; exit 0; fi
-          gh label create screen-proposal --color 5e4fa2 --description "Proposed keyword-screen additions" 2>/dev/null || true
-          N=$(gh issue list --label screen-proposal --state open --json number --jq '.[0].number')
-          if [ -n "$N" ]; then gh issue edit "$N" --body-file out/proposal.md
-          else gh issue create --title "Screen proposals from exploration" --label screen-proposal --body-file out/proposal.md; fi
+          python -m congress_ai.explore propose --topic "$TOPIC" --out "out/$TOPIC/proposal.md"
+          if [ ! -s "out/$TOPIC/proposal.md" ]; then echo "No proposals."; exit 0; fi
+          L="screen-proposal-$TOPIC"
+          gh label create "$L" --color 5e4fa2 --description "Proposed keyword-screen additions ($TOPIC)" 2>/dev/null || true
+          N=$(gh issue list --label "$L" --state open --json number --jq '.[0].number')
+          if [ -n "$N" ]; then gh issue edit "$N" --body-file "out/$TOPIC/proposal.md"
+          else gh issue create --title "Screen proposals from exploration ($TOPIC)" --label "$L" --body-file "out/$TOPIC/proposal.md"; fi
       - name: Recall checks
         if: ${{ inputs.recall_check }}
         run: |
-          python checks/recall_model.py | tee out/recall_model.txt
-          cp tests/fixtures/recall/model_result.json out/recall_model.json
-          W=$(ls out/????-??-??.items.json | head -1 | xargs basename | cut -c1-10)
-          python checks/recall_week.py "$W" out | tee out/recall_week.txt
+          python checks/recall_model.py "$TOPIC" | tee "out/$TOPIC/recall_model.txt"
+          cp "tests/fixtures/recall/$TOPIC/model_result.json" "out/$TOPIC/recall_model.json"
+          W=$(ls out/$TOPIC/????-??-??.items.json | head -1 | xargs basename | cut -c1-10)
+          python checks/recall_week.py "$W" "out/$TOPIC" "$TOPIC" | tee "out/$TOPIC/recall_week.txt"
       - name: Keep the email and log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: congress-ai-${{ github.run_id }}
+          name: ${{ env.TOPIC }}-${{ github.run_id }}
           path: |
             out/
             out-stderr.log
           retention-days: 90
-      - name: Save state and sent editions
+      - name: Save lists, state and sent editions
         if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/ posts/ exploration/ lists/ 2>/dev/null || true
+          # one path at a time: git add with a missing path stages nothing at all
+          for p in state posts exploration lists; do if [ -e "$p" ]; then git add "$p"; fi; done
           if git diff --cached --quiet; then echo "Nothing to save."; exit 0; fi
-          git commit -m "State and posts: $(git diff --cached --name-only | tr '\n' ' ')"
+          git commit -m "$TOPIC: $(git diff --cached --name-only | tr '\n' ' ')"
           for attempt in 1 2 3 4 5; do
             git push origin HEAD:main && exit 0
             git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }

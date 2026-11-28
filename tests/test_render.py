@@ -94,7 +94,7 @@ def test_members_labelled_quotes_shown_and_footer():
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
     assert "“an entity in a critical infrastructure sector”" in body
     assert "Claude, an AI model" in body and "congress-ai/#how" in body
-    assert "lists/2026-11-16.md" in body
+    assert "lists/congress-ai/2026-11-16.md" in body
 
 
 def test_no_he_she_or_advice_in_template_text():
@@ -120,4 +120,3 @@ def test_labels_must_be_supported_by_the_quote():
     assert ok == ["AI preemption and state laws"]
     ok, _ = classify.check_labels(["Appropriations language"], "for the Cybersecurity and Infrastructure Security Agency", "Making appropriations for Homeland Security")
     assert ok == ["Appropriations language"]
-    assert classify.labels_for("Data Center Community Assistance Program") == ["Data centers and energy for AI"]

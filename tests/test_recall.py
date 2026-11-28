@@ -10,10 +10,11 @@ import gzip
 import json
 from pathlib import Path
 
-from congress_ai import patterns
+from congress_ai import topics
 
-FIX = Path(__file__).parent / "fixtures" / "recall"
+FIX = Path(__file__).parent / "fixtures" / "recall" / "congress-ai"
 ROWS = json.loads((FIX / "recall_set.json").read_text())
+AI = topics.get("congress-ai")
 KNOWN_MISSES = {"CHRG-119shrg64653"}   # "MEASURING WHAT MATTERS: SCIENCE, STANDARDS, AND STRATEGIC COMPETITION": title only
 
 
@@ -24,7 +25,7 @@ def source(r):
 
 def test_every_known_positive_passes_without_ai_words():
     missed = [r["id"] for r in ROWS
-              if r["id"] not in KNOWN_MISSES and not (patterns.groups(source(r)) - {"ai"})]
+              if r["id"] not in KNOWN_MISSES and not (AI.groups(source(r)) - {"ai"})]
     assert missed == []
 
 
@@ -32,7 +33,7 @@ def test_known_misses_still_miss():
     # if one starts passing, move it out of KNOWN_MISSES
     for r in ROWS:
         if r["id"] in KNOWN_MISSES:
-            assert not (patterns.groups(source(r)) - {"ai"})
+            assert not (AI.groups(source(r)) - {"ai"})
 
 
 def test_set_is_mostly_free_of_ai_words():

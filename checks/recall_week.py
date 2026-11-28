@@ -8,7 +8,7 @@ out/<week>.items.json from a pipeline run:
   - screened, dropped by Claude                         -> listed for a person to judge
   - screened and kept                                   -> fine
 
-    python checks/recall_week.py 2026-11-16 out/
+    python checks/recall_week.py 2026-11-16 out/congress-ai congress-ai
 """
 import datetime as dt
 import json
@@ -18,13 +18,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from congress_ai import http, sources  # noqa: E402
+from congress_ai import http, sources, topics  # noqa: E402
 
-PHRASES = ['"artificial intelligence"', '"machine learning"', "deepfake", '"digital replica"', '"synthetic media"',
-           "cybersecurity", '"critical infrastructure"', '"cyber incident"', "ransomware",
-           '"export control"', "semiconductor", '"integrated circuit"', '"data center"', "biosecurity",
-           '"gene synthesis"', '"synthetic DNA"', '"National Institute of Standards and Technology"',
-           '"information technology"', "preemption"]
 
 
 def search(q: str) -> list[dict]:
@@ -45,7 +40,8 @@ def _post(q: str, mark: str) -> dict:
     return r.json()
 
 
-def main(week: str, out_dir: str) -> None:
+def main(week: str, out_dir: str, topic: str = "congress-ai") -> None:
+    PHRASES = topics.use(topic).RECALL_PHRASES
     start = dt.date.fromisoformat(week)
     end = start + dt.timedelta(days=6)
     items = {x["id"]: x for x in json.loads((Path(out_dir) / f"{week}.items.json").read_text())}
@@ -82,4 +78,4 @@ def main(week: str, out_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "out")
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "out", sys.argv[3] if len(sys.argv) > 3 else "congress-ai")

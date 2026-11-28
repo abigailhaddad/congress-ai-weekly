@@ -9,12 +9,8 @@ import re
 from urllib.parse import quote as urlquote
 
 from . import sources
+from .topics import active
 
-SITE = "https://data-stories.abigailhaddad.com/congress-ai/"
-GROUP_TOPIC = {"ai": "AI and frontier models", "gov_it": "AI in government", "cyber_ci": "Critical-infrastructure cybersecurity",
-               "chips_compute": "Chip and compute export controls", "datacenters_energy": "Data centers and energy for AI",
-               "bio": "Biosecurity and DNA synthesis", "deepfakes": "Deepfakes", "standards": "AI and frontier models",
-               "preemption": "AI preemption and state laws"}
 CHAMBER = {"HOUSE": "House", "SENATE": "Senate", "EXTENSIONS": "Extensions of Remarks"}
 
 
@@ -45,8 +41,8 @@ def week_label(start: dt.date) -> str:
 
 def why(item: dict) -> str:
     v = item["verdict"]
-    topics = v["topics"] or sorted({GROUP_TOPIC[g] for g in item.get("groups") or []}) or ["In scope"]
-    out = f"*{esc('; '.join(topics))}:* “{esc(v['quote'])}”"
+    topics = v["topics"]
+    out = (f"*{esc('; '.join(topics))}:* " if topics else "") + f"“{esc(v['quote'])}”"
     if item.get("explored_in_email"):
         out += " *(Found outside the usual search.)*"
     return out
@@ -56,7 +52,6 @@ def why(item: dict) -> str:
 
 ACTION_LINES = 2      # a bill shows at most this many of its week's actions, most significant first
 CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
-LIST_URL = "https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/{week}.md"
 
 # (rank, pattern) for one action's text; the highest-ranked action is the bill's action of the week
 ACTION_RANKS = [
@@ -67,7 +62,7 @@ ACTION_RANKS = [
                     r"Resolution agreed to in|On motion to suspend the rules and pass the bill.*Agreed to", re.I)),
     (72, re.compile(r"Reported (?:by|with|without|to|\(Amended\))|Ordered to be Reported|ordered to be reported", re.I)),
     (68, re.compile(r"Mark-?up Session Held", re.I)),
-    (58, re.compile(r"Cloture .*invoked|Motion to proceed .*agreed to", re.I)),
+    (58, re.compile(r"^Cloture .*invoked|^Motion to proceed .*agreed to", re.I)),
     (50, re.compile(r"Considered by Senate|Considered under suspension|DEBATE|Motion to proceed", re.I)),
     (40, re.compile(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", re.I)),
     (20, re.compile(r"Received in the|Referred to|Introduced in", re.I)),
@@ -120,9 +115,35 @@ def item_rank(x: dict) -> int:
     return 10
 
 
+def label_priority(x: dict) -> int:
+    """Position of the item's first label in the topic's LABEL_PRIORITY (lower comes first)."""
+    pr = list(active().LABEL_PRIORITY)
+    ts = x["verdict"]["topics"]
+    return pr.index(ts[0]) if ts and ts[0] in pr else len(pr)
+
+
 def order_key(x: dict):
+    """Main-subject items before substantial parts, then by significance of the week's action, then the
+    topic's label priority, then date."""
     v = x["verdict"]
-    return (-item_rank(x), -CENT.get(v.get("centrality"), 0), -len(v["topics"]), str(x.get("date") or ""), x["id"])
+    return (-CENT.get(v.get("centrality"), 0), -item_rank(x), label_priority(x), str(x.get("date") or ""), x["id"])
+
+
+def lead_key(x: dict):
+    v = x["verdict"]
+    return (-item_rank(x), -CENT.get(v.get("centrality"), 0), label_priority(x), str(x.get("date") or ""), x["id"])
+
+
+def can_lead(x: dict) -> bool:
+    """The lead is the most significant item whose main subject is in scope; for topics that allow it, a
+    substantial part whose first label is in LEAD_SUBSTANTIAL_LABELS (a hiring authority in a big bill)."""
+    if x.get("explored_in_email"):
+        return False
+    c = x["verdict"].get("centrality")
+    if c == "main subject":
+        return True
+    ts = x["verdict"]["topics"]
+    return c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
 
 
 def featurable(x: dict) -> bool:
@@ -172,13 +193,15 @@ def action_phrase(b: dict) -> str:
 def lead(featured: list[dict]) -> str:
     """One sentence on the most significant featured item whose main subject is in scope, written by code.
     Explored items never lead."""
-    for x in featured:
-        if x["verdict"].get("centrality") != "main subject" or x.get("explored_in_email"):
+    for x in sorted(featured, key=lead_key):
+        if not can_lead(x):
             continue
         if x["kind"] == "bill":
             s = f"{x['label']}, {esc(x['title'])}, {action_phrase(x)} this week"
             if x.get("section") == "new" and x.get("sponsor"):
                 s = f"New this week: {x['label']}, {esc(x['title'])}, from {esc(x['sponsor'])}"
+            if x["verdict"].get("centrality") == "substantial part":   # say which part, in the bill's own words
+                return s + f". Among its provisions: “{esc(x['verdict']['quote'])}”"
             return s + "."
         if x["kind"] == "meeting":
             com = esc(x["committees"][0]) if x.get("committees") else "A committee"
@@ -262,13 +285,13 @@ def body(start: dt.date, wk: dict) -> str:
     if also:
         out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
         out += [also_line(x, year) for x in also] + [""]
-    out += [f"[Everything kept this week, with quotes]({url(LIST_URL.format(week=start))})", ""]
+    out += [f"[Everything kept this week, with quotes]({url(active().list_url(start))})", ""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week; they are in the full list.", ""]
     out += ["*Items found by a keyword screen, plus a small random sample from outside it; Claude, an AI model, chose which "
             "to keep, their topics and the quotes. Code checks every quote appears word for word in the source and writes "
-            "every bill number, name, date and link.*", "", f"*How this is made, and past editions: {SITE}#how*"]
+            "every bill number, name, date and link.*", "", f"*How this is made, and past editions: {active().site}#how*"]
     return "\n".join(out)
 
 
@@ -278,9 +301,9 @@ def full_list(start: dt.date, wk: dict) -> str:
     kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
                   key=order_key)
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
-    out = [f"# AI safety in Congress: everything kept, week of {week_label(start)}, {year}", "",
+    out = [f"# {active().TAG}: everything kept, week of {week_label(start)}, {year}", "",
            "Every item Claude kept from the keyword screen and the exploration sample, most significant first. "
-           f"The email shows the top items; this is the rest of the week. How it is made: {SITE}#how", ""]
+           f"How it is made: {active().site}#how", ""]
     for x in kept:
         out.append(f"- {LINE[x['kind']](x, year)}  \n  *{esc(x['verdict'].get('centrality') or '')}* · {why(x)}")
     if unrev:
@@ -290,4 +313,4 @@ def full_list(start: dt.date, wk: dict) -> str:
 
 
 def subject(start: dt.date) -> str:
-    return f"AI safety in Congress: week of {week_label(start)}"
+    return f"{active().TAG}: week of {week_label(start)}"

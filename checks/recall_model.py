@@ -3,7 +3,7 @@
 Bills: title + text, screened with the AI-words group included (as in production). Hearings: the title.
 Spends real money (about 30 items, a few cents). Writes tests/fixtures/recall/model_result.json.
 
-    python checks/recall_model.py
+    python checks/recall_model.py [congress-ai|congress-hiring]
 """
 import gzip
 import json
@@ -11,12 +11,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from congress_ai import classify, screen  # noqa: E402
+from congress_ai import classify, screen, topics  # noqa: E402
 
-FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall"
+ROOT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall"
 
 
-def main():
+def main(topic: str = "congress-ai"):
+    global FIX
+    topics.use(topic)
+    FIX = ROOT / topic
     rows = json.loads((FIX / "recall_set.json").read_text())
     items = []
     for r in rows:
@@ -42,4 +45,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "congress-ai")

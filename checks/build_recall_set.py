@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from congress_ai import http, patterns, sources  # noqa: E402
+from congress_ai import http, sources, topics  # noqa: E402
 
-OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall"
+patterns = topics.use("congress-ai")
+
+OUT = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recall" / "congress-ai"
 
 BILLS = {  # key: why it is in scope (topic), checked by hand against its text
     "119-hr-5079": "Critical-infrastructure cybersecurity: reauthorizes the Cybersecurity Information Sharing Act of 2015",

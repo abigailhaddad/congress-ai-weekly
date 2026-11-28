@@ -1,0 +1,84 @@
+import datetime as dt
+
+from congress_ai import classify, explore, render, topics
+
+
+def test_two_topics_share_the_pipeline_with_their_own_config():
+    ai, hi = topics.get("congress-ai"), topics.get("congress-hiring")
+    assert ai.TAG == "AI safety in Congress" and hi.TAG == "Federal hiring in Congress"
+    assert set(ai.LABELS) & set(hi.LABELS) == {"Appropriations language"}
+    for t in (ai, hi):
+        assert set(t.LABEL_PRIORITY) == set(t.LABELS)
+        assert set(t.GROUP_LABEL.values()) <= set(t.LABELS)
+        assert t.state_path.name == f"{t.SLUG}.json" and t.SLUG in t.list_url("2026-11-16")
+
+
+def test_hiring_screen_catches_statutory_hiring_language():
+    hi = topics.get("congress-hiring")
+    s = ("The Secretary may appoint qualified candidates to positions in the Bureau without regard to the provisions "
+         "of subchapter I of chapter 33 of title 5, United States Code.")
+    assert "authorities" in hi.groups(s)
+    assert "schedule_f" in hi.groups("positions placed in Schedule Policy/Career")
+    assert not hi.groups("The Administrator shall issue a report on wetlands.")
+
+
+def test_hiring_labels_checked_against_the_quote():
+    topics.use("congress-hiring")
+    try:
+        ok, bad = classify.check_labels(["Hiring authorities", "Telework and return to office"],
+                                        "may appoint, without regard to the provisions of title 5", "X Act")
+        assert ok == ["Hiring authorities"] and bad == ["Telework and return to office"]
+        ok, _ = classify.check_labels(["Veterans' preference"], "a report on staffing levels", "X")
+        assert ok == []
+        assert "Hiring authorities" in classify.system_prompt()
+        assert "without regard to" in classify.system_prompt()
+        m = classify.verdicts_model()
+        assert "Hiring authorities" in str(m.model_json_schema())
+    finally:
+        topics.use("congress-ai")
+
+
+def _bill(n, centrality, topic_labels, actions):
+    return {"kind": "bill", "id": f"119-hr-{n}", "label": f"H.R. {n}", "title": f"Act {n}", "url": "u", "section": "moved",
+            "sponsor": "Rep. Kat Cammack (R-FL)", "week_actions": actions,
+            "verdict": {"status": "kept", "centrality": centrality, "topics": topic_labels,
+                        "quote": "may appoint qualified candidates without regard to section 3309", "quote_from": "claude"}}
+
+
+PASSED = [{"date": "2026-11-18", "text": "Passed/agreed to in House: On passage Passed by recorded vote."}]
+REPORTED = [{"date": "2026-11-18", "text": "Ordered to be Reported by Unanimous Consent."}]
+
+
+def test_hiring_lead_can_be_a_hiring_authority_inside_a_big_bill_but_ai_cannot():
+    wk = {"bills": [_bill(8800, "substantial part", ["Hiring authorities"], PASSED),
+                    _bill(1, "main subject", ["Pay and locality pay"], REPORTED)], "meetings": [], "record": []}
+    topics.use("congress-hiring")
+    try:
+        lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
+        assert lead.startswith("H.R. 8800, Act 8800, passed the House this week. Among its provisions: “may appoint")
+    finally:
+        topics.use("congress-ai")
+    wk["bills"][0]["verdict"]["topics"] = ["AI in government"]
+    lead = render.body(dt.date(2026, 11, 16), wk).split("\n")[0]
+    assert lead.startswith("H.R. 1, Act 1, was ordered reported")
+
+
+def test_exploration_seed_differs_by_topic():
+    misses = {"bills": [{"id": f"b{i}", "kind": "bill", "source": "personnel employee workforce data model"} for i in range(60)]}
+    a = [x["id"] for x in explore.sample(misses, "2026-11-16")]
+    topics.use("congress-hiring")
+    try:
+        b = [x["id"] for x in explore.sample(misses, "2026-11-16")]
+        assert explore.log_path().as_posix() == "exploration/congress-hiring/log.csv"
+    finally:
+        topics.use("congress-ai")
+    assert a != b
+
+
+def test_hiring_screen_skips_common_false_hits():
+    hi = topics.get("congress-hiring")
+    for s in ("The member serves at will of the Board.", "terminated for cause by the lessor",
+              "a summer internship at a local museum", "the suitability of the site for a museum",
+              "collective bargaining agreements between franchisors and franchisees"):
+        assert not hi.groups(s), s
+    assert hi.groups("internships in Federal agencies under the Pathways Programs")
