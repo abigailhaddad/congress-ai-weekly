@@ -10,6 +10,9 @@ import datetime as dt
 import sys
 from zoneinfo import ZoneInfo
 
+from congress_common import upcoming
+from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
+
 from . import screen, sources
 
 EASTERN = ZoneInfo("America/New_York")
@@ -83,78 +86,38 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     return True
 
 
-UPCOMING_DAYS = 10   # "Coming up": committee meetings scheduled after the send, up to this many days ahead
-
-
-def meeting_item(m: dict, when: dt.datetime) -> dict:
-    """A committee meeting as an item for screening (shared by the week's meetings and Coming up)."""
-    related = [sources.bill_key(x.get("congress"), x.get("type"), x.get("number"))
-               for x in ((m.get("relatedItems") or {}).get("bills") or []) if x.get("type")]
-    wit = [" ".join(x for x in (w.get("name"), w.get("position"), w.get("organization")) if x)
-           for w in m.get("witnesses") or []]
-    docs = [d.get("description") or d.get("name") or "" for d in m.get("meetingDocuments") or []]
-    return {"id": f"meeting-{str(m.get('chamber')).lower()}-{m.get('eventId')}", "kind": "meeting",
-            "title": m.get("title") or "", "source": "\n".join([m.get("title") or ""] + wit + docs),
-            "date": when.date().isoformat(), "type": m.get("type"), "status": m.get("meetingStatus"),
-            "chamber": m.get("chamber"), "committees": [c.get("name") for c in m.get("committees") or []],
-            "related_bills": related, "url": sources.meeting_url(m), "congress": m.get("congress"),
-            "eventId": m.get("eventId")}
-
-
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
                      errors: list, excluded: dict) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
     on the House floor schedule for the send's week and the next, as published by as_of. Screened like any item.
     The Senate has no machine-readable floor schedule, so Senate floor items are not included."""
     out = []
-    today = as_of.astimezone(EASTERN).date()
-    for m in ms:
-        try:
-            when = dt.datetime.fromisoformat(str(m.get("date")).replace("Z", "+00:00")).astimezone(EASTERN)
-        except ValueError:
-            continue
-        if not (today < when.date() <= today + dt.timedelta(days=UPCOMING_DAYS)):
-            continue
-        if str(m.get("meetingStatus") or "").lower() != "scheduled":
-            excluded["Coming up: meeting not Scheduled"] = excluded.get("Coming up: meeting not Scheduled", 0) + 1
-            continue
-        item = screen.screen_item(meeting_item(m, when))
+    for mi in upcoming.upcoming_meetings(ms, as_of, excluded, UPCOMING_DAYS):
+        item = screen.screen_item(mi)
         if item:
             item["upcoming"] = True
             out.append(item)
-    as_of_et = as_of.astimezone(EASTERN).replace(tzinfo=None)
-    monday = today - dt.timedelta(days=today.weekday())
-    seen = set()
-    for wk_monday in (monday, monday + dt.timedelta(days=7)):
+    for f in upcoming.floor_entries(as_of, congress, errors):
         try:
-            floor = sources.house_floor_week(wk_monday, as_of_et, congress)
+            pkg = sources.latest_text_package(f["key"])
+            text = sources.bill_text(pkg) if pkg else ""
         except Exception as exc:  # noqa: BLE001
-            errors.append(f"house floor {wk_monday}: {exc}")
+            errors.append(f"text {f['key']}: {exc}")
+            text = ""
+        item = screen.screen_item({"id": f"floor-{f['key']}", "kind": "bill", "title": f["floor_text"],
+                                   "source": f["floor_text"] + "\n\n" + text, "has_text": bool(text)})
+        if item is None:
             continue
-        for f in floor:
-            if f["key"] in seen:
-                continue
-            seen.add(f["key"])
-            try:
-                pkg = sources.latest_text_package(f["key"])
-                text = sources.bill_text(pkg) if pkg else ""
-            except Exception as exc:  # noqa: BLE001
-                errors.append(f"text {f['key']}: {exc}")
-                text = ""
-            item = screen.screen_item({"id": f"floor-{f['key']}", "kind": "bill", "title": f["floor_text"],
-                                       "source": f["floor_text"] + "\n\n" + text, "has_text": bool(text)})
-            if item is None:
-                continue
-            try:
-                d = sources.bill_detail(f["key"])
-            except Exception as exc:  # noqa: BLE001
-                errors.append(f"bill {f['key']}: {exc}")
-                continue
-            item.update({"title": d.get("title") or f["floor_text"], "label": sources.bill_label(f["key"]),
-                         "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
-                         "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
-                         "floor_week": f["week"], "upcoming": True, "week_actions": []})
-            out.append(item)
+        try:
+            d = sources.bill_detail(f["key"])
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"bill {f['key']}: {exc}")
+            continue
+        item.update({"title": d.get("title") or f["floor_text"], "label": sources.bill_label(f["key"]),
+                     "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
+                     "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
+                     "floor_week": f["week"], "upcoming": True, "week_actions": []})
+        out.append(item)
     log(f"coming up: {len(out)} items pass the screen (meetings and House floor)")
     return out
 
@@ -162,21 +125,7 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
 def refresh_upcoming(wk: dict) -> list[str]:
     """Right before a send: re-check each Coming up meeting's status on Congress.gov (no cache) and mark any that
     is no longer Scheduled, so it is dropped. Returns what changed."""
-    changed = []
-    wk["upcoming_rechecked_at"] = dt.datetime.now(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
-    for x in wk.get("upcoming", []):
-        if x["kind"] != "meeting":
-            continue
-        try:
-            now = sources.meeting_detail_fresh(x)
-        except Exception as exc:  # noqa: BLE001
-            x["status"] = "unknown"
-            changed.append(f"{x['id']}: could not re-check ({type(exc).__name__}); dropped")
-            continue
-        st = now.get("meetingStatus")
-        if st != x.get("status"):
-            changed.append(f"{x['id']}: {x.get('status')} -> {st}")
-            x["status"] = st
+    changed, wk["upcoming_rechecked_at"] = upcoming.refresh(wk.get("upcoming", []))
     return changed
 
 

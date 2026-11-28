@@ -14,69 +14,30 @@ Readability rules (from Abigail's review of the first test copies):
 from __future__ import annotations
 
 import datetime as dt
-import html
 import re
-from urllib.parse import quote as urlquote
 
 from zoneinfo import ZoneInfo
 
-from . import classify, committees
+from congress_common import upcoming
+from congress_common.action_sentences import ACTION_RANKS, SILENT, action_rank, plain_action  # noqa: F401
+from congress_common.checks import OFFICIAL_TITLE, adds_to, short_title  # noqa: F401
+from congress_common.footer import footer
+from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate, url  # noqa: F401
+from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
+                                      meeting_link_text)
+
+from . import classify
 from .topics import active
 
 _EASTERN = ZoneInfo("America/New_York")
 
 CHAMBER = {"HOUSE": "House", "SENATE": "Senate", "EXTENSIONS": "Extensions of Remarks"}
-TITLE_MAX = 90
-
-
-def esc(s) -> str:
-    s = html.escape(" ".join(str(s if s is not None else "").split()), quote=False)
-    for ch in "\\*_[]`":
-        s = s.replace(ch, "\\" + ch)
-    return s
-
-
-def url(u: str) -> str:
-    return urlquote(str(u), safe=":/?#=&%@+,;~.-_!$")
-
-
-def link(text: str, u: str) -> str:
-    return f"[{esc(text)}]({url(u)})"
-
-
-def short_date(d, year: int | None = None) -> str:
-    try:
-        x = dt.date.fromisoformat(str(d)[:10])
-    except ValueError:
-        return str(d)
-    return f"{x:%b} {x.day}" + (f", {x.year}" if year and x.year != year else "")
 
 
 def week_label(start: dt.date) -> str:
     end = start + dt.timedelta(days=6)
     return (f"{start:%b} {start.day}–{end.day}" if start.month == end.month
             else f"{start:%b} {start.day} – {end:%b} {end.day}")
-
-
-def truncate(s: str, n: int = TITLE_MAX) -> str:
-    s = " ".join(str(s or "").split())
-    if len(s) <= n:
-        return s
-    cut = s[:n - 1].rsplit(" ", 1)[0].rstrip(",;:—-")
-    return cut + "…"
-
-
-# upper-case form -> how to write it
-OFFICIAL_TITLE = re.compile(r"(?i)^(?:to |a bill |an act |a resolution |a joint resolution |a concurrent resolution |"
-                            r"making |providing |expressing |recognizing |supporting |designating |authorizing |"
-                            r"directing |requesting |condemning |calling )")
-
-
-def short_title(b: dict) -> str:
-    """The bill's short title, cut at TITLE_MAX; empty when it only has an official 'A bill to ...' title,
-    which would just repeat the description (Abigail)."""
-    t = " ".join(str(b.get("title") or "").split())
-    return "" if OFFICIAL_TITLE.match(t) else truncate(t)
 
 
 ACRONYMS = {a.upper(): a for a in ("AI", "U.S.", "USA", "CISA", "NIST", "DHS", "VA", "FBI", "DOD", "DOE", "NASA", "NDAA",
@@ -172,108 +133,6 @@ def why(item: dict) -> str:
 
 ACTION_LINES = 2      # a bill shows at most this many of its week's actions, most significant first
 CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
-
-# (rank, pattern) for one action's text; the highest-ranked action is the bill's action of the week
-ACTION_RANKS = [
-    (100, re.compile(r"Became Public Law", re.I)),
-    (95, re.compile(r"Signed by President", re.I)),
-    (92, re.compile(r"Presented to President|Cleared for White House", re.I)),
-    (90, re.compile(r"^(?:Passed|On passage Passed)|Passed (?:the )?(?:House|Senate)|Passed/agreed to in|"
-                    r"Resolution agreed to in|On motion to suspend the rules and pass the bill.*Agreed to", re.I)),
-    (72, re.compile(r"Reported (?:by|with|without|to|\(Amended\))|Ordered to be Reported|ordered to be reported", re.I)),
-    (68, re.compile(r"Mark-?up Session Held", re.I)),
-    (58, re.compile(r"^Cloture .*invoked|^Motion to proceed .*agreed to", re.I)),
-    (50, re.compile(r"Considered by Senate|Considered under suspension|DEBATE|Motion to proceed", re.I)),
-    (40, re.compile(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", re.I)),
-    (20, re.compile(r"Received in the|Referred to|Introduced in", re.I)),
-]
-# actions never shown: bookkeeping that follows a real action
-SILENT = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the desk|Motion to reconsider laid on the table|"
-                    r"Motion by Senator .* fell|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
-                    r"Subcommittee on .* Discharged|Mr\.|Ms\.|Mrs\.|DEBATE -|Considered under suspension|Committee Consideration "
-                    r"and Mark-up Session Held|Measure laid before Senate)", re.I)
-
-
-def action_rank(text: str) -> int:
-    return next((r for r, p in ACTION_RANKS if p.search(text or "")), 10)
-
-
-def _committee(a: dict, chamber_hint: str | None = None) -> str | None:
-    name = a.get("committee")
-    if not name:
-        m = re.search(r"Committee on ([^.]+)", a.get("text") or "")
-        name = m.group(1).strip() if m else None
-    if not name:
-        return None
-    name = re.sub(r"\s+Committee$", "", name).strip()
-    code = (a.get("committee_code") or "")[:1]
-    ch = {"h": "House", "s": "Senate"}.get(code) or chamber_hint
-    return f"{ch} {name}" if ch and not name.startswith(ch) else name
-
-
-def _votes(t: str) -> str | None:
-    m = re.search(r"(\d+)\s*-\s*(\d+)", t)
-    return f"{m.group(1)}–{m.group(2)}" if m else None
-
-
-def plain_action(a: dict) -> str | None:
-    """Congress.gov action text in plain English; None for bookkeeping that should not be shown.
-    Unknown actions keep their text, minus Record cites, vote numbers and calendar numbers."""
-    t = " ".join(str(a.get("text") or "").split())
-    t = re.sub(r"^Passed/agreed to in (House|Senate): ", "", t)
-    if SILENT.search(t):
-        return None
-    sen_ch = "Senate" if re.search(r"\bSenat|^Committee on ", t) else None   # Senate committee actions start "Committee on"
-    v = _votes(t)
-    if re.match(r"Became Public Law No: ([\d-]+)", t):
-        return f"Became Public Law {re.match(r'Became Public Law No: ([\d-]+)', t).group(1)}."
-    if re.match(r"Signed by President", t):
-        return "Signed by the President."
-    if re.match(r"Presented to President", t):
-        return "Sent to the President."
-    m = re.match(r"Passed (Senate|House)( with(?:out)? (?:an )?amendments?)?", t, re.I)
-    if m:
-        how = " by unanimous consent" if re.search(r"Unanimous Consent", t, re.I) else \
-              " by voice vote" if re.search(r"voice vote", t, re.I) else (f", {v}" if v else "")
-        amended = " with changes" if m.group(2) and "without" not in m.group(2) else ""
-        return f"Passed the {m.group(1).capitalize()}{amended}{how}."
-    if re.match(r"On passage Passed", t, re.I):
-        return f"Passed the House{', ' + v if v else ''}."
-    if re.match(r"On motion to suspend the rules and pass the (?:bill|resolution)", t, re.I) and re.search(r"Agreed to", t):
-        how = " by voice vote" if re.search(r"voice vote", t, re.I) else (f", {v}" if v else "")
-        return f"Passed the House{how}."
-    if re.match(r"(?:Resolution|Concurrent resolution) agreed to in (House|Senate)", t, re.I):
-        ch = re.match(r"\w+(?: \w+)? agreed to in (House|Senate)", t, re.I).group(1)
-        return f"Agreed to in the {ch}{' by unanimous consent' if re.search('Unanimous Consent', t, re.I) else ''}."
-    if re.match(r"Cloture on the (?:measure|bill|motion to proceed\S*)[^.]* invoked in Senate", t, re.I):
-        return f"Senate voted {v} to end debate." if v else "Senate voted to end debate."
-    if re.search(r"ordered to be reported", t, re.I):
-        c = _committee(a, sen_ch)
-        return f"Approved by the {c} Committee." if c else "Approved in committee."
-    if re.search(r"Reported (?:\(Amended\) )?by the Committee on|Reported by Senator", t):
-        c = _committee(a, sen_ch or ("House" if "H. Rept" in t else None))
-        rep = re.search(r"H\. Rept\. ([\d-]+)", t)
-        return f"Reported by the {c} Committee" + (f" (H. Rept. {rep.group(1)})" if rep else "") + "." if c else "Reported by committee."
-    if re.match(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", t, re.I):
-        return "Placed on the calendar."
-    if re.match(r"Received in the (House|Senate)", t):
-        return f"Received in the {re.match(r'Received in the (House|Senate)', t).group(1)}."
-    if re.match(r"Considered by Senate", t):
-        return "Debated in the Senate."
-    if re.match(r"Motion to proceed to consideration of measure made in Senate", t):
-        return "Senate moved to take up the bill."
-    if re.match(r"Introduced in (House|Senate)", t):
-        return "Introduced."
-    m = re.search(r"[Rr]eferred to the (?:House |Senate )?Committee on ([^.,]+)", t)
-    if m:
-        return f"Referred to the {m.group(1).strip()} Committee."
-    # fallback: raw text without procedural noise
-    t = re.sub(r"\s*\((?:consideration|text|text of measure as reported)[^)]*\)", "", t)
-    t = re.sub(r"\s*Record Vote Number: \d+\.?", "", t)
-    t = re.sub(r"\s*Calendar No\. \d+\.?", "", t)
-    t = re.sub(r" with an amendment in the nature of a substitute", " with changes", t)
-    t = re.sub(r" in the nature of a substitute", "", t)
-    return t.strip() or None
 
 
 def _ordered(b: dict) -> list[dict]:
@@ -493,60 +352,14 @@ def lead(featured: list[dict], year: int | None = None) -> str:
 
 # ---------------------------------------------------------------- hearings and markups
 
-BILL_REF = re.compile(r"\b(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.)\s?(\d+)")
-NOMINEE = re.compile(r"([A-Z][A-Za-z.'\-]+(?: [A-Z][A-Za-z.'\-]+){1,3}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
-                     r"(?=, (?:vice|and|[A-Z][A-Za-z.'\-]+ [A-Z])|; |\.$|$)")
-
-
-def meeting_kind(m: dict) -> str:
-    t = str(m.get("type") or "").lower()
-    title = (m.get("title") or "").lower()
-    if "markup" in t or "business meeting" in t or title.startswith("business meeting") or "markup" in title:
-        return "markup"
-    if "nomination" in title:
-        return "nomination hearing"
-    return "hearing" if "hearing" in t else "meeting"
-
-
-def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
-    """A short description. Titles up to TITLE_MAX are kept. Longer ones (Senate business meetings and
-    nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
-    those whose own words match the topic's screen."""
-    title = " ".join((m.get("title") or "").split())
-    title = title.strip(" “”\"").rstrip(".").strip(" “”\"")                           # titles quoted in the listing
-    title = re.sub(r"(?i)^(oversight )?hearings? to examine (?:the )?",
-                   lambda m: ("Oversight hearing on " if m.group(1) else "Hearing on "), title)   # Senate listing style
-    title = re.sub(r"(?i)^business meeting to consider ", "Markup of ", title)
-    if len(title) <= TITLE_MAX:
-        return title
-    t = active()
-    refs = list(BILL_REF.finditer(title))
-    hits, screen_hits = [], []
-    for i, r in enumerate(refs):
-        seg = title[r.end(): refs[i + 1].start() if i + 1 < len(refs) else len(title)]
-        if t.groups(seg):
-            label = f"{re.sub(r'\s+', '', r.group(1))} {r.group(2)}"     # the form sources.bill_label writes
-            screen_hits.append(label)
-            if label in (bills_by_label or {}):          # a bill Claude kept this week; the description says what it is
-                hits.append(label)
-    if not hits:
-        hits = screen_hits                               # none kept: the bills whose own words match the screen
-    noms = [f"{n.group(1)} to be {truncate(n.group(2), 70)}" for n in NOMINEE.finditer(title) if t.groups(n.group(0))]
-    kind = meeting_kind(m)
-    if hits or noms:
-        what = hits + noms
-        joined = what[0] if len(what) == 1 else ", ".join(what[:-1]) + " and " + what[-1]
-        head = "Markup including" if kind == "markup" else "Nomination hearing including" if noms and not hits else "Including"
-        return f"{head} {joined}"
-    return truncate(title)
-
-
-def meeting_link_text(m: dict) -> str:
-    ch = m.get("chamber") or ""
-    return f"{ch} {meeting_kind(m)}".strip()
-
 
 # ---------------------------------------------------------------- lines
+
+def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
+    """A short description (congress_common.upcoming.meeting_desc); long titles become the bills or nominees they
+    list whose own words match this topic's screen."""
+    return upcoming.meeting_desc(m, bills_by_label, active().groups)
+
 
 def bill_line(b: dict, year: int, actions: bool = True) -> str:
     st = short_title(b)
@@ -626,82 +439,22 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
     return f"- {record_line(x, year)}{tag}"
 
 
-def dedupe_joint(items: list[dict]) -> list[dict]:
-    """A joint hearing is listed once per committee; keep one, naming it a joint hearing."""
-    seen, out = {}, []
-    for x in items:
-        if x["kind"] != "meeting":
-            out.append(x)
-            continue
-        k = (x.get("date"), " ".join((x.get("title") or "").lower().split()))
-        if k in seen:
-            seen[k]["joint"] = True
-            continue
-        seen[k] = x
-        out.append(x)
-    return out
-
-
 def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
     """Coming up items worth a line: kept, main subject or substantial part, a checked description, a passing quote
     and a label; meetings still Scheduled and dated after the send; floor bills not already shown above."""
-    as_of = wk.get("as_of")
-    today = as_of.astimezone(_EASTERN).date() if as_of else None
-    out = []
+    ok = []
     for x in wk.get("upcoming", []):
         v = x.get("verdict") or {}
         if v.get("status") != "kept" or v.get("centrality") not in ("main subject", "substantial part"):
             continue
         if not v.get("summary") or not v.get("topics") or v.get("quote_from") not in (None, "claude"):
             continue
-        if x["kind"] == "meeting":
-            if str(x.get("status") or "").lower() != "scheduled":
-                continue
-            if today and dt.date.fromisoformat(x["date"]) <= today:
-                continue
-        elif shown and x.get("bill_key") in shown:
-            continue
-        out.append(x)
-    return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
-
-
-def committee_short(name: str) -> tuple[str, bool]:
-    """'House Oversight and Government Reform Subcommittee on X' -> ('House Oversight', True). Unknown names come
-    back in full."""
-    return committees.short(name)
-
-
-def adds_to(summary: str, title: str) -> bool:
-    """False when a description only restates the title (most of its words are the title's)."""
-    stem = lambda t: {w[:5] for w in re.findall(r"[a-z]+", (t or "").lower()) if len(w) > 3}  # noqa: E731
-    ss, tt = stem(summary), stem(title)
-    return bool(ss) and len(ss & tt) / len(ss) <= 0.6
+        ok.append(x)
+    return upcoming.due(ok, wk.get("as_of"), shown)
 
 
 def coming_up_block(x: dict) -> list[str]:
-    summary = x["verdict"]["summary"]
-    if x["kind"] == "meeting":
-        d = dt.date.fromisoformat(x["date"])
-        com, sub = committee_short(x["committees"][0] if x.get("committees") else (x.get("chamber") or ""))
-        note = ("joint subcommittee hearing" if x.get("joint") and sub else "joint hearing" if x.get("joint")
-                else "subcommittee hearing" if sub else "")
-        if note and meeting_kind(x) != "hearing":
-            note = note.replace("hearing", meeting_kind(x))
-        kind = meeting_kind(x).capitalize()
-        desc = meeting_desc(x)
-        says_kind = desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including"))
-        what = desc if (says_kind or note) else f"{kind}: {desc}"
-        line = (f"- {d:%a} {d:%b} {d.day} · {esc(com)}" + (f" ({note})" if note else "")
-                + f" · {esc(what)} ({link(meeting_link_text(x), x['url'])})")
-        if not adds_to(summary, desc):
-            return [line]                               # the description only restated the title
-    else:
-        w = dt.date.fromisoformat(x["floor_week"])
-        st = short_title(x)
-        line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
-        if st and not adds_to(summary, st):
-            return [line]
-    return [f"{line}  \n  {esc(summary)}"]
+    return upcoming.coming_up_block(x, x["verdict"]["summary"], active().groups)
 
 
 SECTIONS = [("Bills that moved", lambda x: x["kind"] == "bill" and x.get("section") == "moved"),
@@ -738,7 +491,7 @@ def body(start: dt.date, wk: dict) -> str:
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
     from .topics import REPO_URL
-    out += [f"Written with Claude. {link('How this is made', active().site + '#how')} · {link('Code', REPO_URL)}"]   # one line
+    out += [footer(active().site + "#how", REPO_URL)]   # one line
     return "\n".join(out)
 
 
@@ -762,21 +515,13 @@ def full_list(start: dt.date, wk: dict) -> str:
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
     if up:
         in_email = {x["id"] for x in coming_up(wk, {b.get("bill_key") or b["id"] for b in select(wk)[0]})}
-        as_of = wk.get("as_of")
-        stamp = as_of.astimezone(_EASTERN).strftime("%Y-%m-%d %H:%M %Z") if as_of else "unknown"
-        rechecked = wk.get("upcoming_rechecked_at")
-        out += ["", "## Coming up", "",
-                f"Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}"
-                + (f"; meeting status re-checked {rechecked}" if rechecked else "") + ".", ""]
+        out += upcoming.record_header(wk.get("as_of"), wk.get("upcoming_rechecked_at"))
         for x in up:
-            when = x.get("date") or "week of " + str(x.get("floor_week"))
-            what = x.get("label") or meeting_desc(x)
-            status = x.get("status") or "on the House floor schedule"
-            shown = "in the email" if x["id"] in in_email else "not in the email"
-            out.append(f"- {when} · {link(what, x['url'])} · status: {esc(status)} · {shown} · "
-                       f"*{esc(x['verdict'].get('centrality') or '')}*"
-                       + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
-                       + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""))
+            out.append(upcoming.record_line(x, x["id"] in in_email,
+                                            f"*{esc(x['verdict'].get('centrality') or '')}*"
+                                            + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
+                                            + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""),
+                                            active().groups))
     if unrev:
         out += ["", "## Passed the keyword screen, not reviewed", ""]
         out += [f"- {link(x.get('label') or 'item', x['url'])} {esc(truncate(x['title']))}" for x in unrev]

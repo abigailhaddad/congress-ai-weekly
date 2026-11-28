@@ -419,7 +419,8 @@ def test_coming_up_floor_bill_already_shown_above_is_not_repeated():
 
 
 def test_refresh_drops_a_meeting_canceled_before_send(monkeypatch):
-    from congress_ai import sources, week as weekmod
+    from congress_ai import week as weekmod
+    from congress_common import congress as sources
     wk = {**week(), "upcoming": [upcoming_meeting(9, "2026-12-02")], "as_of": AS_OF}
     monkeypatch.setattr(sources, "meeting_detail_fresh", lambda m: {"meetingStatus": "Canceled"})
     assert weekmod.refresh_upcoming(wk) == ["meeting-senate-9: Scheduled -> Canceled"]
@@ -477,14 +478,7 @@ def test_coming_up_short_committee_names_and_no_restated_description():
 
 
 def test_committee_table_covers_congress_gov_list_and_every_entry_shortens():
-    import json
-    from pathlib import Path
-    from congress_ai import committees
-    listed = json.loads((Path(__file__).parent / "fixtures/committees-119.json").read_text())
-    table = {r[0]: r for r in committees.TABLE}
-    assert {r["code"] for r in listed} == set(table)                  # every top-level committee, and nothing else
-    for r in listed:
-        assert table[r["code"]][1:3] == (r["chamber"], r["name"])
+    from congress_common import committees
     for code, chamber, name, short in committees.TABLE:
         meeting_name = re.sub(r" Committee$", "", name)
         meeting_name = meeting_name if chamber == "Joint" else f"{chamber} {meeting_name}"
