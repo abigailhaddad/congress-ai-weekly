@@ -28,7 +28,6 @@ BILLS = {
     "119-s-357": "Layoffs, RIFs and hiring freezes: Federal Freeze Act",
     "119-s-1768": "Hiring authorities: TALENTS Act",
     "119-s-2786": "Hiring authorities: Pipeline to Service Act",
-    "119-s-5155": "Hiring process and assessments: American Hiring Transparency Act",
     "119-s-3141": "Layoffs, RIFs and hiring freezes: SAFE Act (federal employees)",
     "119-hr-7392": "Layoffs, RIFs and hiring freezes: hiring freeze on ICE",
 }
@@ -40,7 +39,6 @@ HEARINGS = {
 HELDOUT_BILLS = {
     "119-hr-9596": "Hiring process and assessments: Federal Jobs for STARs Act of 2026",
     "119-s-5376": "Hiring process and assessments: FITNESS Act",
-    "119-hr-9315": "Federal workforce: Workforce Dignity Act",
     "119-s-3844": "Layoffs, RIFs and hiring freezes: Fiscal Harms of Federal Firing Act",
     "119-hr-2722": "Layoffs, RIFs and hiring freezes: VA Funding and Workforce Protection Act",
     "119-s-5664": "Hiring authorities: FUTURE of Work Act",
@@ -49,6 +47,12 @@ HELDOUT_HEARINGS = {
     "CHRG-119shrg60000": "Merit system, OPM and MSPB authority: nomination of Scott Kupor (OPM Director)",
     "CHRG-119hhrg60814": "Layoffs, RIFs and hiring freezes: Locking in the DOGE cuts",
     "CHRG-119hhrg60649": "Hiring authorities: the federal cyber workforce pipeline",
+}
+# Known negatives: first picked as positives from their short titles, but neither is about federal hiring
+# (Claude dropped both in the 2026-11-28 example run, which is how the mistake was found). Kept as precision tests.
+NEGATIVES = {
+    "119-s-5155": "NOT in scope: a fee on employers seeking permanent labor certification for foreign workers (private-sector hiring).",
+    "119-hr-9315": "NOT in scope: renames 'sheltered workshop' in several laws, including a title 40 procurement veterans-preference provision.",
 }
 # NDAA for FY2026, enrolled: the section granting direct-hire authority (excerpt, not the whole act)
 NDAA = {"key": "119-s-1071", "package": "BILLS-119s1071enr",
@@ -68,22 +72,24 @@ def ndaa_excerpt() -> tuple[str, str]:
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     rows = []
-    for k, why in [*BILLS.items(), *HELDOUT_BILLS.items()]:
+    for k, why in [*BILLS.items(), *HELDOUT_BILLS.items(), *NEGATIVES.items()]:
         pkg = sources.latest_text_package(k)
         text = sources.bill_text(pkg)
         title = sources.bill_detail(k)["title"]
         (OUT / f"{pkg}.txt.gz").write_bytes(gzip.compress(text.encode()))
         rows.append({"id": k, "kind": "bill", "title": title, "text_file": f"{pkg}.txt.gz", "why": why,
-                     "url": sources.bill_url(k), "heldout": k in HELDOUT_BILLS})
+                     "url": sources.bill_url(k), "heldout": k in HELDOUT_BILLS,
+                     "expect": "negative" if k in NEGATIVES else "positive"})
     heading, body = ndaa_excerpt()
     (OUT / f"{NDAA['package']}.excerpt.txt.gz").write_bytes(gzip.compress(body.encode()))
     rows.append({"id": NDAA["key"], "kind": "bill", "title": sources.bill_detail(NDAA["key"])["title"],
                  "text_file": f"{NDAA['package']}.excerpt.txt.gz", "excerpt": heading, "why": NDAA["why"],
-                 "url": sources.bill_url(NDAA["key"]), "heldout": False})
+                 "url": sources.bill_url(NDAA["key"]), "heldout": False, "expect": "positive"})
     for p, why in [*HEARINGS.items(), *HELDOUT_HEARINGS.items()]:
         s = http.get(f"https://api.govinfo.gov/packages/{p}/summary", key="govinfo")
         rows.append({"id": p, "kind": "meeting", "title": s["title"], "held": (s.get("heldDates") or [None])[0],
-                     "why": why, "url": f"https://www.govinfo.gov/app/details/{p}", "heldout": p in HELDOUT_HEARINGS})
+                     "why": why, "url": f"https://www.govinfo.gov/app/details/{p}", "heldout": p in HELDOUT_HEARINGS,
+                     "expect": "positive"})
     (OUT / "recall_set.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
     for r in rows:
         src = r["title"] + "\n" + (gzip.decompress((OUT / r["text_file"]).read_bytes()).decode() if r.get("text_file") else "")

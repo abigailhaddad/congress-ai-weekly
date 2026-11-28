@@ -88,5 +88,9 @@ def test_append_replaces_a_rerun_week(tmp_path):
 
 
 def test_email_gets_at_most_two():
-    xs = [{"id": str(i), "kind": "record", "verdict": {"status": "kept", "topics": ["Deepfakes"]}} for i in range(5)]
+    xs = [{"id": str(i), "kind": "record", "verdict": {"status": "kept", "topics": ["Deepfakes"], "centrality": "main subject"}}
+          for i in range(5)]
     assert len(explore.pick_for_email(xs, lambda x: 10)) == explore.MAX_IN_EMAIL
+    xs[0]["verdict"]["topics"] = []                       # no checked label: never in the email
+    xs[1]["verdict"]["centrality"] = "passing mention"   # passing mention: never in the email
+    assert {x["id"] for x in explore.pick_for_email(xs, lambda x: 10)} == {"2", "3"}

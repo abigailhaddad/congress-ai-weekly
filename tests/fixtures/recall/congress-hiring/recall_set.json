@@ -6,7 +6,8 @@
   "text_file": "BILLS-119hr492ih.txt.gz",
   "why": "Schedule Policy/Career and Schedule F: Saving the Civil Service Act",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/492",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-hr-697",
@@ -15,7 +16,8 @@
   "text_file": "BILLS-119hr697ih.txt.gz",
   "why": "Schedule Policy/Career and Schedule F: bill naming Schedule Policy/Career",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/697",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-918",
@@ -24,7 +26,8 @@
   "text_file": "BILLS-119s918is.txt.gz",
   "why": "Probation, removals and appeals: Protect Our Probationary Employees Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/918",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-662",
@@ -33,7 +36,8 @@
   "text_file": "BILLS-119s662is.txt.gz",
   "why": "Probation, removals and appeals: MERIT Act of 2025",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/662",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-357",
@@ -42,7 +46,8 @@
   "text_file": "BILLS-119s357is.txt.gz",
   "why": "Layoffs, RIFs and hiring freezes: Federal Freeze Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/357",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-1768",
@@ -51,7 +56,8 @@
   "text_file": "BILLS-119s1768is.txt.gz",
   "why": "Hiring authorities: TALENTS Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/1768",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-2786",
@@ -60,16 +66,18 @@
   "text_file": "BILLS-119s2786is.txt.gz",
   "why": "Hiring authorities: Pipeline to Service Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/2786",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-s-5155",
   "kind": "bill",
   "title": "American Hiring Transparency Act",
   "text_file": "BILLS-119s5155is.txt.gz",
-  "why": "Hiring process and assessments: American Hiring Transparency Act",
+  "why": "NOT in scope: a fee on employers seeking permanent labor certification for foreign workers (private-sector hiring). Wrongly picked as a positive from its short title; Claude dropped it.",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5155",
-  "heldout": false
+  "heldout": false,
+  "expect": "negative"
  },
  {
   "id": "119-s-3141",
@@ -78,7 +86,8 @@
   "text_file": "BILLS-119s3141is.txt.gz",
   "why": "Layoffs, RIFs and hiring freezes: SAFE Act (federal employees)",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3141",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-hr-7392",
@@ -87,7 +96,8 @@
   "text_file": "BILLS-119hr7392ih.txt.gz",
   "why": "Layoffs, RIFs and hiring freezes: hiring freeze on ICE",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/7392",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "119-hr-9596",
@@ -96,7 +106,8 @@
   "text_file": "BILLS-119hr9596ih.txt.gz",
   "why": "Hiring process and assessments: Federal Jobs for STARs Act of 2026",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/9596",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "119-s-5376",
@@ -105,16 +116,18 @@
   "text_file": "BILLS-119s5376is.txt.gz",
   "why": "Hiring process and assessments: FITNESS Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5376",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "119-hr-9315",
   "kind": "bill",
   "title": "Workforce Dignity Act",
   "text_file": "BILLS-119hr9315ih.txt.gz",
-  "why": "Federal workforce: Workforce Dignity Act",
+  "why": "NOT in scope: renames 'sheltered workshop' to 'community rehabilitation program' in several laws, including a veterans-preference provision of title 40 procurement law. Wrongly picked as a positive; Claude dropped it.",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/9315",
-  "heldout": true
+  "heldout": true,
+  "expect": "negative"
  },
  {
   "id": "119-s-3844",
@@ -123,7 +136,8 @@
   "text_file": "BILLS-119s3844is.txt.gz",
   "why": "Layoffs, RIFs and hiring freezes: Fiscal Harms of Federal Firing Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3844",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "119-hr-2722",
@@ -132,7 +146,8 @@
   "text_file": "BILLS-119hr2722ih.txt.gz",
   "why": "Layoffs, RIFs and hiring freezes: VA Funding and Workforce Protection Act",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/2722",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "119-s-5664",
@@ -141,7 +156,8 @@
   "text_file": "BILLS-119s5664is.txt.gz",
   "why": "Hiring authorities: FUTURE of Work Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5664",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "119-s-1071",
@@ -151,7 +167,8 @@
   "excerpt": "Sec. 1112. Modification of direct hire authority for domestic defense",
   "why": "Hiring authorities: a direct-hire section in the FY2026 NDAA",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/1071",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119hhrg58538",
@@ -160,7 +177,8 @@
   "held": "2025-01-15",
   "why": "Telework and return to office: The Stay-at-Home Federal Workforce",
   "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg58538",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119hhrg58803",
@@ -169,7 +187,8 @@
   "held": "2025-02-05",
   "why": "Layoffs, RIFs and hiring freezes: Rightsizing Government",
   "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg58803",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119hhrg61506",
@@ -178,7 +197,8 @@
   "held": "2025-07-22",
   "why": "Pay and locality pay: VA bonus payment practices for VA employees",
   "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg61506",
-  "heldout": false
+  "heldout": false,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119shrg60000",
@@ -187,7 +207,8 @@
   "held": "2025-04-03",
   "why": "Merit system, OPM and MSPB authority: nomination of Scott Kupor (OPM Director)",
   "url": "https://www.govinfo.gov/app/details/CHRG-119shrg60000",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119hhrg60814",
@@ -196,7 +217,8 @@
   "held": "2025-06-24",
   "why": "Layoffs, RIFs and hiring freezes: Locking in the DOGE cuts",
   "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg60814",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  },
  {
   "id": "CHRG-119hhrg60649",
@@ -205,6 +227,7 @@
   "held": "2025-02-05",
   "why": "Hiring authorities: the federal cyber workforce pipeline",
   "url": "https://www.govinfo.gov/app/details/CHRG-119hhrg60649",
-  "heldout": true
+  "heldout": true,
+  "expect": "positive"
  }
 ]

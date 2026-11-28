@@ -31,17 +31,22 @@ def main(topic: str = "congress-ai"):
             continue
         items.append(it)
     res = classify.classify(items, cap=1.0)
-    out = [{"id": x["id"], "title": x["title"][:90], "status": x["verdict"]["status"], "centrality": x["verdict"].get("centrality"),
+    expect = {r["id"]: r.get("expect", "positive") for r in rows}
+    out = [{"id": x["id"], "title": x["title"][:90], "expect": expect[x["id"]], "status": x["verdict"]["status"], "centrality": x["verdict"].get("centrality"),
             "topics": x["verdict"]["topics"], "labels_dropped": x["verdict"].get("labels_dropped"),
             "quote": x["verdict"]["quote"], "quote_from": x["verdict"]["quote_from"]} for x in items]
     (FIX / "model_result.json").write_text(json.dumps({"spend": res["spend"], "problems": res["problems"], "items": out},
                                                       indent=1, ensure_ascii=False) + "\n")
-    kept = sum(o["status"] == "kept" for o in out)
+    kept = sum(o["status"] == "kept" for o in out if o["expect"] == "positive")
+    neg_dropped = sum(o["status"] == "dropped" for o in out if o["expect"] == "negative")
+    n_pos = sum(e == "positive" for e in expect.values())
+    n_neg = len(expect) - n_pos
     cent = {c: sum(o["centrality"] == c for o in out) for c in classify.CENTRALITY}
-    print(json.dumps({"set": len(rows), "passed_screen": len(items), "kept": kept, "centrality": cent,
+    print(json.dumps({"positives": n_pos, "negatives": n_neg, "passed_screen": len(items),
+                      "positives_kept": kept, "negatives_dropped": neg_dropped, "centrality": cent,
                       "spend": res["spend"]}, indent=1))
     for o in out:
-        print(o["status"], o["centrality"], o["id"], o["topics"], "dropped:", o["labels_dropped"], (o["quote"] or "")[:90])
+        print(o["expect"], o["status"], o["centrality"], o["id"], o["topics"], "dropped:", o["labels_dropped"], (o["quote"] or "")[:90])
 
 
 if __name__ == "__main__":

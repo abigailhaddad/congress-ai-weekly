@@ -27,8 +27,16 @@ def source(r):
     return r["title"] + "\n\n" + text
 
 
+POSITIVES = [r for r in ROWS if r.get("expect", "positive") == "positive"]
+
+
 def test_every_known_positive_passes():
-    assert [r["id"] for r in ROWS if r["id"] not in KNOWN_MISSES and not T.groups(source(r))] == []
+    assert [r["id"] for r in POSITIVES if r["id"] not in KNOWN_MISSES and not T.groups(source(r))] == []
+
+
+def test_negatives_are_marked():
+    # two bills first picked as positives turned out to be private-sector hiring and a renaming bill
+    assert {r["id"] for r in ROWS if r.get("expect") == "negative"} == {"119-s-5155", "119-hr-9315"}
 
 
 def test_known_misses_still_miss():

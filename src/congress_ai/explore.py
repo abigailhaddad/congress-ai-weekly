@@ -74,7 +74,8 @@ def sample(misses: dict, week: str, n_broad: int = N_BROAD, n_control: int = N_C
 
 def pick_for_email(explored: list[dict], rank) -> list[dict]:
     """The explored items judged in scope that go in the email: at most MAX_IN_EMAIL, highest rank first."""
-    kept = [x for x in explored if x["verdict"]["status"] == "kept"]
+    kept = [x for x in explored if x["verdict"]["status"] == "kept" and x["verdict"]["topics"]   # needs a checked label
+            and x["verdict"].get("centrality") in ("main subject", "substantial part")]
     kept.sort(key=lambda x: (-rank(x), -len(x["verdict"]["topics"]), x["id"]))
     return kept[:MAX_IN_EMAIL]
 

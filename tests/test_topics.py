@@ -82,3 +82,15 @@ def test_hiring_screen_skips_common_false_hits():
               "collective bargaining agreements between franchisors and franchisees"):
         assert not hi.groups(s), s
     assert hi.groups("internships in Federal agencies under the Pathways Programs")
+
+
+def test_hiring_lead_must_be_about_how_the_government_hires():
+    wk = {"bills": [_bill(3296, "main subject", ["Federal workforce, other"], PASSED),
+                    _bill(11042, "main subject", ["Layoffs, RIFs and hiring freezes"], REPORTED)], "meetings": [], "record": []}
+    topics.use("congress-hiring")
+    try:
+        assert render.body(dt.date(2026, 11, 16), wk).split("\n")[0].startswith("H.R. 11042, Act 11042, was ordered reported")
+        wk["bills"].pop()
+        assert render.body(dt.date(2026, 11, 16), wk).startswith("## Bills that moved")   # no hiring change: no lead line
+    finally:
+        topics.use("congress-ai")

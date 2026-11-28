@@ -202,6 +202,8 @@ FALSE_HITS = ('a "chip" that is a potato chip, "software" in an unrelated list, 
 LABEL_PRIORITY = ("Biosecurity and DNA synthesis", "Chip and compute export controls", "AI and frontier models",
                   "Critical-infrastructure cybersecurity", "Deepfakes", "AI preemption and state laws",
                   "Data centers and energy for AI", "AI in government", "Appropriations language")
+# Labels an item's first label must be in to lead (None: any label).
+LEAD_LABELS = None
 # Items whose centrality is "substantial part" may lead only if their first label is in this set (none here).
 LEAD_SUBSTANTIAL_LABELS: tuple[str, ...] = ()
 

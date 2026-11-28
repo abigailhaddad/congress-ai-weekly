@@ -139,6 +139,9 @@ def can_lead(x: dict) -> bool:
     substantial part whose first label is in LEAD_SUBSTANTIAL_LABELS (a hiring authority in a big bill)."""
     if x.get("explored_in_email"):
         return False
+    ts = x["verdict"]["topics"]
+    if active().LEAD_LABELS is not None and not (ts and ts[0] in active().LEAD_LABELS):
+        return False
     c = x["verdict"].get("centrality")
     if c == "main subject":
         return True

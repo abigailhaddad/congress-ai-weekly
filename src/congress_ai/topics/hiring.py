@@ -182,7 +182,8 @@ KEEP_RULE = ("keep: true only if the item changes, proposes to change, or substa
              "counts, even inside a large bill). Do not keep items that only mention federal employees in passing, "
              "such as a penalty that applies to \"officers and employees of the United States\", a reporting "
              "requirement on an agency, military personnel rules for service members, contractor staffing, or "
-             "state and private-sector jobs.")
+             "state and private-sector jobs. A provision that only sets or funds a number of positions (\"the Attorney "
+             "General may hire 650 investigators\") is staffing, not a hiring authority: it is at most a passing mention.")
 CENTRALITY_EXAMPLES = (
     '"main subject": the item is mainly about federal hiring or the federal workforce (a probationary-period bill, '
     'a hearing on USAJOBS, a floor speech about RIFs).\n'
@@ -201,6 +202,10 @@ LABEL_PRIORITY = ("Hiring authorities", "Schedule Policy/Career and Schedule F",
                   "Merit system, OPM and MSPB authority", "Senior Executive Service", "Security clearances",
                   "Pay and locality pay", "Telework and return to office", "Federal workforce, other",
                   "Appropriations language")
+# The lead must be a change to how the government hires: only items whose first label is one of these can lead.
+LEAD_LABELS = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Veterans' preference",
+               "Probation, removals and appeals", "Layoffs, RIFs and hiring freezes", "Hiring process and assessments",
+               "Merit system, OPM and MSPB authority", "Security clearances")
 # A hiring authority granted inside a big bill can lead even though the bill is about something else.
 LEAD_SUBSTANTIAL_LABELS = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Veterans' preference",
                            "Probation, removals and appeals", "Layoffs, RIFs and hiring freezes")
