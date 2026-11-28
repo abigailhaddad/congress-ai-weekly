@@ -129,7 +129,8 @@ def test_lead_is_newsworthy_main_subject():
     assert body.split("\n")[0] == ("[H.R. 3741](https://www.congress.gov/bill/119th-congress/house-bill/3741), Biosecurity Act "
                                    "from Rep. Kat Cammack (R-FL), was approved by the Senate Commerce, Science, and Transportation "
                                    "Committee on Nov 18. Requires critical infrastructure owners to report cyber attacks to CISA.")
-    assert "Tax Act" not in body.split("## Also mentioned")[0]
+    assert "Tax Act" not in body and "Also mentioned" not in body   # passing mentions are only in the full list
+    assert "Tax Act" in render.full_list(START, week())
 
 
 def test_no_description_no_lead_and_no_full_entry():
@@ -138,7 +139,8 @@ def test_no_description_no_lead_and_no_full_entry():
     featured, also, _ = render.select({"bills": [b], "meetings": [], "record": []})
     assert featured == [] and also == [b]
     nt = bill(5794, section="new", summary=None, has_text=False, title="A bill to ensure merit-based promotions")
-    assert "text not yet available" in render.body(START, {"bills": [nt], "meetings": [], "record": []})
+    wk = {"bills": [nt], "meetings": [], "record": []}
+    assert "5794" not in render.body(START, wk) and "5794" in render.full_list(START, wk)   # fallbacks: full list only
 
 
 def test_description_line_comes_before_quote_and_redundant_quote_dropped():
@@ -192,18 +194,15 @@ def test_failed_quote_keeps_item_out_of_the_email():
     assert featured == [] and also == [] and list_only == [b]
 
 
-# 8. Also mentioned wording
+# 8. no Also mentioned section: passing mentions and fallbacks are only in the full list
 
-def test_also_mentioned_wording():
-    wk = {"bills": [bill(1, section="new", centrality="passing mention"), bill(2, centrality="passing mention", actions=PASSED)],
-          "meetings": [], "record": []}
+def test_no_also_mentioned_section():
+    wk = {"bills": [bill(1, section="new", centrality="passing mention"), bill(2, centrality="passing mention", actions=PASSED),
+                    bill(3741, actions=REPORTED, title="Biosecurity Act")], "meetings": [], "record": []}
     body = render.body(START, wk)
-    assert "introduced Nov 17" in body and "was introduced" not in body
-    assert "Nov 19: passed the Senate with changes, 62–33" in body
-    assert "saw floor or committee action" not in body
-    b = bill(3, centrality="passing mention", actions=[{"date": "2026-11-20", "text": "Motion to proceed to consideration of measure made in Senate."}])
-    assert "Nov 20: Senate moved to take up the bill" in render.body(START, {"bills": [b], "meetings": [], "record": []})
-
+    assert "Also mentioned" not in body and "[H.R. 1]" not in body and "[H.R. 2]" not in body
+    full = render.full_list(START, wk)
+    assert "H.R. 1" in full and "H.R. 2" in full
 
 # 9. procedural and passing Record sections stay out of the email; floor text of a listed bill is deduped
 

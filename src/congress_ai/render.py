@@ -623,9 +623,7 @@ def body(start: dt.date, wk: dict) -> str:
         xs = [x for x in featured if pick(x) and x is not top]   # the lead item is not repeated below
         if xs:
             out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
-    if also:
-        out += ["## Also mentioned", "", "Items where these topics come up in passing.", ""]
-        out += [also_line(x, year, bl) for x in also] + [""]
+    # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += ["Some items that passed the keyword screen were not reviewed this week.", ""]
