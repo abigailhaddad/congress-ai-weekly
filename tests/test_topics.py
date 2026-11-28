@@ -94,3 +94,29 @@ def test_hiring_lead_must_be_about_how_the_government_hires():
         assert render.body(dt.date(2026, 11, 16), wk).startswith("## Bills that moved")   # no hiring change: no lead line
     finally:
         topics.use("congress-ai")
+
+
+def test_chips_act_is_in_scope_and_never_a_passing_mention():
+    ai = topics.get("congress-ai")
+    for t in ("funds for the CHIPS for America Fund", "the National Semiconductor Technology Center",
+              "clawback of CHIPS incentives", "the advanced manufacturing investment credit under section 48D"):
+        assert "chips_act" in ai.groups(t), t
+    ok, _ = classify.check_labels(["CHIPS Act and chip manufacturing"], "awards under the CHIPS Act for semiconductor fabs", "X")
+    assert ok == ["CHIPS Act and chip manufacturing"]
+    assert ai.PROMOTE_LABELS == ("CHIPS Act and chip manufacturing",)
+    assert "never a passing mention" in classify.system_prompt()
+
+
+def test_classify_raises_a_chips_passing_mention_to_substantial(monkeypatch):
+    from types import SimpleNamespace as NS
+    q = "Of the amounts made available, $500,000,000 shall be for the CHIPS for America Fund for semiconductor incentives."
+    item = {"id": "b1", "kind": "bill", "title": "Appropriations Act", "source": "Title. " + q,
+            "passages": [{"text": q}]}
+    verdict = NS(id="b1", keep=True, centrality="passing mention", quote=q,
+                 topics=[NS(label="CHIPS Act and chip manufacturing", confidence="high")])
+    fake = NS(stop_reason="end_turn", parsed_output=NS(verdicts=[verdict]),
+              usage=NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0))
+    monkeypatch.setattr(classify, "_call", lambda prompt: fake)
+    classify.classify([item], cap=1.0)
+    assert item["verdict"]["centrality"] == "substantial part"
+    assert item["verdict"]["centrality_claude"] == "passing mention"

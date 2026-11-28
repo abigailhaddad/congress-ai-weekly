@@ -62,6 +62,15 @@ GROUPS: dict[str, list[str]] = {
         r"supercomput\w*", r"high[- ]performance computing", r"computing (?:power|capacity|resources|infrastructure)",
         r"\bcompute\b", r"quantum", r"foreign adversar\w*", r"countr(?:y|ies) of concern",
     ],
+    # The CHIPS Act and chip manufacturing: funding, programs, guardrails, clawbacks (Abigail: "anything about the
+    # CHIPS Act we want").
+    "chips_act": [
+        r"CHIPS (?:and Science )?Act", r"(?-i:\bCHIPS\b)", r"Creating Helpful Incentives to Produce Semiconductors",
+        r"National Semiconductor Technology Center", r"\bNSTC\b", r"\bNatcast\b", r"advanced manufacturing investment credit",
+        r"section 48D", r"semiconductor manufacturing", r"chip (?:manufacturing|fabrication|plants?|fabs?)", r"\bfabs?\b",
+        r"CHIPS for America", r"CHIPS Program Office", r"clawbacks?", r"National Advanced Packaging Manufacturing Program",
+        r"Microelectronics Commons",
+    ],
     # Data centers and the electricity they need.
     "datacenters_energy": [
         r"data cent(?:er|re)s?", r"datacent(?:er|re)s?", r"hyperscale\w*", r"large[- ]loads?",
@@ -154,9 +163,16 @@ LABELS: dict[str, tuple[str, str]] = {
         r"officers?|fedramp|digital|electronic health records?|systems? acquisition"),
     "Chip and compute export controls": (
         "Export controls, licensing or enforcement for semiconductors, chipmaking equipment, advanced computing or AI "
-        "models; the Bureau of Industry and Security; supply of advanced chips. Not quantum research or general R&D.",
+        "models; the Bureau of Industry and Security; supply of advanced chips abroad. Not domestic chip manufacturing "
+        "(see the CHIPS label), quantum research or general R&D.",
         r"export|semiconductor|integrated circuits?|\bchips?\b|microelectronic|\bGPUs?\b|lithograph|entity list|"
         r"bureau of industry|computing (?:power|capacity)|\bcompute\b|supercomput|wafer|fabrication|foundr"),
+    "CHIPS Act and chip manufacturing": (
+        "The CHIPS and Science Act and domestic semiconductor manufacturing: CHIPS funding and appropriations, "
+        "incentives and the advanced manufacturing investment credit, the NSTC and Natcast, guardrails and clawbacks, "
+        "oversight of CHIPS programs, and amendments to the Act. Always at least a substantial part when present.",
+        r"CHIPS|semiconductor|\bchips?\b|\bfabs?\b|fabrication|microelectronic|48D|NSTC|Natcast|National Semiconductor|"
+        r"advanced (?:manufacturing|packaging)|clawback|foundr|wafer|integrated circuits?"),
     "Critical-infrastructure cybersecurity": (
         "Cybersecurity of networks and critical infrastructure: CISA, cyber incident reporting (CIRCIA), ransomware, "
         "attacks on telecom, grid, water, health or other systems.",
@@ -196,16 +212,21 @@ CENTRALITY_EXAMPLES = (
     '  "substantial part": a whole title, section or program, or a sustained part of a debate, is in scope inside a '
     'broader item (a cybersecurity title in a defense bill).\n'
     '  "passing mention": one line, a list entry, a definition or a funding line in an item mainly about something '
-    'else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time).')
+    'else (a data center program listed in a tax bill; "algorithms" in a social media bill about screen time). '
+    'Anything about the CHIPS and Science Act or semiconductor manufacturing incentives (funding, appropriations, '
+    'oversight, guardrails, clawbacks, the NSTC or Natcast) is at least a "substantial part", never a passing mention.')
 QUOTE_RULE = "one sentence or clause from the passages that best shows the first label applies"
 FALSE_HITS = ('a "chip" that is a potato chip, "software" in an unrelated list, "pandemic" in a tax provision, '
               'an unrelated "hack"')
 
 # Lead and order: among items with the same kind of action, these labels come first (most central to AI
 # safety first). A transparent tie-break, not a model judgment.
-LABEL_PRIORITY = ("Biosecurity and DNA synthesis", "Chip and compute export controls", "AI and frontier models",
+LABEL_PRIORITY = ("Biosecurity and DNA synthesis", "Chip and compute export controls", "CHIPS Act and chip manufacturing",
+                  "AI and frontier models",
                   "Critical-infrastructure cybersecurity", "Deepfakes", "AI preemption and state laws",
                   "Data centers and energy for AI", "AI in government", "Federal IT modernization", "Appropriations language")
+# Items with any of these labels are never a passing mention: code raises them to "substantial part".
+PROMOTE_LABELS = ("CHIPS Act and chip manufacturing",)
 # Labels an item's first label must be in to lead (None: any label).
 LEAD_LABELS = None
 # Items whose centrality is "substantial part" may lead only if their first label is in this set (none here).
@@ -213,6 +234,6 @@ LEAD_SUBSTANTIAL_LABELS: tuple[str, ...] = ()
 
 # Screen group -> label, used only to describe a group in proposals and logs.
 GROUP_LABEL = {"ai": "AI and frontier models", "gov_it": "Federal IT modernization", "cyber_ci": "Critical-infrastructure cybersecurity",
-               "chips_compute": "Chip and compute export controls", "datacenters_energy": "Data centers and energy for AI",
+               "chips_compute": "Chip and compute export controls", "chips_act": "CHIPS Act and chip manufacturing", "datacenters_energy": "Data centers and energy for AI",
                "bio": "Biosecurity and DNA synthesis", "deepfakes": "Deepfakes", "standards": "AI and frontier models",
                "preemption": "AI preemption and state laws"}

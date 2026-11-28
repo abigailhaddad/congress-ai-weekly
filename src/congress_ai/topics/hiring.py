@@ -202,6 +202,7 @@ LABEL_PRIORITY = ("Hiring authorities", "Schedule Policy/Career and Schedule F",
                   "Merit system, OPM and MSPB authority", "Senior Executive Service", "Security clearances",
                   "Pay and locality pay", "Telework and return to office", "Federal workforce, other",
                   "Appropriations language")
+PROMOTE_LABELS: tuple[str, ...] = ()
 # The lead must be a change to how the government hires: only items whose first label is one of these can lead.
 LEAD_LABELS = ("Hiring authorities", "Schedule Policy/Career and Schedule F", "Veterans' preference",
                "Probation, removals and appeals", "Layoffs, RIFs and hiring freezes", "Hiring process and assessments",

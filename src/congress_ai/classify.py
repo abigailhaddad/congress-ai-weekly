@@ -196,7 +196,11 @@ def classify(items: list[dict], cap: float = CAP_USD) -> dict:
                 accepted, rejected = check_labels(high, quote, x.get("title") or "")
                 if not accepted:   # no high-confidence label the quote supports: try Claude's low-confidence ones
                     accepted, _ = check_labels(low, quote, x.get("title") or "")
-                x["verdict"] = {"status": "kept", "topics": accepted, "centrality": v.centrality,
+                centrality = v.centrality
+                if centrality == "passing mention" and set(accepted) & set(active().PROMOTE_LABELS):
+                    centrality = "substantial part"          # e.g. anything about the CHIPS Act (topics/ai.py)
+                x["verdict"] = {"status": "kept", "topics": accepted, "centrality": centrality,
+                                "centrality_claude": v.centrality,
                                 "quote": quote, "quote_from": "claude" if ok else "screen", "claude_quote": v.quote,
                                 "labels_claude": [f"{t.label} ({t.confidence})" for t in v.topics],
                                 "labels_dropped": rejected + low}
