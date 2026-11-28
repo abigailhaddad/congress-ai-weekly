@@ -161,6 +161,31 @@ def test_failed_description_gets_one_retry_with_the_reason(monkeypatch):
     assert item["verdict"]["summary"] is None and res["description_retry"]["still_failed"] == 1
 
 
+def test_item_claude_skipped_is_asked_about_once_more(monkeypatch):
+    from types import SimpleNamespace as NS
+    topics.use("congress-ai")
+    usage = NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0)
+    items = [{"id": f"b{i}", "kind": "bill", "title": f"Act {i}", "source": f"Act {i}. Unrelated text {i}.",
+              "passages": [{"text": f"Unrelated text {i}."}]} for i in (1, 2)]
+    def answer(ids):
+        return NS(stop_reason="end_turn", usage=usage,
+                  parsed_output=NS(verdicts=[NS(id=i, keep=False, centrality=None, quote="", what_it_does="", topics=[])
+                                             for i in ids]))
+    prompts = []
+    replies = iter([answer(["b1"]), answer(["b2"])])          # first pass skips b2; the second answers it
+    monkeypatch.setattr(classify, "_call", lambda p: (prompts.append(p), next(replies))[1])
+    res = classify.classify(items, cap=1.0)
+    assert [x["verdict"]["status"] for x in items] == ["dropped", "dropped"]
+    assert len(prompts) == 2 and "b2" in prompts[1] and "Act 1" not in prompts[1]
+    assert any("asked again: b2" in p for p in res["problems"])
+    replies = iter([answer(["b1"]), answer([])])              # skipped twice: stays unreviewed, no third call
+    for x in items:
+        x.pop("verdict")
+    prompts.clear()
+    classify.classify(items, cap=1.0)
+    assert items[1]["verdict"]["status"] == "unreviewed" and len(prompts) == 2
+
+
 def test_biosecurity_label_excludes_general_public_health():
     topics.use("congress-ai")
     flu = "Strategies that increase seasonal influenza vaccination rates will also improve pandemic readiness."

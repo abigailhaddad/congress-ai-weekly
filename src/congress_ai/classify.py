@@ -225,14 +225,14 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
     spend = Spend(cap)
     problems = []
     batch = active().BATCH
-    for i in range(0, len(items), batch):
-        chunk = items[i:i + batch]
+
+    def run(chunk: list[dict]) -> None:
         prompt = "\n\n".join(item_prompt(x) for x in chunk)
         if spend.usd + spend.estimate(prompt) > cap:
             for x in chunk:
                 x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": f"weekly cap ${cap:.2f} reached"}
-            continue
+            return
         try:
             r = _call(prompt)
         except Exception as exc:  # noqa: BLE001 - recorded; the items show as not reviewed
@@ -240,7 +240,7 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
             for x in chunk:
                 x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": "model call failed"}
-            continue
+            return
         spend.add(r.usage)
         got = {}
         if r.stop_reason != "refusal" and r.parsed_output is not None:
@@ -278,7 +278,19 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                 x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
                 if v.what_it_does and not ok_s:
                     x["verdict"]["summary_problem"] = why_s
+
+    for i in range(0, len(items), batch):
+        run(items[i:i + batch])
         print(f"classified {min(i + batch, len(items))}/{len(items)}  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
+    # Claude now and then answers for every item in a batch but one; ask once more about just those, so one skipped
+    # item doesn't leave the week unreviewed (which turns a send into a draft)
+    missed = [x for x in items if x.get("verdict", {}).get("why") == "no verdict returned for this item"]
+    if missed:
+        problems.append(f"no verdict for {len(missed)} item(s) on the first pass: asked again: "
+                        + ", ".join(x["id"] for x in missed))
+        for i in range(0, len(missed), batch):
+            run(missed[i:i + batch])
+        print(f"re-asked {len(missed)} skipped item(s)  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
     retry = retry_descriptions([x for x in items if x.get("verdict", {}).get("summary_problem")], spend, problems)
     return {"spend": spend.as_dict(), "problems": problems, "description_retry": retry}
 
