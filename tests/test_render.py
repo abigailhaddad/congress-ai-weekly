@@ -283,3 +283,14 @@ def test_example_edition_post_for_the_hub(tmp_path):
     assert text.startswith('---\ntopic: "AI safety in Congress"\nslug: congress-ai\nweek: 2026-11-16\nsubject: "AI safety in Congress: week of Nov 16–22"')
     assert text.split("---\n", 2)[2].startswith(note)
     assert "[Example]" not in text.split("---\n", 2)[1]   # the hub refuses subjects starting with [Example]
+
+
+
+def test_publish_example_uses_the_approved_draft_exactly():
+    from congress_ai import run
+    drafts = [{"subject": "[Example] AI safety in Congress: week of Nov 16–22", "body": "Approved body.", "status": "draft"}]
+    assert run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: drafts) == \
+        ("AI safety in Congress: week of Nov 16–22", "Approved body.")
+    import pytest
+    with pytest.raises(SystemExit):
+        run.approved_example("AI safety in Congress", START, finder=lambda tag, ed: [])

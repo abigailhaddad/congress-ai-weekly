@@ -149,6 +149,8 @@ def main(argv=None) -> int:
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
     ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="with --publish-example: build the week afresh instead of using the approved Buttondown draft")
     ap.add_argument("--publish-example", action="store_true",
                     help="write this week's email to posts/<topic>/<week>.md for the hub, with a note that it is an "
                          "example edition; emails no one (implies --mode dry-run). Only after Abigail approves it.")
@@ -157,6 +159,15 @@ def main(argv=None) -> int:
         ap.error("--preview-to needs --mode draft")
     if a.publish_example and (a.mode != "dry-run" or a.example or a.preview_to):
         ap.error("--publish-example only writes posts/; use it with --mode dry-run and without --example/--preview-to")
+    if a.publish_example and not a.rebuild:
+        # Publish exactly the example Abigail approved: the Buttondown draft for edition <week>-example (read only).
+        t = topics.use(a.topic)
+        start_ = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
+        subject, body = approved_example(t.TAG, start_)
+        from . import posts
+        p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start_), subject, example_note(start_) + "\n\n" + body)
+        print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {start_}-example"}))
+        return 0
     as_of = dt.datetime.fromisoformat(a.as_of.replace("Z", "+00:00")) if a.as_of else dt.datetime.now(dt.timezone.utc)
     if as_of.tzinfo is None:
         as_of = as_of.replace(tzinfo=dt.timezone.utc)
@@ -225,6 +236,18 @@ def main(argv=None) -> int:
             p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
             print(json.dumps({"post": str(p)}))
     return 0
+
+
+def approved_example(tag: str, start: dt.date, finder=None) -> tuple[str, str]:
+    """Subject (without '[Example] ') and body of the example draft for this week, read from Buttondown.
+    Exactly one must exist; nothing is guessed."""
+    if finder is None:
+        from topic_mail.core import find_edition as finder
+    found = finder(tag, f"{start}-example")
+    if len(found) != 1:
+        raise SystemExit(f"expected one Buttondown example draft for {tag} {start}, found {len(found)}")
+    e = found[0]
+    return re.sub(r"^\[Example\]\s*", "", e.get("subject") or ""), e.get("body") or ""
 
 
 def example_note(start: dt.date) -> str:
