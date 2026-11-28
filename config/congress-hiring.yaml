@@ -1,11 +1,11 @@
-# Federal hiring in Congress: everything the model is told and allowed, for the weekly email (congress-hiring).
+# Federal workforce in Congress: everything the model is told and allowed, for the weekly email (congress-hiring).
 # The keyword screen and exploration terms are in src/congress_ai/topics/hiring.py. Code reads this file at run time; edit it here.
 # prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
 #   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
 # promote_labels: items with these labels are never a passing mention.
 slug: congress-hiring
-tag: Federal hiring in Congress
+tag: Federal workforce in Congress
 schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low

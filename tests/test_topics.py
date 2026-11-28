@@ -5,7 +5,7 @@ from congress_ai import classify, explore, render, topics
 
 def test_two_topics_share_the_pipeline_with_their_own_config():
     ai, hi = topics.get("congress-ai"), topics.get("congress-hiring")
-    assert ai.TAG == "AI safety in Congress" and hi.TAG == "Federal hiring in Congress"
+    assert ai.TAG == "AI safety in Congress" and hi.TAG == "Federal workforce in Congress"
     assert set(ai.LABELS) & set(hi.LABELS) == {"Appropriations language"}
     for t in (ai, hi):
         assert set(t.LABEL_PRIORITY) == set(t.LABELS)
