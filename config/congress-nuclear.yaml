@@ -1,0 +1,84 @@
+# Nuclear energy in Congress: everything the model is told and allowed, for the weekly email (congress-nuclear).
+# Not on the Tuesday schedule: .github/workflows/weekly.yml runs it only when dispatched by hand, until it is added there.
+# The keyword screen and exploration terms are in src/congress_ai/topics/nuclear.py. Code reads this file at run time; edit it here.
+# prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
+# labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
+#   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
+# promote_labels: items with these labels are never a passing mention.
+slug: congress-nuclear
+tag: Nuclear energy in Congress
+schedule: Tuesdays 21:00 UTC, once added to the workflow schedule
+model: claude-opus-5-5
+effort: low
+cap_usd_per_week: 3.0
+batch_size: 8
+scope: a weekly email for readers who follow nuclear energy, on what Congress did about civilian nuclear power (reactor licensing and the Nuclear Regulatory Commission, advanced and small modular reactors, uranium, enrichment and fuel, spent fuel and waste, fusion energy, and the Department of Energy's nuclear energy programs)
+keep_rule: 'keep: true only if the item changes, proposes to change, funds, or substantively discusses civilian nuclear energy: power reactors and their licensing, the Nuclear Regulatory Commission, nuclear fuel and enrichment for power reactors, spent fuel and waste, fusion energy, or the Department of Energy''s nuclear energy programs. Do not keep items only about nuclear weapons, the stockpile, the National Nuclear Security Administration''s weapons work, naval reactors, nonproliferation or arms control, medical isotopes or radiation medicine, nuclear testing, or cleanup of old weapons sites; or items that name nuclear only in a list of energy sources (a passing mention at most). A bill on uranium or enrichment counts when it is about fuel for power reactors.'
+centrality_examples: |-
+  "main subject": the item is mainly about civilian nuclear energy (an enrichment bill, a hearing on advanced reactor licensing, a floor speech about Yucca Mountain).
+    "substantial part": a section of a broader bill changes nuclear licensing, fuel or programs (an NRC fee section in an energy package; a fusion program in a science bill).
+    "passing mention": a line in an item mainly about something else ("nuclear" in a list of clean energy sources eligible for a credit).
+summary_focus: for civilian nuclear energy
+quote_rule: one sentence or clause from the passages that best shows the first label applies
+false_hits: 'nuclear weapons and the stockpile, naval reactors, medical isotopes, nonproliferation and sanctions, "fusion" in a data-fusion or fusion-center sense, "nuclear" in a list of energy sources'
+labels:
+- name: Reactor licensing and the NRC
+  definition: Licensing and oversight of power reactors by the Nuclear Regulatory Commission, including construction permits, combined licenses, design approvals, license renewals, NRC rules, fees, staffing and organization.
+  quote_must_match: Nuclear Regulatory Commission|\bNRC\b|licens|permit|design (?:certification|approval)|Commission
+- name: Advanced reactors
+  definition: Advanced, small modular and micro reactors, their demonstration, deployment and siting, including reactors at federal or defense sites and ADVANCE Act implementation.
+  quote_must_match: advanced (?:nuclear )?reactor|small modular|microreactor|\bSMR|reactor|ADVANCE Act|demonstration
+- name: Fuel cycle and enrichment
+  definition: Uranium mining and conversion, enrichment, HALEU, fuel fabrication, reprocessing and recycling, and bans or limits on imported fuel, when the fuel is for power reactors.
+  quote_must_match: uranium|enrich|HALEU|high-assay|fuel|conversion|reprocess|recycl
+- name: Spent fuel and waste
+  definition: Spent nuclear fuel storage and disposal, the Nuclear Waste Policy Act, Yucca Mountain, interim storage and decommissioning of power plants.
+  quote_must_match: spent (?:nuclear )?fuel|waste|Yucca|storage|disposal|repository|decommission|canister|cask
+- name: Fusion
+  definition: Fusion energy research, development, demonstration and regulation.
+  quote_must_match: fusion
+- name: DOE nuclear energy programs
+  definition: The Department of Energy's Office of Nuclear Energy and its programs, national laboratory reactor work and nuclear workforce programs.
+  quote_must_match: Department of Energy|Secretary|Office of Nuclear Energy|national laborator|program|nuclear energy
+- name: Nuclear, other
+  definition: Another change to civilian nuclear energy policy that none of the labels above fits.
+  quote_must_match: nuclear|reactor|uranium|radioactive|fusion
+- name: Appropriations language
+  definition: Spending bills or continuing resolutions that fund or restrict civilian nuclear energy work.
+  quote_must_match: appropriation|continuing
+label_priority:
+- Reactor licensing and the NRC
+- Advanced reactors
+- Fuel cycle and enrichment
+- Spent fuel and waste
+- Fusion
+- DOE nuclear energy programs
+- Nuclear, other
+- Appropriations language
+lead_labels:
+- Reactor licensing and the NRC
+- Advanced reactors
+- Fuel cycle and enrichment
+- Spent fuel and waste
+- Fusion
+- DOE nuclear energy programs
+lead_substantial_labels:
+- Reactor licensing and the NRC
+- Advanced reactors
+- Fuel cycle and enrichment
+promote_labels: []
+prompt: |-
+  You screen items from the U.S. Congress for {scope}. The topics in scope, and the only labels you may use:
+  {labels}
+
+  Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({false_hits}).
+
+  For each item:
+  - {keep_rule}
+  - centrality: how much of the item is about the in-scope topics.
+    {centrality_examples}
+  - topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
+  - what_it_does: one plain-English sentence of at most 25 words saying what the item does {summary_focus}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
+  - quote: copy, character for character, {quote_rule}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
+
+  Return one verdict per item id, in the order given.

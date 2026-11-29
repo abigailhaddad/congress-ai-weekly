@@ -1,0 +1,89 @@
+# Permitting reform in Congress: everything the model is told and allowed, for the weekly email (congress-permitting).
+# Not on the Tuesday schedule: .github/workflows/weekly.yml runs it only when dispatched by hand, until it is added there.
+# The keyword screen and exploration terms are in src/congress_ai/topics/permitting.py. Code reads this file at run time; edit it here.
+# prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
+# labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
+#   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
+# promote_labels: items with these labels are never a passing mention.
+slug: congress-permitting
+tag: Permitting reform in Congress
+schedule: Tuesdays 21:00 UTC, once added to the workflow schedule
+model: claude-opus-5-5
+effort: low
+cap_usd_per_week: 3.0
+batch_size: 8
+scope: a weekly email for readers who follow federal permitting closely, on what Congress did that changes how federal environmental review and permitting work (the National Environmental Policy Act, FAST-41 and the Permitting Council, deadlines and page limits, categorical exclusions written into law, judicial review of permits, and the Clean Water Act, Endangered Species Act and historic-preservation reviews)
+keep_rule: 'keep: true only if the item changes, proposes to change, or substantively discusses how federal environmental review or permitting works, for all projects or for a type of project (transmission, pipelines, mining, broadband, forest management and so on). A new categorical exclusion, exemption from NEPA, deadline, page limit or limit on lawsuits written into the bill counts, even inside a large bill. Do not keep: the standard sentence that applies existing review to one project ("... is categorically excluded from the requirements of ..." or "nothing in this Act exempts ... from the National Environmental Policy Act") on a land conveyance, land exchange, renaming, water project or boundary change; a bill that only funds, orders or names an environmental assessment or impact statement for one project; state environmental review laws; or a passing reference to NEPA in a list of laws that still apply.'
+centrality_examples: |-
+  "main subject": the item is mainly about environmental review or permitting (a NEPA reform bill, a hearing on permitting delays, a floor speech about the Permitting Council).
+    "substantial part": a section of a broader bill changes review or permitting rules (a categorical exclusion for wildfire projects in a forestry bill; a deadline for transmission permits in an energy bill). Treat any section that exempts a type of action from NEPA or limits lawsuits over permits as at least a substantial part.
+    "passing mention": a line in an item mainly about something else (a land conveyance that says existing environmental review still applies).
+summary_focus: for federal environmental review and permitting
+quote_rule: one sentence or clause from the passages that best shows the first label applies. For a section that creates a categorical exclusion, exemption, deadline or lawsuit limit, quote the words that create it
+false_hits: 'the standard sentence that one land conveyance or water project "is categorically excluded" or still needs review under NEPA, an environmental assessment named for one project, a state environmental review law, "permit" in a hunting, parking or visa permit'
+labels:
+- name: Comprehensive permitting bills
+  definition: Bills, hearings or speeches about the permitting process as a whole, across many kinds of projects (permitting reform packages, NEPA rewrites, the Permitting Council's reach).
+  quote_must_match: permit|environmental review|National Environmental Policy Act|NEPA
+- name: NEPA exemptions and categorical exclusions in law
+  definition: A new or changed categorical exclusion, an exemption from NEPA, or a rule that an action is not a major Federal action, written into law for a type of action. Not the standard sentence on one land conveyance or project.
+  quote_must_match: shall not (?:be considered|constitute|apply)|categorical(?:ly)? exclu|exempt|notwithstanding|major Federal action|not (?:be )?subject to
+- name: Deadlines and page limits
+  definition: Deadlines for environmental reviews or permit decisions, page limits on environmental documents, and timelines agencies must meet.
+  quote_must_match: deadline|not later than|page|days|years?|timeline|time limit
+- name: Judicial review and litigation limits
+  definition: Statutes of limitations, who may sue and when, standing, remedies such as vacatur or injunctions, and court review of permits and environmental reviews.
+  quote_must_match: judicial review|statute of limitations|claim|court|vacat|injunct|standing|lawsuit|litigation|action (?:for|seeking)
+- name: FAST-41 and the Permitting Council
+  definition: FAST-41, the Federal Permitting Improvement Steering Council, covered projects and the Permitting Dashboard.
+  quote_must_match: FAST-41|FAST Act|Permitting Council|Permitting Improvement|4370m|covered project|Dashboard
+- name: Water, wildlife and historic review
+  definition: Clean Water Act section 401 and 404 permits and water quality certification, Endangered Species Act section 7 consultation, and National Historic Preservation Act section 106 review, as permitting steps.
+  quote_must_match: Clean Water Act|Water Pollution Control|404|401|water quality certification|Endangered Species|consultation|section 106|historic
+- name: Sector permitting
+  definition: Permitting or siting rules for one sector across many projects (transmission lines, pipelines, broadband, mining, geothermal, nuclear, hydropower, forest management).
+  quote_must_match: transmission|pipeline|broadband|mining|mineral|geothermal|nuclear|hydro|forest|wildfire|energy|siting|right-of-way
+- name: Permitting, other
+  definition: Another change to federal environmental review or permitting that none of the labels above fits.
+  quote_must_match: permit|review|environmental|approval|authorization
+- name: Appropriations language
+  definition: Spending bills or continuing resolutions that fund or restrict environmental review or permitting work.
+  quote_must_match: appropriation|continuing
+label_priority:
+- Comprehensive permitting bills
+- NEPA exemptions and categorical exclusions in law
+- Judicial review and litigation limits
+- Deadlines and page limits
+- FAST-41 and the Permitting Council
+- Water, wildlife and historic review
+- Sector permitting
+- Permitting, other
+- Appropriations language
+lead_labels:
+- Comprehensive permitting bills
+- NEPA exemptions and categorical exclusions in law
+- Judicial review and litigation limits
+- Deadlines and page limits
+- FAST-41 and the Permitting Council
+- Water, wildlife and historic review
+- Sector permitting
+lead_substantial_labels:
+- NEPA exemptions and categorical exclusions in law
+- Judicial review and litigation limits
+- Deadlines and page limits
+promote_labels: []
+prompt: |-
+  You screen items from the U.S. Congress for {scope}. The topics in scope, and the only labels you may use:
+  {labels}
+
+  Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({false_hits}).
+
+  For each item:
+  - {keep_rule}
+  - centrality: how much of the item is about the in-scope topics.
+    {centrality_examples}
+  - topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
+  - what_it_does: one plain-English sentence of at most 25 words saying what the item does {summary_focus}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
+  - quote: copy, character for character, {quote_rule}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
+
+  Return one verdict per item id, in the order given.

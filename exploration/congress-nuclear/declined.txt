@@ -1,0 +1,1 @@
+# Exploration terms or phrases never to propose again, one per line.
