@@ -28,7 +28,9 @@ GROUPS: dict[str, list[str]] = {
     # construction ("shall not be construed to affect ... the National Environmental Policy Act"), so it counts only
     # with words that change or exempt from review in the same stretch of text, or as a numbered section of the Act.
     "nepa": [
-        r"(?-i:\bNEPA\b(?! [A-Z]{2,}))",   # not a surname in an all-caps nominations list ("NEPA PATRICK A.")
+        # not a surname in an all-caps nominations list ("JASON T. NEPA\nPATRICK A. NORTHAM"), but still in all-caps
+        # section headings in bill text ("NEPA REVIEW.")
+        r"(?-i:(?<![A-Z]\.\s)\bNEPA\b(?!\s+[A-Z]{2,}\s+[A-Z]\.))",
         r"National Environmental Policy Act(?s:.{0,250}?)(?:shall not apply|does not apply|not (?:be )?subject to|exempt\w*|waiv\w*|is amended|are amended|categorical|deadline|page limit|judicial review|statute of limitations|streamlin\w*|reform\w*|rollbacks?|expedit\w*|shall not be considered|major Federal action)",
         r"(?:shall not apply|does not apply|not (?:be )?subject to|exempt\w*|waiv\w*|categorical\w*|shall not be considered|reform\w*|rollbacks?|streamlin\w*)(?s:.{0,250}?)National Environmental Policy Act",
         r"sections? \d+[A-Za-z]?(?:\([^)]{1,5}\))* of the National Environmental Policy Act", r"\b42 U\.?\s?S\.?\s?C\.? 43(?:3[2-9]|4\d)\w*\b",

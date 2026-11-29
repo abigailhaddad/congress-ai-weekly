@@ -236,6 +236,7 @@ def test_permitting_screen_skips_boilerplate_review_language():
         "Environmental Policy Act of 1969 ( 42 U.S.C. 4321 et seq. )",
         "the Secretary shall complete an environmental assessment of the proposed visitor center",
         "NOMINATIONS IN THE ARMY: NEPA PATRICK A.",
+        "ANTONIO M. NARVAES\nJASON T. NEPA\nPATRICK A. NORTHAM",   # the Record's nominations list, 2026-11-10
     ):
         assert not pe.groups(s), s
 
@@ -248,6 +249,7 @@ def test_permitting_screen_catches_changes_to_review():
                                "of the National Environmental Policy Act of 1969")
     # the Record breaks lines mid-phrase
     assert "nepa" in pe.groups("shall not apply to the National\nEnvironmental Policy Act")
+    assert "nepa" in pe.groups("SEC. 4. NEPA REVIEW.")   # bill text's section headings are in capitals
     assert "process" in pe.groups("We need permitting reform that works.")
     assert "judicial" in pe.groups("the only remedy the court may order is to remand, without vacatur of the authorization")
 
