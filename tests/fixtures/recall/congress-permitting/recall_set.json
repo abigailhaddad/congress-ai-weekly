@@ -1,0 +1,74 @@
+[
+ {
+  "id": "119-hr-2347",
+  "kind": "bill",
+  "title": "Survivor Justice Tax Prevention Act",
+  "text_file": "BILLS-119hr2347eas.txt.gz",
+  "why": "Comprehensive permitting bills: the Senate's permitting package, passed Nov 19, 2026 as an amendment to H.R. 2347",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/2347",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-5653",
+  "kind": "bill",
+  "title": "Bipartisan American Affordability and Jobs Act of 2026",
+  "text_file": "BILLS-119s5653is.txt.gz",
+  "why": "Comprehensive permitting bills: Bipartisan American Affordability and Jobs Act of 2026 as introduced",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5653",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-5588",
+  "kind": "bill",
+  "title": "Ecological Restoration Project Permitting Act of 2026",
+  "text_file": "BILLS-119s5588is.txt.gz",
+  "why": "Sector permitting: Ecological Restoration Project Permitting Act of 2026",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5588",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-10989",
+  "kind": "bill",
+  "title": "Smart Transmission Line Placement Act",
+  "text_file": "BILLS-119hr10989ih.txt.gz",
+  "why": "NEPA exemptions and categorical exclusions in law: a categorical exclusion for grid capacity work",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/10989",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-140",
+  "kind": "bill",
+  "title": "Wildfire Prevention Act of 2026",
+  "text_file": "BILLS-119s140rs.txt.gz",
+  "why": "NEPA exemptions and categorical exclusions in law: a categorical exclusion for hazard trees",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/140",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-10952",
+  "kind": "bill",
+  "title": "Health Forests Incentives Act of 2026",
+  "text_file": "BILLS-119hr10952ih.txt.gz",
+  "why": "NEPA exemptions and categorical exclusions in law: fireshed areas not subject to NEPA",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/10952",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-3493",
+  "kind": "bill",
+  "title": "S. 3493, Carson City Public Land Correction Act",
+  "text_file": "BILLS-119s3493es.txt.gz",
+  "why": "NOT in scope: a land conveyance whose only NEPA language is who pays the costs of compliance.",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3493",
+  "expect": "negative"
+ },
+ {
+  "id": "119-hr-9612",
+  "kind": "bill",
+  "title": "American Enrichment Deployment Act",
+  "text_file": "BILLS-119hr9612eh.txt.gz",
+  "why": "NOT in scope: an enrichment licensing bill whose only NEPA language is a rule of construction.",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/9612",
+  "expect": "negative"
+ }
+]
