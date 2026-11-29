@@ -221,3 +221,58 @@ def test_known_upcoming_hearings_pass_the_ai_screen():
     for title in ("Defend, Detect, Disclose: Responding to AI-Enabled Cyber Incidents",
                   "Oversight hearings to examine United States export controls."):
         assert ai.groups(title), title
+
+
+def test_permitting_screen_skips_boilerplate_review_language():
+    pe = topics.get("congress-permitting")
+    for s in (
+        # HUD's environmental-review boilerplate in housing bills
+        "related activities shall be subject to regulations equivalent or substantially similar to the regulations "
+        "entitled, (i) categorical exclusions not subject to section 58.5 and (ii) categorical exclusions not subject",
+        # who pays for review on a land conveyance
+        "the costs of compliance with— (i) the National Environmental Policy Act of 1969 ( 42 U.S.C. 4321 et seq. );",
+        # a rule of construction
+        "None of the amendments made by this Act shall be construed to affect— (1) the applicability of the National "
+        "Environmental Policy Act of 1969 ( 42 U.S.C. 4321 et seq. )",
+        "the Secretary shall complete an environmental assessment of the proposed visitor center",
+        "NOMINATIONS IN THE ARMY: NEPA PATRICK A.",
+        "ANTONIO M. NARVAES\nJASON T. NEPA\nPATRICK A. NORTHAM",   # the Record's nominations list, 2026-11-10
+    ):
+        assert not pe.groups(s), s
+
+
+def test_permitting_screen_catches_changes_to_review():
+    pe = topics.get("congress-permitting")
+    assert "nepa" in pe.groups("High-priority hazard tree activities are a category of activities designated as being "
+                               "categorically excluded from the preparation of an environmental assessment")
+    assert "nepa" in pe.groups("The designation of fireshed management areas shall not be subject to the requirements "
+                               "of the National Environmental Policy Act of 1969")
+    # the Record breaks lines mid-phrase
+    assert "nepa" in pe.groups("shall not apply to the National\nEnvironmental Policy Act")
+    assert "nepa" in pe.groups("SEC. 4. NEPA REVIEW.")   # bill text's section headings are in capitals
+    assert "process" in pe.groups("We need permitting reform that works.")
+    assert "judicial" in pe.groups("the only remedy the court may order is to remand, without vacatur of the authorization")
+
+
+def test_nuclear_screen_skips_weapons_and_civil_rights_citations():
+    nu = topics.get("congress-nuclear")
+    for s in ("title VI of the Civil Rights Act of 1964 ( 42 U.S.C. 2000d et seq. )",
+              "the release of any nuclear energy from fission processes",
+              "such as dams, energy generation and distribution facilities, nuclear power plants, and transportation networks",
+              "stockpile stewardship at the National Nuclear Security Administration",
+              "the supply of molybdenum-99 for medical isotopes"):
+        assert not nu.groups(s), s
+    assert "reactors" in nu.groups("Section 189 of the Atomic Energy Act of 1954 ( 42 U.S.C. 2239 ) is amended")
+    assert "reactors" in nu.groups("the Nuclear\nRegulatory Commission shall")
+    assert "fuel" in nu.groups("high-assay low-enriched uranium")
+    assert "fusion" in nu.groups("a fusion pilot plant")
+
+
+def test_new_topics_have_their_own_config_and_never_lead_on_other():
+    for slug in ("congress-permitting", "congress-nuclear"):
+        t = topics.get(slug)
+        assert set(t.LABEL_PRIORITY) == set(t.LABELS) and set(t.GROUP_LABEL.values()) <= set(t.LABELS)
+        assert not any(l.endswith(", other") for l in t.LEAD_LABELS)
+        assert set(t.LEAD_SUBSTANTIAL_LABELS) <= set(t.LEAD_LABELS)
+    assert "categorically excluded" in topics.get("congress-permitting").KEEP_RULE
+    assert "medical isotopes" in topics.get("congress-nuclear").KEEP_RULE

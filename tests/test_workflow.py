@@ -1,4 +1,5 @@
 """The Tuesday schedule runs both topics, each in its own concurrency queue."""
+import re
 from pathlib import Path
 
 import yaml
@@ -53,3 +54,15 @@ def test_manual_send_saves_state_so_a_held_week_can_be_resent():
     run = WF["jobs"]["week"]["steps"][[s.get("name") for s in WF["jobs"]["week"]["steps"]].index("Build the week")]["run"]
     assert 'if [ "${{ inputs.mode }}" = "send" ]; then ARGS+=(--save-state); fi' in run
     assert run.count("--save-state") == 2   # scheduled runs, manual sends; never example or publish-example
+
+
+def test_new_topics_run_only_by_hand_until_added_to_the_schedule():
+    # SEND_ENABLED is one repository variable for every topic, so a slug in the schedule list would send
+    job = WF["jobs"]["week"]
+    matrix = job["strategy"]["matrix"]["topic"]
+    schedule_list = re.search(r"== 'schedule' && '(\[[^']*\])'", matrix).group(1)
+    assert schedule_list == '["congress-ai","congress-workforce"]'
+    on = WF[True] if True in WF else WF["on"]
+    options = on["workflow_dispatch"]["inputs"]["topic"]["options"]
+    for slug in ("congress-permitting", "congress-nuclear"):
+        assert slug not in schedule_list and slug in options

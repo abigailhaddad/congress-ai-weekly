@@ -1,6 +1,6 @@
 """Topics: one module per email, sharing the whole pipeline.
 
-A topic has two files (the words both topics share are in config/text.yaml, read here as TEXT):
+A topic has two files (the words all topics share are in config/text.yaml, read here as TEXT):
 - topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
 - config/<slug>.yaml: the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
   label set (definitions and the regex each label's quote must match), label priority and the lead rules.
@@ -17,9 +17,10 @@ import yaml
 from pathlib import Path
 from types import ModuleType
 
-from . import ai, hiring
+from . import ai, hiring, nuclear, permitting
 
-MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring)}
+# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml.
+MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear)}
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one place the repo URL is written
 CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"

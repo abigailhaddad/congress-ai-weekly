@@ -22,3 +22,11 @@ def test_readme_links_the_site_pages():
         assert f"https://data-stories.abigailhaddad.com/{slug}/" in README
         assert f"https://data-stories.abigailhaddad.com/{slug}/#how" in README
     assert "huggingface.co" not in README   # this repo has no dataset
+
+
+def test_readme_links_the_topics_not_yet_sent():
+    # not on the hub until launched: the README links their methods page, screen and settings in this repo
+    for slug, screen in (("congress-permitting", "permitting"), ("congress-nuclear", "nuclear")):
+        assert f"/methods/{slug}.md" in README and f"/config/{slug}.yaml" in README
+        assert f"/src/congress_ai/topics/{screen}.py" in README
+        assert f"https://data-stories.abigailhaddad.com/{slug}/" not in README

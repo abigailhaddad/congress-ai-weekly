@@ -1,0 +1,83 @@
+[
+ {
+  "id": "119-hr-9612",
+  "kind": "bill",
+  "title": "American Enrichment Deployment Act",
+  "text_file": "BILLS-119hr9612rfs.txt.gz",
+  "why": "Fuel cycle and enrichment: American Enrichment Deployment Act",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/9612",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-5549",
+  "kind": "bill",
+  "title": "Efficient Nuclear Licensing Hearings Act",
+  "text_file": "BILLS-119hr5549rfs.txt.gz",
+  "why": "Reactor licensing and the NRC: Efficient Nuclear Licensing Hearings Act",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/5549",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-3978",
+  "kind": "bill",
+  "title": "Nuclear REFUEL Act of 2025",
+  "text_file": "BILLS-119hr3978pcs.txt.gz",
+  "why": "Fuel cycle and enrichment: Nuclear REFUEL Act (reprocessing)",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/3978",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-11063",
+  "kind": "bill",
+  "title": "100 Year Canister Life Act",
+  "text_file": "BILLS-119hr11063ih.txt.gz",
+  "why": "Spent fuel and waste: 100 Year Canister Life Act",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11063",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-6709",
+  "kind": "bill",
+  "title": "Office of Fusion Act of 2025",
+  "text_file": "BILLS-119hr6709ih.txt.gz",
+  "why": "Fusion: Office of Fusion Act of 2025",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/6709",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-6613",
+  "kind": "bill",
+  "title": "Nuclear Plant Decommissioning Act of 2025",
+  "text_file": "BILLS-119hr6613ih.txt.gz",
+  "why": "Spent fuel and waste: Nuclear Plant Decommissioning Act of 2025",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/6613",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-5951",
+  "kind": "bill",
+  "title": "No Nuclear Testing Without Approval Act",
+  "text_file": "BILLS-119hr5951ih.txt.gz",
+  "why": "NOT in scope: nuclear weapons testing.",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/5951",
+  "expect": "negative"
+ },
+ {
+  "id": "119-s-2176",
+  "kind": "bill",
+  "title": "NNSA Infrastructure Improvements Act of 2025",
+  "text_file": "BILLS-119s2176is.txt.gz",
+  "why": "NOT in scope: NNSA weapons-complex infrastructure.",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/2176",
+  "expect": "negative"
+ },
+ {
+  "id": "119-hr-10924",
+  "kind": "bill",
+  "title": "Medicare for America Act of 2026",
+  "text_file": "BILLS-119hr10924ih.txt.gz",
+  "why": "NOT in scope: a health bill citing the Civil Rights Act at 42 U.S.C. 2000d.",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/10924",
+  "expect": "negative"
+ }
+]
