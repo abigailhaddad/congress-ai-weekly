@@ -579,7 +579,7 @@ def full_list(start: dt.date, wk: dict) -> str:
                   key=order_key)
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     F = TEXT["full_list"]
-    out = [F["title"].format(tag=active().TAG, week=week_label(start), year=year), "",
+    out = [F["title"].format(name=active().NAME, week=week_label(start), year=year), "",
            F["intro"].format(how=active().site + "#how"), ""]
     for x in kept:
         q = x["verdict"].get("quote")
@@ -605,4 +605,4 @@ def full_list(start: dt.date, wk: dict) -> str:
 
 
 def subject(start: dt.date) -> str:
-    return TEXT["subject"].format(tag=active().TAG, week=week_label(start))
+    return TEXT["subject"].format(name=active().NAME, week=week_label(start))

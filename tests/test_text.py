@@ -37,10 +37,39 @@ def leaves(d: dict, path=()):
 
 def test_topic_name_is_only_in_its_config():
     for slug in topics.MODULES:
-        tag = topics.get(slug).TAG
-        assert tag not in TEXT_YAML
-        for p, text in CODE.items():
-            assert tag not in text, f"{p.name} names the topic {tag!r}; it belongs only in config/{slug}.yaml"
+        t = topics.get(slug)
+        for name in (t.NAME, t.TAG, *t.FORMER_TAGS):
+            assert name not in TEXT_YAML
+            for p, text in CODE.items():
+                assert name not in text, f"{p.name} names the topic {name!r}; it belongs only in config/{slug}.yaml"
+
+
+def test_readers_see_the_name_and_buttondown_gets_the_tag():
+    # the tag ("AI: Congress") is for Buttondown and the hub's posts/ front matter; subject lines and headings
+    # keep the readable name ("AI news in Congress")
+    import datetime as dt
+    from congress_ai import render
+    start = dt.date(2026, 11, 16)
+    try:
+        for slug in topics.MODULES:
+            t = topics.use(slug)
+            assert t.NAME != t.TAG
+            s = render.subject(start)
+            assert s.startswith(t.NAME + ": ") and t.TAG not in s
+            wk = {"bills": [], "meetings": [], "record": []}
+            head = render.full_list(start, wk).splitlines()[0]
+            assert t.NAME in head and t.TAG not in head
+    finally:
+        topics.use("congress-ai")
+
+
+def test_hub_posts_carry_their_topic_tag():
+    # the hub build fails when a post's topic is not its topic's Buttondown tag
+    for slug in topics.MODULES:
+        for p in sorted((ROOT / "posts" / slug).glob("*.md")):
+            front = yaml.safe_load(p.read_text(encoding="utf-8").split("---\n", 2)[1])
+            assert front["topic"] == topics.get(slug).TAG, p
+            assert front["slug"] == slug
 
 
 def test_every_text_key_is_used():

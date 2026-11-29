@@ -184,7 +184,7 @@ def proposal_text(stats: dict[str, dict], terms: list[str], new: list[tuple[str,
     """Markdown for the GitHub issue. Empty string when there is nothing to propose."""
     if not terms and not new:
         return ""
-    out = [f"Proposed additions to the {active().TAG} keyword screen (`src/congress_ai/topics/{active().m.__name__.rsplit('.', 1)[-1]}.py`, `GROUPS`). "
+    out = [f"Proposed additions to the {active().NAME} keyword screen (`src/congress_ai/topics/{active().m.__name__.rsplit('.', 1)[-1]}.py`, `GROUPS`). "
            "Nothing has been changed; to accept one, add its pattern to a group. To stop a proposal recurring, "
            f"add the term to `{declined_path()}`.", ""]
     if terms:

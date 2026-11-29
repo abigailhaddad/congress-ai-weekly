@@ -335,7 +335,7 @@ def test_speaker_needs_a_name_party_and_state():
 def test_example_edition_post_for_the_hub(tmp_path):
     from congress_ai import posts
     body = render.body(START, week())
-    p = posts.write_post(tmp_path, "AI news in Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
+    p = posts.write_post(tmp_path, "AI: Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
     text = p.read_text()
     assert p.as_posix().endswith("posts/congress-ai/2026-11-16.md")
     front, rest = text.split("---\n", 2)[1], text.split("---\n", 2)[2]
@@ -348,11 +348,28 @@ def test_publish_example_uses_the_approved_draft_exactly():
     from congress_ai import run
     drafts = [{"subject": "[Example] AI news in Congress: week of Nov 16–22",
                "body": "<!-- buttondown-editor-mode: fancy -->Approved body.", "status": "draft"}]
-    assert run.approved_example("AI news in Congress", START, finder=lambda tag, ed: drafts) == \
+    assert run.approved_example("AI: Congress", START, finder=lambda tag, ed: drafts) == \
         ("AI news in Congress: week of Nov 16–22", "Approved body.")
     import pytest
     with pytest.raises(SystemExit):
-        run.approved_example("AI news in Congress", START, finder=lambda tag, ed: [])
+        run.approved_example("AI: Congress", START, finder=lambda tag, ed: [])
+
+
+def test_example_drafts_saved_under_a_former_tag_name_are_still_found():
+    # topic-mail matches drafts on the tag name in each draft's metadata, not the tag id, so a draft saved before
+    # the Buttondown tag was renamed carries the old name
+    from congress_ai import run, topics
+    t = topics.get("congress-ai")
+    assert t.FORMER_TAGS == ("AI news in Congress",)
+    assert topics.get("congress-workforce").FORMER_TAGS == ("Federal workforce in Congress",)
+    old = [{"subject": "[Example] AI news in Congress: week of Nov 16–22", "body": "Old-name body.", "status": "draft"}]
+    by_name = {"AI news in Congress": old}
+    finder = lambda tag, ed: by_name.get(tag, [])
+    assert run.approved_example(t.TAG, START, finder=finder, former=t.FORMER_TAGS)[1] == "Old-name body."
+    by_name[t.TAG] = [{"subject": "[Example] x", "body": "New.", "status": "draft"}]
+    import pytest
+    with pytest.raises(SystemExit):                          # one under each name: ambiguous, nothing is guessed
+        run.approved_example(t.TAG, START, finder=finder, former=t.FORMER_TAGS)
 
 
 def test_description_is_checked_against_the_text():
@@ -591,3 +608,15 @@ def test_bill_without_a_checked_sentence_says_what_it_does_from_its_official_pur
     b = bill(5785, section="new", summary=None, title="A bill to require the SEC to issue rules on AI, and for other purposes.")
     featured, _, _ = render.select({"bills": [b], "meetings": [], "record": []})
     assert featured == [b] and b["verdict"]["summary"] == "Requires the SEC to issue rules on AI."
+
+
+def test_core_ai_label_wins_a_tie_for_the_top_item():
+    # same centrality and same action: the label priority decides, and the core AI label comes first
+    bio = bill(3741, actions=REPORTED, title="Biosecurity Act", topics=("Biosecurity and DNA synthesis",))
+    ai = bill(3742, actions=REPORTED, title="Frontier AI Act", topics=("AI and frontier models",))
+    assert render.lead_key(bio)[:2] == render.lead_key(ai)[:2] and render.order_key(bio)[:2] == render.order_key(ai)[:2]
+    for featured in ([bio, ai], [ai, bio]):
+        assert render.lead_item(featured) is ai
+    wk = {"bills": [bio, ai], "meetings": [], "record": []}
+    assert render.select(wk)[0] == [ai, bio]
+    assert render.body(START, wk).split("\n")[2].startswith("[H.R. 3742]")

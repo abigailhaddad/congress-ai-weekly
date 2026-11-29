@@ -184,7 +184,7 @@ def main(argv=None) -> int:
         # Publish exactly the example Abigail approved: the Buttondown draft for edition <week>-example (read only).
         t = topics.use(a.topic)
         start_ = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
-        subject, body = approved_example(t.TAG, start_)
+        subject, body = approved_example(t.TAG, start_, former=t.FORMER_TAGS)
         from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start_), subject, body, example=True)
         print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {start_}-example"}))
@@ -278,12 +278,13 @@ def main(argv=None) -> int:
     return 0
 
 
-def approved_example(tag: str, start: dt.date, finder=None) -> tuple[str, str]:
+def approved_example(tag: str, start: dt.date, finder=None, former: tuple[str, ...] = ()) -> tuple[str, str]:
     """Subject (without '[Example] ') and body of the example draft for this week, read from Buttondown.
-    Exactly one must exist; nothing is guessed."""
+    Exactly one must exist; nothing is guessed. topic-mail finds drafts by the tag name saved in each draft's
+    metadata, not the tag id, so drafts saved before the tag was renamed carry a former name: those are searched too."""
     if finder is None:
         from topic_mail.core import find_edition as finder
-    found = finder(tag, f"{start}-example")
+    found = [e for name in (tag, *former) for e in finder(name, f"{start}-example")]
     if len(found) != 1:
         raise SystemExit(f"expected one Buttondown example draft for {tag} {start}, found {len(found)}")
     e = found[0]

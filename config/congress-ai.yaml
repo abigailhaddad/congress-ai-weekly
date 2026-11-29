@@ -4,8 +4,12 @@
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
 #   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
 # promote_labels: items with these labels are never a passing mention.
+# name: the readable name, in the subject line and headings. tag: the Buttondown tag the email goes to (and `topic:` in posts/).
+# former_tags: earlier names of the same Buttondown tag (renamed in place), so drafts saved under them are still found.
 slug: congress-ai
-tag: AI news in Congress
+name: AI news in Congress
+tag: 'AI: Congress'
+former_tags: [AI news in Congress]
 schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low
@@ -52,10 +56,10 @@ labels:
   definition: Spending bills, continuing resolutions or report language that fund or restrict any of the above.
   quote_must_match: appropriation|continuing
 label_priority:
+- AI and frontier models
 - Biosecurity and DNA synthesis
 - Chip and compute export controls
 - CHIPS Act and chip manufacturing
-- AI and frontier models
 - Critical-infrastructure cybersecurity
 - Deepfakes
 - AI preemption and state laws

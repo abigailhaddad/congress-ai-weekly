@@ -1,10 +1,10 @@
 # The words of both Congress emails (congress-ai and congress-workforce) and of their full lists, in one place.
 # render.py and run.py read this file; edit it here. {placeholders} are filled by code; leading and trailing spaces
-# inside quotes matter. Each topic's name, which is also its Buttondown tag, is `tag` in config/<slug>.yaml and fills
-# {tag}. Plain-English actions, Coming up and the footer line are shared with tracker-weekly and live in
-# congress-common (src/congress_common/text.yaml).
+# inside quotes matter. Each topic's readable name is `name` in config/<slug>.yaml and fills {name}; its Buttondown
+# tag (`tag`) is not shown to readers. Plain-English actions, Coming up and the footer line are shared with
+# tracker-weekly and live in congress-common (src/congress_common/text.yaml).
 
-subject: "{tag}: week of {week}"
+subject: "{name}: week of {week}"
 example_prefix: "[Example] "               # test copies and example drafts
 
 # Section headings, in the order the email shows them.
@@ -53,7 +53,7 @@ chambers:                                   # Congressional Record sections by G
 
 # The full list (lists/<slug>/<week>.md).
 full_list:
-  title: "# {tag}: everything kept, week of {week}, {year}"
+  title: "# {name}: everything kept, week of {week}, {year}"
   intro: "Every item Claude kept from the keyword screen and the exploration sample, most significant first. How it is made: {how}"
   outside_search: " · *found outside the usual search*"
   unreviewed: "## Passed the keyword screen, not reviewed"

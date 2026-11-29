@@ -2,9 +2,9 @@
 
 A topic has two files (the words all topics share are in config/text.yaml, read here as TEXT):
 - topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
-- config/<slug>.yaml: the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
+- config/<slug>.yaml: the readable name, the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
   label set (definitions and the regex each label's quote must match), label priority and the lead rules.
-Attributes are read as Topic.TAG, Topic.LABELS and so on, whichever file they come from.
+Attributes are read as Topic.NAME, Topic.TAG, Topic.LABELS and so on, whichever file they come from.
 
 run.py calls use(slug) once; everything else asks active() for the current topic.
 """
@@ -31,7 +31,8 @@ def load_config(slug: str) -> dict:
     c = yaml.safe_load((CONFIG_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
     if c.get("slug") != slug:
         raise SystemExit(f"config/{slug}.yaml has slug {c.get('slug')!r}")
-    return {"TAG": c["tag"], "SCHEDULE": c["schedule"], "MODEL": c["model"], "EFFORT": c["effort"],
+    return {"NAME": c["name"], "TAG": c["tag"], "FORMER_TAGS": tuple(c.get("former_tags") or ()),
+            "SCHEDULE": c["schedule"], "MODEL": c["model"], "EFFORT": c["effort"],
             "CAP_USD": float(c["cap_usd_per_week"]), "BATCH": int(c["batch_size"]),
             "SCOPE": c["scope"], "KEEP_RULE": c["keep_rule"], "CENTRALITY_EXAMPLES": c["centrality_examples"].rstrip("\n"),
             "SUMMARY_FOCUS": c["summary_focus"], "QUOTE_RULE": c["quote_rule"], "FALSE_HITS": c["false_hits"],
@@ -60,7 +61,7 @@ class Topic:
         self.broad_compiled = {k: re.compile(v, re.I) for k, v in self.m.BROAD.items()}
         self.label_re = {k: re.compile(v[1], re.I) for k, v in self.cfg["LABELS"].items()}
 
-    def __getattr__(self, name):          # TAG, LABELS, SCOPE, ... from the yaml; SLUG, GROUPS, BROAD from the module
+    def __getattr__(self, name):          # NAME, TAG, LABELS, ... from the yaml; SLUG, GROUPS, BROAD from the module
         cfg = self.__dict__.get("cfg") or {}
         if name in cfg:
             return cfg[name]

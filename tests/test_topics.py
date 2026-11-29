@@ -5,7 +5,8 @@ from congress_ai import classify, explore, render, topics
 
 def test_two_topics_share_the_pipeline_with_their_own_config():
     ai, hi = topics.get("congress-ai"), topics.get("congress-workforce")
-    assert ai.TAG == "AI news in Congress" and hi.TAG == "Federal workforce in Congress"
+    assert ai.TAG == "AI: Congress" and hi.TAG == "Federal workforce: Congress"
+    assert ai.NAME == "AI news in Congress" and hi.NAME == "Federal workforce in Congress"
     assert set(ai.LABELS) & set(hi.LABELS) == {"Appropriations language"}
     for t in (ai, hi):
         assert set(t.LABEL_PRIORITY) == set(t.LABELS)
@@ -208,7 +209,7 @@ def test_workforce_lead_can_be_pay_or_telework():
         assert render.lead([pay, tele]).startswith("[H.R. 5](u)")          # passage outranks committee approval
         assert render.lead([tele]).startswith("[H.R. 6](u)")
         assert render.lead([other]) == ""                                  # 'other' still can't lead
-        assert topics.active().TAG == "Federal workforce in Congress"
+        assert topics.active().TAG == "Federal workforce: Congress"
         assert "Benefits and leave" in topics.active().LEAD_LABELS
         assert "is staffing, not a hiring authority" in topics.active().KEEP_RULE
     finally:

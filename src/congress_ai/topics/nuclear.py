@@ -1,4 +1,4 @@
-"""Topic: nuclear energy (slug congress-nuclear; its name, the Buttondown tag, is in config). Not on the Tuesday
+"""Topic: nuclear energy (slug congress-nuclear; its name and Buttondown tag are in config). Not on the Tuesday
 schedule until it is added there on purpose (see README).
 
 Civilian nuclear power: reactor licensing and the Nuclear Regulatory Commission, advanced and small modular
