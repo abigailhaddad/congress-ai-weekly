@@ -10,6 +10,8 @@ Readability rules (from Abigail's review of the first test copies):
 - a quote that only restates the title or purpose line, or is an all-caps heading, is not shown;
 - labels go after the quote, in parentheses; "..., other" labels are not shown;
 - procedural Record sections (bill lists, amendment text, communications) never appear in the email.
+- a Record heading is shown over a speech only when it describes the speech (title_describes);
+- a floor speech that names the topic in passing is only in the full list (passing_speech).
 """
 from __future__ import annotations
 
@@ -263,12 +265,33 @@ def record_bill_dup(s: dict, bills: list[dict]) -> bool:
     return False
 
 
+def passing_speech(x: dict) -> bool:
+    """A floor speech that names a never-passing topic (PROMOTE_LABELS: the CHIPS Act) in passing. The prompt and
+    classify treat any CHIPS item as at least a substantial part, which is right for a bill's CHIPS funding line but
+    let through Rep. Hoyer recalling the CHIPS Act once in a speech about leadership (Nov 19, 2026). A speech counts
+    as passing when Claude called it a passing mention before classify promoted it, or when its only labels are
+    promoted ones and their words turn up in one screened passage at most. Speakers are known only after classify
+    (run.attribute), so the check is here; bills and amendment text keep the promotion."""
+    if x["kind"] != "record" or not x.get("speaker"):
+        return False
+    v = x["verdict"]
+    if v.get("centrality_claude") == "passing mention":
+        return True
+    t, ts = active(), v.get("topics") or []
+    if not ts or not set(ts) <= set(t.PROMOTE_LABELS):
+        return False
+    return sum(1 for p in x.get("passages") or [] if any(t.label_re[l].search(p.get("text") or "") for l in ts)) <= 1
+
+
 def featurable(x: dict) -> bool:
     """Gets a bullet: the in-scope topic is the main subject or a substantial part. A Record section also
-    must not be procedural (bill lists, communications, prayers); a generic heading or amendment text is fine."""
+    must not be procedural (bill lists, communications, prayers); a generic heading or amendment text is fine.
+    A floor speech that mentions the topic in passing is only in the full list (passing_speech)."""
     c = x["verdict"].get("centrality")
     if c not in ("main subject", "substantial part") or not x["verdict"].get("summary"):
         return False                                    # no checked description: one line under Also mentioned
+    if passing_speech(x):
+        return False
     if x["kind"] == "record":
         return not PROCEDURAL.match(nice_case(x.get("title") or "")) and bool((x.get("title") or "").strip())
     return True
@@ -468,7 +491,52 @@ def meeting_line(m: dict, year: int, bills_by_label: dict | None = None, full_na
     return " · ".join(bits) + f" ({link(meeting_link_text(m), m['url'])})"
 
 
-def record_line(s: dict, year: int) -> str:
+# Words that say nothing about what a speech is about: shared only these, a heading and a speech are unrelated.
+_FILLER = {"act", "acts", "bill", "bills", "senate", "house", "congress", "congressional", "federal", "amendment",
+           "amendments", "text", "floor", "speech", "speeches", "session", "executive", "legislative", "calendar",
+           "continued", "resolution", "joint", "concurrent", "nomination", "that", "this", "with", "from", "their",
+           "which", "would", "about", "other", "purposes", "united", "states"}
+
+
+def _stems(t: str) -> set[str]:
+    """Content words of t, roughly stemmed ('chips' and 'chip', 'permits' and 'permitting' match)."""
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", classify.norm(t or "").lower().replace("'s ", " ")):
+        if len(w) > 3 and w not in _FILLER:
+            out.add(w.rstrip("s")[:5])
+    return out
+
+
+def _bare_heading(title: str) -> str:
+    """'Survivor justice tax prevention act — continued (Executive Session)' -> 'survivor justice tax prevention act'."""
+    t = re.sub(r"\([^)]*\)", " ", classify.norm(title or "")).replace("—", " ").replace("--", " ")
+    t = re.sub(r"\bcontinued\b", " ", t, flags=re.I)
+    return " ".join(t.lower().split()).strip(" .,;:")
+
+
+def title_describes(s: dict, bill_titles=()) -> bool:
+    """True when the Record's section heading says what this speech (a section with a speaker) is about, so the line may show it. GPO heads a
+    section with the business before the chamber (often a bill under a shell title, 'Survivor justice tax prevention
+    act'), and a senator may speak on anything under it. The heading is shown when it matches the topic's screen
+    terms ('AI chips'), shares a content word with the speech's checked description or verified quote ('National
+    cyber director' over a speech on the cyber director's firing), or is the title of a bill listed this week (a
+    heading marked 'continued' doesn't count as that: the debate under it ranges widely). Otherwise it is left out."""
+    title = s.get("title") or ""
+    if not title.strip():
+        return False
+    if active().groups(_bare_heading(title)):
+        return True
+    v = s.get("verdict") or {}
+    if _stems(_bare_heading(title)) & _stems(f"{v.get('summary') or ''} {v.get('quote') or ''}"):
+        return True
+    if re.search(r"continued", title, re.I):
+        return False
+    bare = _bare_heading(title)
+    return any(bare and bare == _bare_heading(b) for b in bill_titles if b)
+
+
+def record_line(s: dict, year: int, bill_titles=()) -> str:
+    """bill_titles: titles of the bills listed this week (title_describes)."""
     who = ""
     if s.get("speaker"):
         who = esc(s["speaker"]["label"]) + (LINES["printed_in_record"] if s["speaker"].get("inserted") else "") + ", "
@@ -478,7 +546,10 @@ def record_line(s: dict, year: int) -> str:
     if am:
         title = (LINES["amendment"].format(chamber=am.group(1).capitalize(), number=am.group(2)) if am.group(1)
                  else LINES["amendments"])
-    head = "" if GENERIC_TITLE.match(title) else f": {esc(truncate(title))}"
+    # a section with no speaker (amendment text, communications, committee meetings) is named by its own heading;
+    # a speech shows the heading only when it describes the speech
+    shown = bool(am) or (not GENERIC_TITLE.match(title) and (not s.get("speaker") or title_describes(s, bill_titles)))
+    head = f": {esc(truncate(title))}" if shown else ""
     return (f"{who}{LINES['floor'].format(chamber=esc(where))}, {short_date(s['date'], year)}{head} "
             f"({link(LINES['record_link'], s['url'])})")
 
@@ -488,7 +559,7 @@ def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False)
         return bill_line(x, year)
     if x["kind"] == "meeting":
         return meeting_line(x, year, bills_by_label, full_names)
-    return record_line(x, year)
+    return record_line(x, year, (bills_by_label or {}).values())
 
 
 def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
@@ -512,7 +583,7 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
         return f"- {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "") + f" · {esc(when)}{na}{tag}"
     if x["kind"] == "meeting":
         return f"- {esc(meeting_desc(x, bills_by_label))} · {short_date(x['date'], year)} ({link(meeting_link_text(x), x['url'])}){tag}"
-    return f"- {record_line(x, year)}{tag}"
+    return f"- {record_line(x, year, (bills_by_label or {}).values())}{tag}"
 
 
 def coming_up(wk: dict, shown: set | None = None) -> list[dict]:

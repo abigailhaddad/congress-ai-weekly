@@ -34,9 +34,10 @@ REPORTED = [{"date": "2026-11-18", "text": "Committee on Commerce, Science, and 
 RECEIVED = [{"date": "2026-11-18", "text": "Received in the Senate."}]
 
 
-def speech(i, centrality="main subject", inserted=False, title="AI CHIPS"):
+def speech(i, centrality="main subject", inserted=False, title="AI CHIPS", **kw):
+    kw.setdefault("speaker", {"label": "Sen. Charles E. Schumer (D-NY)", "inserted": inserted})
     return item("record", centrality=centrality, id=f"CREC-{i}", title=title, date="2026-11-20", chamber="SENATE",
-                cite="172 Cong. Rec. S1", url="https://www.govinfo.gov/x", speaker={"label": "Sen. Charles E. Schumer (D-NY)", "inserted": inserted})
+                cite="172 Cong. Rec. S1", url="https://www.govinfo.gov/x", **kw)
 
 
 def week():
@@ -213,13 +214,14 @@ def test_no_also_mentioned_section():
 def test_procedural_and_passing_record_sections_only_in_full_list():
     procedural = [speech(i, title=t) for i, t in enumerate(
         ["INTRODUCTION OF BILLS AND JOINT RESOLUTIONS", "EXECUTIVE COMMUNICATIONS, ETC.", "PRAYER", ""])]
-    wk = {"bills": [], "meetings": [], "record": procedural + [speech(50, centrality="passing mention", title="THE EMPIRE IS STRIKING BACK"),
-                                                             speech(51)]}
+    empire = speech(50, centrality="passing mention", title="THE EMPIRE IS STRIKING BACK")
+    empire["verdict"]["summary"] = "Warns FISA reauthorization may ride along on an omnibus."
+    wk = {"bills": [], "meetings": [], "record": procedural + [empire, speech(51)]}
     featured, also, list_only = render.select(wk)
     assert [x["id"] for x in featured] == ["CREC-51"] and also == []
     body = render.body(START, wk)
-    assert "Introduction of bills" not in body and "Empire" not in body and "Prayer" not in body
-    assert "EMPIRE" in render.full_list(START, wk).upper()
+    assert "Introduction of bills" not in body and "FISA" not in body and "Prayer" not in body
+    assert "FISA" in render.full_list(START, wk)
 
 
 def test_generic_headings_and_amendments_are_judged_on_content():
@@ -234,6 +236,67 @@ def test_generic_headings_and_amendments_are_judged_on_content():
     assert lines[0].startswith("Sen. Charles E. Schumer (D-NY), Senate floor, Nov 20 ([Congressional Record]")
     assert "Mary Turner" not in lines[1] and "Rockefeller" not in lines[2]
     assert ": Senate Amendment 7021 (" in lines[3]
+
+
+def test_record_heading_shown_only_when_it_describes_the_speech():
+    """GPO heads a section with the business before the Senate; a speech under it can be about anything (Nov 19,
+    2026: Sen. Whitehouse on NEPA and Sen. Ricketts on AI chips under 'Survivor justice tax prevention act')."""
+    def sp(i, title, summary, **kw):
+        x = speech(i, title=title, **kw)
+        x["verdict"]["summary"] = summary
+        return x
+    ricketts = sp(1, "SURVIVOR JUSTICE TAX PREVENTION ACT--Continued",
+                  "Warns in a floor speech that China wants U.S. advanced AI chips.")
+    whitehouse = sp(2, "SURVIVOR JUSTICE TAX PREVENTION ACT",
+                    "Floor speech explaining BAAJA's NEPA changes, including exemptions for small and retrofit projects.")
+    chips = sp(3, "AI Chips (Executive Session)", "Criticizes approval of chip sales to Chinese companies.")
+    cyber = sp(4, "NATIONAL CYBER DIRECTOR (Executive Session)", "Criticizes the firing of the National Cyber Director.")
+    lee = sp(5, "BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026",
+             "Explains section 2107 requiring FERC to make data centers pay grid interconnection costs.")
+    lee_cont = sp(6, "BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026--Continued", lee["verdict"]["summary"])
+    meetings = sp(7, "SENATE COMMITTEE MEETINGS", "Lists meetings on chipmaking equipment.", speaker=None)
+    baaja = ["Bipartisan American Affordability and Jobs Act of 2026"]
+    line = lambda x, bills=(): render.record_line(x, 2026, bills)   # noqa: E731
+    assert line(ricketts).startswith("Sen. Charles E. Schumer (D-NY), Senate floor, Nov 20 ([Congressional Record]")
+    assert "Survivor" not in line(ricketts) and "Survivor" not in line(whitehouse)
+    assert ": AI chips (executive session) (" in line(chips)
+    assert ": National cyber director (executive session) (" in line(cyber)
+    assert "Bipartisan" not in line(lee)                          # names no listed bill, shares no word: left out
+    assert ": Bipartisan american affordability and jobs act of 2026 (" in line(lee, baaja)
+    assert "Bipartisan" not in line(lee_cont, baaja)              # 'continued': the debate under it ranges widely
+    assert line(meetings).startswith("Senate floor, Nov 20: Senate committee meetings (")   # no speaker: its own heading
+    # the email and the full list both follow the rule
+    b = bill(2347, title=baaja[0])
+    wk = {"bills": [b], "meetings": [], "record": [whitehouse, lee]}
+    for text in (render.body(START, wk), render.full_list(START, wk)):
+        assert "Survivor" not in text and ": Bipartisan american affordability and jobs act of 2026 (" in text
+
+
+def test_passing_chips_mention_in_a_speech_is_full_list_only():
+    """Rep. Hoyer, Nov 19, 2026: one line recalling the CHIPS Act in a speech on leadership. The CHIPS rule (never a
+    passing mention) is for bills; a speech that names it in passing stays out of the email."""
+    chips = ("CHIPS Act and chip manufacturing",)
+    hoyer = speech(1, title="LESSONS IN LEADERSHIP", centrality="substantial part", topics=chips)
+    hoyer["speaker"] = {"label": "Rep. Steny H. Hoyer (D-MD)", "inserted": False}
+    hoyer["verdict"].update(summary="Recalls enactment of the bipartisan CHIPS and Science Act among past accomplishments.",
+                            centrality_claude="substantial part")
+    hoyer["passages"] = [{"text": "We enacted the American Rescue Plan to lift us out of the pandemic."},
+                         {"text": "We enacted the bipartisan CHIPS and Science Act to reinvigorate American manufacturing."}]
+    sustained = speech(2, title="CHIPS FUNDING", centrality="substantial part", topics=chips)
+    sustained["verdict"]["summary"] = "Defends CHIPS Act grants to chip plants in Ohio."
+    sustained["passages"] = [{"text": "The CHIPS Act grant to Intel in Ohio is working."},
+                             {"text": "Clawbacks of semiconductor awards would cost jobs."}]
+    promoted = speech(3, title="DATA CENTERS", centrality="substantial part")
+    promoted["verdict"]["centrality_claude"] = "passing mention"
+    cbill = bill(5, centrality="substantial part", topics=chips)
+    cbill["verdict"]["centrality_claude"] = "passing mention"   # a CHIPS funding line in a bill: still promoted
+    assert render.passing_speech(hoyer) and render.passing_speech(promoted)
+    assert not render.passing_speech(sustained) and not render.passing_speech(cbill)
+    wk = {"bills": [cbill], "meetings": [], "record": [hoyer, sustained, promoted]}
+    featured, _, _ = render.select(wk)
+    assert {x["id"] for x in featured} == {"119-hr-5", "CREC-2"}
+    body, full = render.body(START, wk), render.full_list(START, wk)
+    assert "Hoyer" not in body and "Hoyer" in full
 
 
 def test_speech_about_a_listed_bill_is_shown_when_it_adds_something():
