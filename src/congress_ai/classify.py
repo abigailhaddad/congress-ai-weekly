@@ -84,7 +84,8 @@ def fallback_quote(item: dict) -> str:
 
 
 def item_prompt(item: dict) -> str:
-    head = {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section"}[item["kind"]]
+    head = {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
+            "crs": "CRS report"}[item["kind"]]
     lines = [f'<item id="{item["id"]}">', f"{head}: {item.get('title') or ''}"]
     if item["kind"] == "meeting" and item.get("committees"):
         lines.append("Committee: " + "; ".join(item["committees"]))

@@ -15,6 +15,7 @@ sections:
   new: New bills
   floor: On the floor
   late: Found this week, dated earlier
+  crs: CRS reports                          # Congressional Research Service reports published in the week
 unreviewed: Some items that passed the keyword screen were not reviewed this week.
 
 # The opening line.
@@ -46,6 +47,9 @@ lines:
   record_link: Congressional Record
   amendment: "{chamber} Amendment {number}"
   amendments: Amendments
+  published: "published {date}"             # a CRS report, or a CBO estimate
+  updated: "updated {date}"                 # a CRS report's new version
+  cbo: CBO estimate                         # link text for a bill's Congressional Budget Office estimate
 chambers:                                   # Congressional Record sections by GovInfo's chamber code
   HOUSE: House
   SENATE: Senate

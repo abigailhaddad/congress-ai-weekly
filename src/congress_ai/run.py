@@ -105,7 +105,8 @@ def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: d
 
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
-    items = wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"]   # Record last: if the cap binds, it binds there
+    # Record, then CRS reports, last: if the cap binds, it binds there (an unreviewed CRS report never holds a send)
+    items = wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"] + wk.get("crs", [])
 
     # exploration: a seeded sample of what the screen passed over (explore.py)
     explored = []
@@ -141,10 +142,15 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
               "pool_sizes": {"missed_screen": sum(len(v) for v in wk["misses"].values()),
                              "hit_broad": sum(1 for v in wk["misses"].values() for x in v if x.get("broad_terms"))}}
     kept = sum(s["kept"] for s in stats.values()) + xstats["in_email"]
+    crs_items = wk.get("crs", [])
+    crs_meta = {**wk.get("crs_info", {}), "kept": count(crs_items, "kept"), "dropped": count(crs_items, "dropped"),
+                "unreviewed": count(crs_items, "unreviewed"), "in_email": [x["label"] for x in render.crs_shown(wk)]}
+    cbo_meta = {**wk.get("cbo_info", {}), "in_email": {b["label"]: e["url"] for b in featured if b["kind"] == "bill"
+                                                       for e in [render.cbo_for(b, start, wk["end"])] if e}}
     meta = {"topic": topics.active().TAG, "slug": topics.active().SLUG, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
-            "record_days": wk["record_days"], "quiet": kept == 0,
+            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta,
             "email": {"featured": [x["id"] for x in featured], "also": [x["id"] for x in also], "list_only": len(rest),
                       "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
                                      for c in classify.CENTRALITY}},

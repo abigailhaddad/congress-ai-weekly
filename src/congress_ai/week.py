@@ -1,5 +1,5 @@
 """Collects one week's screened items: bills with actions, new bills, late-found bill text, committee
-meetings, and Congressional Record sections. No model is called here.
+meetings, Congressional Record sections and CRS reports, plus the CBO estimates of the bills. No model is called here.
 
 The week is Monday through Sunday, US Eastern dates (Congress.gov action dates and Record dates are
 Eastern calendar dates; committee meeting times come in UTC and are converted).
@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from congress_common import upcoming
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
-from . import screen, sources
+from . import cbo, crs, screen, sources
 
 EASTERN = ZoneInfo("America/New_York")
 LATE_DAYS = 14   # bill text issued this many days before the week, first seen this run, counts as found late
@@ -65,6 +65,7 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     item["title"] = d.get("title") or item["title"]
     item["introduced"] = d.get("introducedDate")
     item["sponsor"] = sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None
+    item["cbo_estimates"] = cbo.from_detail(d)           # CBO estimates Congress.gov links to the bill (cbo.py)
     item["week_actions"] = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split()),
                              "committee": ((a.get("committees") or [{}])[0] or {}).get("name"),
                              "committee_code": ((a.get("committees") or [{}])[0] or {}).get("systemCode")}
@@ -189,6 +190,9 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             continue
         bills.append(item)
     log(f"bills passing the screen: {len(bills)}")
+    # ---- CBO estimates from CBO's feed that name a listed bill (Congress.gov's are already on each bill); never fails the run
+    cbo_info = cbo.collect(bills)
+    log(f"CBO feed: {cbo_info['feed_items']} items, {cbo_info['added_from_feed']} estimates added; errors: {cbo_info['errors']}")
 
     # ---- committee meetings dated in the week
     ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
@@ -250,8 +254,15 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
                                   "granule": g})
     log(f"Record granules: {n_gran}; passing the screen: {len(record)}")
 
+    # ---- CRS reports published in the week (crs.py); a failure leaves the section out and never holds the send
+    crs_raw, crs_info = crs.collect(start, end, as_of)
+    crs_items = [x for x in (screen.screen_item(r) for r in crs_raw) if x is not None]
+    crs_info["screened"] = len(crs_items)
+    log(f"CRS: {crs_info['listed']} listed, {crs_info['in_week']} published in the week, {len(crs_items)} pass the screen; "
+        f"errors: {crs_info['errors']}")
+
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings,
-            "upcoming": upcoming, "as_of": as_of,
+            "upcoming": upcoming, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
             "record": record, "misses": misses, "record_days": [str(d) for d in days], "versions": versions, "first_run": first_run, "excluded": excluded,
             "errors": errors, "counts": {"versions_new": len(versions), "bills_updated": len(upd),
                                          "bills_acting": len(acting), "meetings_checked": len(ms),

@@ -11,7 +11,9 @@ Readability rules (from Abigail's review of the first test copies):
 - labels go after the quote, in parentheses; "..., other" labels are not shown;
 - procedural Record sections (bill lists, amendment text, communications) never appear in the email.
 - a Record heading is shown over a speech only when it describes the speech (title_describes);
-- a floor speech that names the topic in passing is only in the full list (passing_speech).
+- a floor speech that names the topic in passing is only in the full list (passing_speech);
+- CRS reports get their own section, under the same rules as any item: kept, more than a passing mention, a checked
+  description (crs_shown); a bill's CBO estimate is one line under the bill (cbo_line, cbo.py).
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate,
 from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
                                       meeting_link_text)
 
-from . import classify
+from . import cbo, classify
 from .topics import TEXT, active
 
 _EASTERN = ZoneInfo("America/New_York")
@@ -554,7 +556,48 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
             f"({link(LINES['record_link'], s['url'])})")
 
 
+def crs_line(x: dict, year: int) -> str:
+    """'[IF13349](...) The Role of Circular Finance in Funding AI Investment · published Nov 16'."""
+    when = LINES["updated" if (x.get("version") or 1) > 1 else "published"].format(date=short_date(x.get("date"), year))
+    return f"{link(x['label'], x['url'])} {esc(truncate(x.get('title') or ''))} · {when}"
+
+
+def crs_shown(wk: dict) -> list[dict]:
+    """CRS reports that get a line: kept, a label the quote supports, Claude's quote found word for word, more than a
+    passing mention, and a checked description (featurable). Passing mentions are only in the full list."""
+    return sorted([x for x in wk.get("crs", []) if x["verdict"]["status"] == "kept" and x["verdict"]["topics"]
+                   and x["verdict"].get("quote_from") in (None, "claude") and featurable(x)], key=order_key)
+
+
+def crs_block(x: dict, year: int) -> list[str]:
+    line = f"- {crs_line(x, year)}"
+    if not adds_to(x["verdict"]["summary"], x.get("title") or ""):
+        return [line]                                   # the description only restated the report's title
+    return [f"{line}  \n  {esc(x['verdict']['summary'])}"]
+
+
+def cbo_for(b: dict, start: dt.date, end: dt.date) -> dict | None:
+    return cbo.pick(b, start, end) if b.get("kind") == "bill" else None
+
+
+def cbo_line(e: dict, year: int) -> str:
+    """'[CBO estimate](...) · published Nov 13 · As ordered reported by ...': CBO's link, date and its own words on
+    what it scored. No cost figure (cbo.py says why)."""
+    what = cbo.about(e)
+    what = what if cbo.is_version_line(what) else truncate(what)   # CBO's version line is kept whole (its date)
+    return " · ".join([link(LINES["cbo"], e["url"]), LINES["published"].format(date=short_date(cbo.day(e), year))]
+                      + ([esc(what)] if what else []))
+
+
+def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:
+    """text, plus the bill's CBO line underneath when it has an estimate to show (cbo.pick)."""
+    e = cbo_for(x, start, start + dt.timedelta(days=6))
+    return text + (f"  \n  {cbo_line(e, year)}" if e else "")
+
+
 def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False) -> str:
+    if x["kind"] == "crs":
+        return crs_line(x, year)
     if x["kind"] == "bill":
         return bill_line(x, year)
     if x["kind"] == "meeting":
@@ -625,11 +668,14 @@ def body(start: dt.date, wk: dict) -> str:
     out = []
     ld, top = lead(featured, year), lead_item(featured)
     if ld:
-        out += [f"## {_S['top']}", "", ld, ""]
+        out += [f"## {_S['top']}", "", with_cbo(ld, top, start, year), ""]
     for head, pick in SECTIONS:
         xs = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
         if xs:
-            out += [f"## {head}", ""] + [l for x in xs for l in featured_block(x, year, bl)] + [""]
+            out += [f"## {head}", ""] + [with_cbo(l, x, start, year) for x in xs for l in featured_block(x, year, bl)] + [""]
+    crs_xs = crs_shown(wk)
+    if crs_xs:
+        out += [f"## {_S['crs']}", ""] + [l for x in crs_xs for l in crs_block(x, year)] + [""]
     # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
     shown = {x.get("bill_key") or x["id"] for x in featured}
     cu = coming_up(wk, shown)
@@ -647,9 +693,9 @@ def full_list(start: dt.date, wk: dict) -> str:
     """Every kept item with its topics, centrality and quote, for lists/<slug>/<week>.md (linked from the email)."""
     year = (start + dt.timedelta(days=6)).year
     bl = _bills_by_label(wk)
-    kept = sorted([x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "kept"],
+    kept = sorted([x for k in ("bills", "meetings", "record", "crs") for x in wk.get(k, []) if x["verdict"]["status"] == "kept"],
                   key=order_key)
-    unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
+    unrev = [x for k in ("bills", "meetings", "record", "crs") for x in wk.get(k, []) if x["verdict"]["status"] == "unreviewed"]
     F = TEXT["full_list"]
     out = [F["title"].format(name=active().NAME, week=week_label(start), year=year), "",
            F["intro"].format(how=active().site + "#how"), ""]
@@ -657,9 +703,9 @@ def full_list(start: dt.date, wk: dict) -> str:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
         summ = x["verdict"].get("summary")
-        out.append(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
-                   + (F["outside_search"] if x.get("pool") else "")
-                   + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""))
+        out.append(with_cbo(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
+                            + (F["outside_search"] if x.get("pool") else "")
+                            + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""), x, start, year))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
     if up:
         in_email = {x["id"] for x in coming_up(wk, {b.get("bill_key") or b["id"] for b in select(wk)[0]})}

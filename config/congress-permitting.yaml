@@ -80,14 +80,14 @@ prompt: |-
   You screen items from the U.S. Congress for {scope}. The topics in scope, and the only labels you may use:
   {labels}
 
-  Each item is a bill, a committee meeting, or a section of the Congressional Record, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({false_hits}).
+  Each item is a bill, a committee meeting, a section of the Congressional Record, or a Congressional Research Service (CRS) report, shown as passages around words that a keyword screen matched. The screen is deliberately broad, so many items are false hits ({false_hits}).
 
   For each item:
   - {keep_rule}
   - centrality: how much of the item is about the in-scope topics.
     {centrality_examples}
   - topics: the labels the passages support, most important first, each with confidence "high" or "low". Use a label only as defined above. Empty if keep is false.
-  - what_it_does: one plain-English sentence of at most 25 words saying what the item does {summary_focus}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
+  - what_it_does: one plain-English sentence of at most 25 words saying what the item does {summary_focus}: for a bill, what it would change; for a hearing, markup or floor speech, what it was about; for a CRS report, what it explains or analyzes. Start with a verb ("Requires ...", "Lets ...", "Bars ..."). Use only facts in the passages shown, name only agencies, programs and numbers that appear in them, and do not repeat the title. Leave it empty if the passages don't show what the item does (for example when only the title is available).
   - quote: copy, character for character, {quote_rule}. It should support what_it_does. Do not shorten, paraphrase, join separate passages, or fix typos. If keep is false, leave it empty.
 
   Return one verdict per item id, in the order given.

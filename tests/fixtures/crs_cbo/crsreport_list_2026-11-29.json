@@ -1,0 +1,62 @@
+{
+    "CRSReports": [
+        {
+            "contentType": "Posts",
+            "id": "IN11532",
+            "publishDate": "2026-11-27T05:00:00Z",
+            "status": "Active",
+            "title": "TRICARE Cost-Sharing Changes in 2027",
+            "updateDate": "2026-11-28T13:54:21Z",
+            "url": "https://api.congress.gov/v3/crsreport/IN11532",
+            "version": 7
+        },
+        {
+            "contentType": "Resources",
+            "id": "IF10483",
+            "publishDate": "2026-11-25T05:00:00Z",
+            "status": "Active",
+            "title": "Defense Primer: Military Retirement",
+            "updateDate": "2026-11-28T13:54:15Z",
+            "url": "https://api.congress.gov/v3/crsreport/IF10483",
+            "version": 17
+        },
+        {
+            "contentType": "Posts",
+            "id": "LSB11504",
+            "publishDate": "2026-11-24T05:00:00Z",
+            "status": "Active",
+            "title": "District Court Upholds Civil Service Protections Over Arguments for Executive Power in Comey v. DOJ",
+            "updateDate": "2026-11-28T13:25:30Z",
+            "url": "https://api.congress.gov/v3/crsreport/LSB11504",
+            "version": 1
+        },
+        {
+            "contentType": "Posts",
+            "id": "IN12759",
+            "publishDate": "2026-11-27T05:00:00Z",
+            "status": "Active",
+            "title": "The Bipartisan American Affordability and Jobs Act of 2026: Changes to When National Environmental Policy Act Reviews Are Required",
+            "updateDate": "2026-11-28T12:24:21Z",
+            "url": "https://api.congress.gov/v3/crsreport/IN12759",
+            "version": 1
+        },
+        {
+            "contentType": "Resources",
+            "id": "IF11235",
+            "publishDate": "2026-11-27T05:00:00Z",
+            "status": "Active",
+            "title": "Defense Primer: Senior Reserve Officers’ Training Corps",
+            "updateDate": "2026-11-28T11:56:22Z",
+            "url": "https://api.congress.gov/v3/crsreport/IF11235",
+            "version": 11
+        }
+    ],
+    "pagination": {
+        "count": 14277,
+        "next": "https://api.congress.gov/v3/crsreport?offset=5&limit=5&format=json"
+    },
+    "request": {
+        "contentType": "application/json",
+        "format": "json"
+    }
+}
