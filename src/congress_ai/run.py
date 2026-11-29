@@ -12,7 +12,9 @@ every screened item is listed as not reviewed and nothing is sent.
 
 state/<topic>.json remembers which bill text versions were already screened and which bills were already
 reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
-save it (--save-state); manual and example runs don't.
+save it (--save-state); manual and example runs don't. It is written only after the email went out as asked
+(Buttondown confirms the send, or the requested draft is saved; or the week was quiet), so a run that fails or
+is held before then can be rerun and finds the same items.
 """
 from __future__ import annotations
 
@@ -91,6 +93,15 @@ def save_state(p: Path, state: dict, wk: dict, start: dt.date, as_of: dt.datetim
     p.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
 
 
+def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: dt.datetime, xrows: list[dict]) -> None:
+    """state/<topic>.json and the exploration logs, written once the week's email went out as asked (or there was
+    nothing to send)."""
+    save_state(state_path, state, e["week"], start, as_of)
+    explore.append(explore.log_path(), explore.LOG_FIELDS, str(start), xrows)
+    explore.append(explore.inscope_path(), explore.INSCOPE_FIELDS, str(start),
+                   explore.inscope_rows(str(start), e["items"] + e["explored"]))
+
+
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
     items = wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"]   # Record last: if the cap binds, it binds there
@@ -153,7 +164,7 @@ def main(argv=None) -> int:
                     help="which email: congress-ai (AI news) or congress-workforce (federal workforce)")
     ap.add_argument("--state", type=Path, help="default state/<topic>.json")
     ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
-    ap.add_argument("--save-state", action="store_true", help="write state/state.json after the run")
+    ap.add_argument("--save-state", action="store_true", help="write state/<topic>.json once the email went out as asked")
     ap.add_argument("--cap", type=float, help="most to spend on Claude this run, USD (default: the topic's config)")
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
     ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
@@ -204,15 +215,12 @@ def main(argv=None) -> int:
                                                           ensure_ascii=False, default=str))
     xrows = explore.log_rows(str(start), e["explored"])
     explore._write(stem.with_suffix(".exploration.csv"), explore.LOG_FIELDS, xrows)
-    if a.save_state:
-        save_state(a.state, state, e["week"], start, as_of)
-        explore.append(explore.log_path(), explore.LOG_FIELDS, str(start), xrows)
-        explore.append(explore.inscope_path(), explore.INSCOPE_FIELDS, str(start),
-                       explore.inscope_rows(str(start), e["items"] + e["explored"]))
     print(json.dumps({"week": str(start), "quiet": e["meta"]["quiet"], "screen": e["meta"]["screen"],
                       "explore": e["meta"]["explore"], "spend": (e["meta"]["llm"] or {}).get("spend"),
                       "spend_explore": (e["meta"]["llm_explore"] or {}).get("spend")}))
     if e["meta"]["quiet"]:
+        if a.save_state:
+            record_week(a.state, state, e, start, as_of, xrows)
         return 0
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     # the full list the email links to; the workflow commits lists/ so the link works
@@ -241,16 +249,28 @@ def main(argv=None) -> int:
         if why:
             print("NOT SENDING, saving a draft instead: " + "; ".join(why), file=sys.stderr)
             mode = "draft"
-    if mode != "dry-run":
-        from topic_mail import send
-        subject = (topics.TEXT["example_prefix"] if a.example else "") + e["subject"]
-        edition = f"{start}-example" if a.example else str(start)
-        r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
-        print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
-        if mode == "send" and not a.example and posts_sent(r):
-            from . import posts
-            p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
-            print(json.dumps({"post": str(p)}))
+    if mode == "dry-run":
+        if a.save_state:
+            record_week(a.state, state, e, start, as_of, xrows)
+        return 0
+    from topic_mail import send
+    subject = (topics.TEXT["example_prefix"] if a.example else "") + e["subject"]
+    edition = f"{start}-example" if a.example else str(start)
+    r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
+    print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
+    if a.mode == "send" and mode == "draft":
+        return 0   # held: the draft is saved but state is not, so a rerun of the week finds the same items
+    if mode == "send" and not posts_sent(r):
+        print(f"NOT CONFIRMED: Buttondown did not report the email as sent ({r.get('action')}, status "
+              f"{r.get('status')}); state not saved", file=sys.stderr)
+        return 2
+    if mode == "send" and not a.example:
+        from . import posts
+        p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
+        print(json.dumps({"post": str(p)}))
+    if a.save_state:
+        # only now: a run that fails or is held before this point leaves state/ as it was
+        record_week(a.state, state, e, start, as_of, xrows)
     return 0
 
 
