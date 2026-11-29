@@ -12,7 +12,7 @@ name: Weekly Congress topics
 
 # For the previous Monday–Sunday: by Tuesday evening the Record for the week is on GovInfo and Congress.gov has
 # Monday's committee actions. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
-# otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead.
+# otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead, and that run fails.
 on:
   schedule:
     - cron: "0 21 * * 2"   # both topics
@@ -76,6 +76,10 @@ jobs:
       - run: pip install -e ".[test]"
       - run: pytest -q
       - name: Build the week
+        # exit 3 = the send did not go out (held and saved as a draft, or Buttondown didn't confirm it): this step
+        # records held=true and passes, so lists/ still get committed below, and the last step fails the run.
+        # Any other non-zero exit (a crash; 2 is an argparse usage error) fails here and nothing is committed.
+        id: build
         run: |
           set -o pipefail
           echo "topic: $TOPIC"
@@ -92,7 +96,10 @@ jobs:
             ARGS=(--mode "${{ inputs.mode }}")
           fi
           if [ -n "${{ inputs.week }}" ]; then ARGS+=(--week "${{ inputs.week }}"); fi
-          congress-ai --topic "$TOPIC" "${ARGS[@]}" --out out 2> >(tee -a out-stderr.log >&2)
+          rc=0
+          congress-ai --topic "$TOPIC" "${ARGS[@]}" --out out 2> >(tee -a out-stderr.log >&2) || rc=$?
+          if [ "$rc" = 3 ]; then echo "held=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit "$rc"
       - name: Propose screen additions from exploration
         # Opens or updates one GitHub issue per topic, labelled screen-proposal-<topic>; Abigail decides. Scheduled runs only.
         if: success() && github.event_name == 'schedule'
@@ -136,4 +143,9 @@ jobs:
             git push origin HEAD:main && exit 0
             git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }
           done
+          exit 1
+      - name: Fail the run if the send was held
+        if: steps.build.outputs.held == 'true'
+        run: |
+          echo "::error::The email was not sent (held and saved as a Buttondown draft, or not confirmed); the reason is in the Build the week log"
           exit 1

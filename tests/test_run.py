@@ -68,13 +68,24 @@ def test_send_that_fails_leaves_state_unchanged(env, monkeypatch):
 
 def test_send_buttondown_does_not_confirm_leaves_state_unchanged(env, monkeypatch):
     monkeypatch.setattr(topic_mail, "send", lambda *a, **k: {"action": "created draft", "id": "e1", "status": "draft"})
-    assert run.main(env["args"] + ["--mode", "send"]) != 0
+    assert run.main(env["args"] + ["--mode", "send"]) == 3
     assert saved(env) == STATE0
 
 
-def test_held_send_leaves_state_unchanged(env, monkeypatch):
+def test_held_send_saves_draft_fails_and_leaves_state_unchanged(env, monkeypatch, capsys):
+    # held -> red: exit 3 (the workflow commits lists/, then fails the run, so the notify job opens an issue)
     monkeypatch.setattr(run, "build", fake_build(fetch_errors=["congress.gov timeout"]))
-    run.main(env["args"] + ["--mode", "send"])
+    assert run.main(env["args"] + ["--mode", "send"]) == 3
+    err = capsys.readouterr().err
+    assert "HELD" in err and "1 fetch errors" in err
     assert env["sent"] == ["draft"]                  # the draft is still saved
     assert saved(env) == STATE0
     assert not (env["tmp"] / "log.csv").exists()
+
+
+def test_example_and_dry_run_never_fail(env, monkeypatch):
+    monkeypatch.setattr(run, "build", fake_build(fetch_errors=["congress.gov timeout"]))
+    args = [x for x in env["args"] if x != "--save-state"]
+    assert run.main(args + ["--mode", "draft", "--example", "--preview-to", "me@example.com"]) == 0
+    assert run.main(args + ["--mode", "dry-run"]) == 0
+    assert env["sent"] == ["draft"] and saved(env) == STATE0

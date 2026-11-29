@@ -16,3 +16,20 @@ def test_one_tuesday_schedule_runs_both_topics_in_separate_queues():
     assert job["concurrency"]["group"] == "weekly-${{ matrix.topic }}"
     assert job["env"]["TOPIC"] == "${{ matrix.topic }}"
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
+
+
+def test_held_send_commits_lists_then_fails_the_run():
+    # run.main returns 3 when the send was held; the build step turns that into held=true so the commit step
+    # (success() only) still runs, and the last step fails the run so the notify job fires
+    steps = WF["jobs"]["week"]["steps"]
+    names = [s.get("name") for s in steps]
+    build = steps[names.index("Build the week")]
+    assert build["id"] == "build"
+    assert '|| rc=$?' in build["run"] and 'if [ "$rc" = 3 ]; then echo "held=true" >> "$GITHUB_OUTPUT"; exit 0; fi' in build["run"]
+    assert 'exit "$rc"' in build["run"]
+    save = names.index("Save lists, state and sent editions")
+    fail = names.index("Fail the run if the send was held")
+    assert fail == len(steps) - 1 and save < fail
+    assert steps[fail]["if"] == "steps.build.outputs.held == 'true'" and "exit 1" in steps[fail]["run"]
+    src = (Path(__file__).resolve().parents[1] / "src" / "congress_ai" / "run.py").read_text()
+    assert src.count("return 3") == 2      # held, and a send Buttondown did not confirm

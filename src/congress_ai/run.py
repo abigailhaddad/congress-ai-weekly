@@ -259,11 +259,14 @@ def main(argv=None) -> int:
     r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
     print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
     if a.mode == "send" and mode == "draft":
-        return 0   # held: the draft is saved but state is not, so a rerun of the week finds the same items
+        # held: the draft is saved, but the run fails (the workflow opens an issue) and state is not saved,
+        # so a rerun of the week finds the same items
+        print("HELD: the send was saved as a draft, not sent: " + "; ".join(why), file=sys.stderr)
+        return 3   # not 2: argparse exits 2 on a usage error, and the workflow treats 3 as "held"
     if mode == "send" and not posts_sent(r):
         print(f"NOT CONFIRMED: Buttondown did not report the email as sent ({r.get('action')}, status "
               f"{r.get('status')}); state not saved", file=sys.stderr)
-        return 2
+        return 3
     if mode == "send" and not a.example:
         from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
