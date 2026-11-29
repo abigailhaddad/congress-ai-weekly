@@ -309,3 +309,12 @@ def test_collect_carries_crs_reports_and_cbo_estimates_and_keeps_their_errors_ap
     assert [x["label"] for x in wk["crs"]] == ["IF13349", "LSB11500"]
     assert wk["crs_info"]["in_week"] == 2 and wk["crs_info"]["screened"] == 2
     assert wk["cbo_info"]["errors"] == ["CBO feed: RuntimeError: HTTP 403"] and wk["errors"] == []
+
+
+def test_a_report_whose_header_says_updated_is_labelled_updated():
+    # IF13151 (Nov 18, 2026): the API listed version 1, the report's header says "Updated November 18, 2026"
+    from congress_ai import crs
+    r = {"id": "IF13151", "title": "Agentic Artificial Intelligence and Cyberattacks", "version": 1,
+         "publishDate": "2026-11-18T05:00:00Z"}
+    assert crs.item(r, "Agentic Artificial Intelligence and Cyberattacks Updated November 18, 2026 (IF13151) ...")["updated"]
+    assert not crs.item(r, "Agentic Artificial Intelligence and Cyberattacks November 18, 2026 (IF13151) ...")["updated"]

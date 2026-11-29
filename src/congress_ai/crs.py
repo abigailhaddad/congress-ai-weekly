@@ -26,6 +26,7 @@ from . import sources
 
 EASTERN = ZoneInfo("America/New_York")
 READER_URL = "https://www.congress.gov/crs-product/{id}"
+UPDATED = re.compile(r"\bUpdated (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}")
 HTML_URL = "https://www.congress.gov/crs_external_products/{prefix}/HTML/{id}.html"
 ID = re.compile(r"^([A-Z]+)\d+$")
 
@@ -84,7 +85,9 @@ def item(r: dict, body: str) -> dict:
     """A screenable item for one report. `source` is everything a quote or description may be checked against."""
     title = " ".join(str(r.get("title") or "").split())
     d = publish_date(r)
-    return {"id": f"crs-{r['id']}", "kind": "crs", "title": title, "source": title + "\n\n" + (body or ""),
+    # The API's version number can lag a revision; the report's own header says "Updated <date>" (IF13151, Nov 2026).
+    updated = (r.get("version") or 1) > 1 or bool(UPDATED.search((body or "")[:600]))
+    return {"id": f"crs-{r['id']}", "kind": "crs", "updated": updated, "title": title, "source": title + "\n\n" + (body or ""),
             "has_text": bool(body), "label": r["id"], "url": READER_URL.format(id=r["id"]),
             "date": d.isoformat() if d else None, "version": r.get("version"), "content_type": r.get("contentType")}
 

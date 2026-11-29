@@ -558,7 +558,7 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
 
 def crs_line(x: dict, year: int) -> str:
     """'[IF13349](...) The Role of Circular Finance in Funding AI Investment · published Nov 16'."""
-    when = LINES["updated" if (x.get("version") or 1) > 1 else "published"].format(date=short_date(x.get("date"), year))
+    when = LINES["updated" if x.get("updated") or (x.get("version") or 1) > 1 else "published"].format(date=short_date(x.get("date"), year))
     return f"{link(x['label'], x['url'])} {esc(truncate(x.get('title') or ''))} · {when}"
 
 
