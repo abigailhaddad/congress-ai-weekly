@@ -181,17 +181,17 @@ def main(argv=None) -> int:
         ap.error("--preview-to needs --mode draft")
     if a.publish_example and (a.mode != "dry-run" or a.example or a.preview_to):
         ap.error("--publish-example only writes posts/; use it with --mode dry-run and without --example/--preview-to")
+    as_of = dt.datetime.fromisoformat(a.as_of.replace("Z", "+00:00")) if a.as_of else dt.datetime.now(dt.timezone.utc)
+    if as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=dt.timezone.utc)
     if a.publish_example and not a.rebuild:
         # Publish exactly the example Abigail approved: the Buttondown draft for edition <slug>-<week>-example (read only).
         t = topics.use(a.topic)
         start_ = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
         subject, body = approved_example(t.TAG, t.SLUG, start_, former=t.FORMER_TAGS)
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start_), subject, body, example=True)
-        print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {start_}-example"}))
+        print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {edition(t.SLUG, start_, True)}"}))
         return 0
-    as_of = dt.datetime.fromisoformat(a.as_of.replace("Z", "+00:00")) if a.as_of else dt.datetime.now(dt.timezone.utc)
-    if as_of.tzinfo is None:
-        as_of = as_of.replace(tzinfo=dt.timezone.utc)
     start = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
     if start.weekday() != 0:
         ap.error("--week must be a Monday")

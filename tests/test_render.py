@@ -357,6 +357,19 @@ def test_publish_example_uses_the_approved_draft_exactly():
         run.approved_example("AI news", "congress-ai", START, finder=lambda tag, ed: [])
 
 
+def test_publish_example_without_week_uses_last_full_week(monkeypatch, tmp_path):
+    # Regression: with no --week, main() read as_of before setting it and crashed.
+    from congress_ai import run
+    seen = {}
+    def fake_approved(tag, slug, start, finder=None, former=()):
+        seen["start"] = start
+        return "Subject", "Body."
+    monkeypatch.setattr(run, "approved_example", fake_approved)
+    monkeypatch.setattr(run.posts, "write_post", lambda *a, **k: tmp_path / "post.md")
+    assert run.main(["--topic", "congress-ai", "--publish-example", "--as-of", "2026-11-24T12:00:00Z"]) == 0
+    assert seen["start"] == START
+
+
 def test_edition_is_unique_per_topic():
     # the Federal Register email sends to the same tag the same week: the slug keeps their editions apart
     from congress_ai import run, topics
