@@ -24,15 +24,23 @@ def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
+PIN = "@3d09370028740339283578e4c96206193b0f730a"   # GitHub needs the full commit in uses:
+
+
+def step(name):
+    steps = WF["jobs"]["week"]["steps"]
+    return steps[[s.get("name") for s in steps].index(name)]
+
+
 def test_held_send_commits_lists_then_fails_the_run():
-    # run.main returns 3 when the send was held; the build step turns that into held=true so the commit step
-    # (success() only) still runs, and the last step fails the run so the notify job fires
+    # run.main returns 3 when the send was held; send-mode (on-held: continue) turns that into held=true so the
+    # commit step (success() only) still runs, and the last step fails the run so the notify job fires
     steps = WF["jobs"]["week"]["steps"]
     names = [s.get("name") for s in steps]
-    build = steps[names.index("Build the week")]
-    assert build["id"] == "build"
-    assert '|| rc=$?' in build["run"] and 'if [ "$rc" = 3 ]; then echo "held=true" >> "$GITHUB_OUTPUT"; exit 0; fi' in build["run"]
-    assert 'exit "$rc"' in build["run"]
+    build = step("Build the week")
+    assert build["id"] == "build" and build["uses"] == "abigailhaddad/topic-mail/.github/actions/send-mode" + PIN
+    assert build["with"]["on-held"] == "continue" and "held-exit" not in build["with"]   # 3, send-mode's default
+    assert '"$@"' in build["with"]["run"] and "${{" not in build["with"]["run"]
     save = names.index("Save lists, state and sent editions")
     fail = names.index("Fail the run if the send was held")
     assert fail == len(steps) - 1 and save < fail
@@ -43,22 +51,27 @@ def test_held_send_commits_lists_then_fails_the_run():
 
 def test_notify_opens_an_issue_when_a_real_run_fails():
     n = WF["jobs"]["notify"]
-    assert n["needs"] == "week"
-    cond = n["if"]
-    assert "always()" in cond and "needs.week.result == 'failure'" in cond and "needs.week.result == 'cancelled'" in cond
-    assert "github.event_name == 'schedule'" in cond
-    assert "!inputs.example" in cond and "!inputs.publish_example" in cond and "inputs.mode != 'dry-run'" in cond
+    assert n["needs"] == "week" and n["if"] == "always()"
+    assert n["uses"] == "abigailhaddad/topic-mail/.github/workflows/notify.yml" + PIN
     assert n["permissions"] == {"issues": "write"}
-    run = n["steps"][0]["run"]
-    assert "gh issue list" in run and "gh issue comment" in run and "gh issue create" in run
+    w = n["with"]
+    assert w["result"] == "${{ needs.week.result }}" and w["title"] == "Weekly Congress topics run failed"
+    assert w["example"] == "${{ inputs.example == true }}" and w["mode"] == "${{ inputs.mode || '' }}"
+    assert w["test"] == "${{ inputs.publish_example == true }}"
     assert WF["permissions"]["issues"] == "write" and WF["permissions"]["contents"] == "write"   # week job keeps both
 
 
 def test_manual_send_saves_state_so_a_held_week_can_be_resent():
     # a held scheduled run leaves state/ unchanged; the manual send that follows must record it
-    run = WF["jobs"]["week"]["steps"][[s.get("name") for s in WF["jobs"]["week"]["steps"]].index("Build the week")]["run"]
-    assert 'if [ "${{ inputs.mode }}" = "send" ]; then ARGS+=(--save-state); fi' in run
-    assert run.count("--save-state") == 2   # scheduled runs, manual sends; never example or publish-example
+    w = step("Build the week")["with"]
+    assert w["scheduled-args"] == "--save-state" and w["manual-send-args"] == "--save-state"
+    assert "--save-state" not in step("Publish the approved example")["run"]   # never example or publish-example
+
+
+def test_publish_example_stays_outside_send_mode():
+    assert step("Publish the approved example")["if"] == "${{ inputs.publish_example }}"
+    assert step("Build the week")["if"] == "${{ !inputs.publish_example }}"
+    assert "--publish-example" in step("Publish the approved example")["run"]
 
 
 def test_every_topic_can_be_run_by_hand():

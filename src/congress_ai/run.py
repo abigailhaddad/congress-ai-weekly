@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 from congress_common import http
+from topic_mail import posts
 
 from . import classify, explore, render, screen, sources, topics, week
 
@@ -185,7 +186,6 @@ def main(argv=None) -> int:
         t = topics.use(a.topic)
         start_ = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
         subject, body = approved_example(t.TAG, t.SLUG, start_, former=t.FORMER_TAGS)
-        from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start_), subject, body, example=True)
         print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {start_}-example"}))
         return 0
@@ -228,7 +228,6 @@ def main(argv=None) -> int:
     a.lists.mkdir(parents=True, exist_ok=True)
     (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
     if a.publish_example:
-        from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"], example=True)
         print(json.dumps({"example_post": str(p)}))
         return 0
@@ -269,7 +268,6 @@ def main(argv=None) -> int:
               f"{r.get('status')}); state not saved", file=sys.stderr)
         return 3
     if mode == "send" and not a.example:
-        from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
         print(json.dumps({"post": str(p)}))
     if a.save_state:
@@ -302,7 +300,6 @@ def approved_example(tag: str, slug: str, start: dt.date, finder=None, former: t
 
 
 def posts_sent(r: dict) -> bool:
-    from . import posts
     return posts.was_sent(r)
 
 

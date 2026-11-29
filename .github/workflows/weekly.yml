@@ -75,34 +75,39 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[test]"
       - run: pytest -q
-      - name: Build the week
-        # exit 3 = the send did not go out (held and saved as a draft, or Buttondown didn't confirm it): this step
-        # records held=true and passes, so lists/ still get committed below, and the last step fails the run.
-        # Any other non-zero exit (a crash; 2 is an argparse usage error) fails here and nothing is committed.
-        id: build
+      - name: Check the Congress.gov key
         run: |
-          set -o pipefail
           echo "topic: $TOPIC"
           if [ -z "$CONGRESS_API_KEY" ]; then echo "::error::CONGRESS_API_KEY secret not set"; exit 1; fi
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            if [ "${{ vars.SEND_ENABLED }}" = "true" ]; then MODE=send; else MODE=draft; fi
-            ARGS=(--mode "$MODE" --save-state)
-          elif [ "${{ inputs.publish_example }}" = "true" ]; then
-            ARGS=(--mode dry-run --publish-example)
-          elif [ "${{ inputs.example }}" = "true" ]; then
-            if [ -z "$PREVIEW_TO" ]; then echo "::error::PREVIEW_TO secret not set"; exit 1; fi
-            ARGS=(--mode draft --example --preview-to "$PREVIEW_TO")
-          else
-            ARGS=(--mode "${{ inputs.mode }}")
-            # a manual send (e.g. re-sending a week a scheduled run held) records state too, once Buttondown
-            # confirms it; otherwise the held week's items are never marked seen
-            if [ "${{ inputs.mode }}" = "send" ]; then ARGS+=(--save-state); fi
-          fi
-          if [ -n "${{ inputs.week }}" ]; then ARGS+=(--week "${{ inputs.week }}"); fi
-          rc=0
-          congress-ai --topic "$TOPIC" "${ARGS[@]}" --out out 2> >(tee -a out-stderr.log >&2) || rc=$?
-          if [ "$rc" = 3 ]; then echo "held=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          exit "$rc"
+      - name: Publish the approved example
+        # stays here, not in send-mode: writes the approved example draft to posts/ for the hub; emails no one
+        if: ${{ inputs.publish_example }}
+        env:
+          WEEK: ${{ inputs.week }}
+        run: |
+          set -o pipefail
+          congress-ai --topic "$TOPIC" --mode dry-run --publish-example ${WEEK:+--week "$WEEK"} --out out 2> >(tee -a out-stderr.log >&2)
+      - name: Build the week
+        # send-mode turns the event and inputs into the arguments: a scheduled run sends (SEND_ENABLED "true") or drafts,
+        # with --save-state; a manual send also saves state, once Buttondown confirms it (otherwise a held week's items
+        # are never marked seen). Exit 3 = the send did not go out (held and saved as a draft, or Buttondown didn't
+        # confirm it): on-held continue records held=true and passes, so lists/ still get committed below, and the last
+        # step fails the run. Any other non-zero exit (a crash; 2 is an argparse usage error) fails here.
+        id: build
+        if: ${{ !inputs.publish_example }}
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370028740339283578e4c96206193b0f730a
+        env:
+          WEEK: ${{ inputs.week }}
+        with:
+          run: >-
+            congress-ai --topic "$TOPIC" "$@" ${WEEK:+--week "$WEEK"} --out out 2> >(tee -a out-stderr.log >&2)
+          example: ${{ inputs.example }}
+          mode: ${{ inputs.mode }}
+          send-enabled: ${{ vars.SEND_ENABLED }}
+          preview-to: ${{ secrets.PREVIEW_TO }}
+          scheduled-args: --save-state
+          manual-send-args: --save-state
+          on-held: continue
       - name: Propose screen additions from exploration
         # Opens or updates one GitHub issue per topic, labelled screen-proposal-<topic>; Abigail decides. Scheduled runs only.
         if: success() && github.event_name == 'schedule'
@@ -157,16 +162,13 @@ jobs:
     # opens an issue (or comments on the open one) when a run fails or is cancelled, held sends included.
     # Scheduled runs, and manual draft/send runs; never example, publish-example or dry-run test dispatches.
     needs: week
-    if: ${{ always() && (needs.week.result == 'failure' || needs.week.result == 'cancelled') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.example && !inputs.publish_example && inputs.mode != 'dry-run')) }}
-    runs-on: ubuntu-latest
+    if: always()
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370028740339283578e4c96206193b0f730a
     permissions:
       issues: write
-    steps:
-      - name: Open or comment on issue on failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          title="Weekly Congress topics run failed"
-          body="Run ${{ needs.week.result }}: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
-          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
+    with:
+      result: ${{ needs.week.result }}
+      title: Weekly Congress topics run failed
+      example: ${{ inputs.example == true }}
+      mode: ${{ inputs.mode || '' }}
+      test: ${{ inputs.publish_example == true }}

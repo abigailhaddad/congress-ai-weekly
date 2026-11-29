@@ -1,8 +1,8 @@
 # The words of every Congress email (one per config/<slug>.yaml) and of their full lists, in one place.
 # render.py and run.py read this file; edit it here. {placeholders} are filled by code; leading and trailing spaces
 # inside quotes matter. Each topic's readable name is `name` in config/<slug>.yaml and fills {name}; its Buttondown
-# tag (`tag`) is not shown to readers. Plain-English actions, Coming up and the footer line are shared with
-# tracker-weekly and live in congress-common (src/congress_common/text.yaml).
+# tag (`tag`) is not shown to readers. Plain-English actions and Coming up are shared with tracker-weekly and live
+# in congress-common (src/congress_common/text.yaml); the footer line is topic-mail's (topic_mail.footer).
 
 subject: "{name}: week of {week}"
 example_prefix: "[Example] "               # test copies and example drafts

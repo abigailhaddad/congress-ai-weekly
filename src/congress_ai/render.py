@@ -18,11 +18,12 @@ import re
 
 from zoneinfo import ZoneInfo
 
+from topic_mail import footer, how_url
+
 from congress_common import upcoming
 from congress_common import actions
 from congress_common.actions import rank as action_rank
 from congress_common.checks import OFFICIAL_TITLE, adds_to, short_title  # noqa: F401
-from congress_common.footer import footer
 from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate, url  # noqa: F401
 from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
                                       meeting_link_text)
@@ -567,7 +568,7 @@ def body(start: dt.date, wk: dict) -> str:
     if unrev:
         out += [TEXT["unreviewed"], ""]
     from .topics import REPO_URL
-    out += [footer(active().site + "#how", REPO_URL)]   # one line
+    out += [footer(how_url(active().SLUG), REPO_URL)]   # one line (topic_mail.footer)
     return "\n".join(out)
 
 

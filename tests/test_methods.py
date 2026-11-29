@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+from topic_mail import checks
 
 from congress_ai import topics
 
@@ -20,8 +21,7 @@ def test_methods_page_hard_codes_nothing_that_changes(slug):
     raw = (ROOT / "methods" / f"{slug}.md").read_text()
     text = prose(raw)
     assert not re.search(r"claude-[a-z0-9-]+|\b(?:opus|sonnet|haiku|fable)\b", text, re.I), "model name"
-    assert not re.search(r"\$\s?\d", text), "dollar amount"
-    assert not re.search(r"\d", text), "a number or count"
+    assert not checks.methods_problems(raw)                    # no model id, dollar amount or number outside links
     pats = [p for ps in t.GROUPS.values() for p in ps] + list(t.BROAD.values())
     regexes = [p for p in pats if re.search(r"[\\()?|\[\]*+{}]", p)]
     for p in regexes:

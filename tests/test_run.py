@@ -5,7 +5,7 @@ import json
 import pytest
 import topic_mail
 
-from congress_ai import explore, posts, render, run
+from congress_ai import explore, render, run
 
 STATE0 = {"seen_versions": {"BILLS-119hr1ih": "2026-11-01"}, "reported": {}}
 
@@ -31,7 +31,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(render, "full_list", lambda start, wk: "list\n")
     monkeypatch.setattr(explore, "log_path", lambda: tmp_path / "log.csv")
     monkeypatch.setattr(explore, "inscope_path", lambda: tmp_path / "inscope.csv")
-    monkeypatch.setattr(posts, "write_post", lambda *a, **k: tmp_path / "post.md")
+    monkeypatch.setattr(run.posts, "write_post", lambda *a, **k: tmp_path / "post.md")
     monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None:
                         sent.append(mode) or {"action": mode, "id": "e1", "status": "about_to_send" if mode == "send" else "draft"})
     args = ["--topic", "congress-ai", "--week", "2026-11-16", "--as-of", "2026-11-24T21:00:00Z", "--out", str(tmp_path / "out"),

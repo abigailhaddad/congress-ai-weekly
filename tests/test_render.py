@@ -1,6 +1,8 @@
 import datetime as dt
 import re
 
+from topic_mail import checks, how_url
+
 from congress_ai import classify, render
 
 START = dt.date(2026, 11, 16)
@@ -288,8 +290,7 @@ def test_no_counts_in_subject_or_headings():
 def test_members_labelled_and_one_line_footer():
     body = render.body(START, week())
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
-    assert body.rstrip().splitlines()[-1] == ("Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/congress-ai/#how)"
-                                              " · [Code](https://github.com/abigailhaddad/congress-ai-weekly)")
+    assert not checks.footer_problems(body, how_url("congress-ai"), "https://github.com/abigailhaddad/congress-ai-weekly", claude=True)
     assert "lists/" not in body and "full list" not in body.lower()
 
 
@@ -333,7 +334,7 @@ def test_speaker_needs_a_name_party_and_state():
 
 
 def test_example_edition_post_for_the_hub(tmp_path):
-    from congress_ai import posts
+    from topic_mail import posts
     body = render.body(START, week())
     p = posts.write_post(tmp_path, "AI news", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
     text = p.read_text()
