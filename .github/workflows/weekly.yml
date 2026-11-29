@@ -95,7 +95,7 @@ jobs:
         # step fails the run. Any other non-zero exit (a crash; 2 is an argparse usage error) fails here.
         id: build
         if: ${{ !inputs.publish_example }}
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370028740339283578e4c96206193b0f730a
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@7c65d3f1c9b25b140b2490a945640b1497d803ae
         env:
           WEEK: ${{ inputs.week }}
         with:
@@ -163,7 +163,7 @@ jobs:
     # Scheduled runs, and manual draft/send runs; never example, publish-example or dry-run test dispatches.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370028740339283578e4c96206193b0f730a
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@7c65d3f1c9b25b140b2490a945640b1497d803ae
     permissions:
       issues: write
     with:
