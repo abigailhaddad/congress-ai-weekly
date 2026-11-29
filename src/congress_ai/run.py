@@ -12,9 +12,9 @@ every screened item is listed as not reviewed and nothing is sent.
 
 state/<topic>.json remembers which bill text versions were already screened and which bills were already
 reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
-save it (--save-state); manual and example runs don't. It is written only after the email went out as asked
-(Buttondown confirms the send, or the requested draft is saved; or the week was quiet), so a run that fails or
-is held before then can be rerun and finds the same items.
+and manual sends save it (--save-state); manual dry-run, draft and example runs don't. It is written only
+after the email went out as asked (Buttondown confirms the send, or the requested draft is saved; or the week
+was quiet), so a run that fails or is held before then can be rerun and finds the same items.
 """
 from __future__ import annotations
 

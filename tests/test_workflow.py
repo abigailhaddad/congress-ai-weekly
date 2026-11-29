@@ -46,3 +46,10 @@ def test_notify_opens_an_issue_when_a_real_run_fails():
     run = n["steps"][0]["run"]
     assert "gh issue list" in run and "gh issue comment" in run and "gh issue create" in run
     assert WF["permissions"]["issues"] == "write" and WF["permissions"]["contents"] == "write"   # week job keeps both
+
+
+def test_manual_send_saves_state_so_a_held_week_can_be_resent():
+    # a held scheduled run leaves state/ unchanged; the manual send that follows must record it
+    run = WF["jobs"]["week"]["steps"][[s.get("name") for s in WF["jobs"]["week"]["steps"]].index("Build the week")]["run"]
+    assert 'if [ "${{ inputs.mode }}" = "send" ]; then ARGS+=(--save-state); fi' in run
+    assert run.count("--save-state") == 2   # scheduled runs, manual sends; never example or publish-example

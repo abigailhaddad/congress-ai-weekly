@@ -45,7 +45,7 @@ on:
         default: false
 
 permissions:
-  contents: write   # commits lists/ (every run that writes an email), state/ and exploration/ (scheduled runs), posts/ (real sends)
+  contents: write   # commits lists/ (every run that writes an email), state/ and exploration/ (scheduled runs and manual sends), posts/ (real sends)
   issues: write     # screen proposals from exploration (never edits the patterns itself)
 
 jobs:
@@ -94,6 +94,9 @@ jobs:
             ARGS=(--mode draft --example --preview-to "$PREVIEW_TO")
           else
             ARGS=(--mode "${{ inputs.mode }}")
+            # a manual send (e.g. re-sending a week a scheduled run held) records state too, once Buttondown
+            # confirms it; otherwise the held week's items are never marked seen
+            if [ "${{ inputs.mode }}" = "send" ]; then ARGS+=(--save-state); fi
           fi
           if [ -n "${{ inputs.week }}" ]; then ARGS+=(--week "${{ inputs.week }}"); fi
           rc=0
