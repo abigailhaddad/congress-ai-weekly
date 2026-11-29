@@ -33,3 +33,16 @@ def test_held_send_commits_lists_then_fails_the_run():
     assert steps[fail]["if"] == "steps.build.outputs.held == 'true'" and "exit 1" in steps[fail]["run"]
     src = (Path(__file__).resolve().parents[1] / "src" / "congress_ai" / "run.py").read_text()
     assert src.count("return 3") == 2      # held, and a send Buttondown did not confirm
+
+
+def test_notify_opens_an_issue_when_a_real_run_fails():
+    n = WF["jobs"]["notify"]
+    assert n["needs"] == "week"
+    cond = n["if"]
+    assert "always()" in cond and "needs.week.result == 'failure'" in cond and "needs.week.result == 'cancelled'" in cond
+    assert "github.event_name == 'schedule'" in cond
+    assert "!inputs.example" in cond and "!inputs.publish_example" in cond and "inputs.mode != 'dry-run'" in cond
+    assert n["permissions"] == {"issues": "write"}
+    run = n["steps"][0]["run"]
+    assert "gh issue list" in run and "gh issue comment" in run and "gh issue create" in run
+    assert WF["permissions"]["issues"] == "write" and WF["permissions"]["contents"] == "write"   # week job keeps both
