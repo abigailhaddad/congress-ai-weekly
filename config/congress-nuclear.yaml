@@ -1,5 +1,4 @@
 # Nuclear energy in Congress: everything the model is told and allowed, for the weekly email (congress-nuclear).
-# Not on the Tuesday schedule: .github/workflows/weekly.yml runs it only when dispatched by hand, until it is added there.
 # The keyword screen and exploration terms are in src/congress_ai/topics/nuclear.py. Code reads this file at run time; edit it here.
 # prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
@@ -12,7 +11,7 @@ slug: congress-nuclear
 name: Nuclear energy in Congress
 tag: Nuclear energy
 former_tags: ['Nuclear energy: Congress']
-schedule: Tuesdays 21:00 UTC, once added to the workflow schedule
+schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low
 cap_usd_per_week: 3.0

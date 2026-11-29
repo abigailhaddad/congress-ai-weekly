@@ -1,13 +1,13 @@
 # congress-ai-weekly
 
-Two weekly emails for the Federal Data Stories newsletter: AI news from Congress, and what Congress did that changes the federal workforce.
+Weekly emails for the Federal Data Stories newsletter on what Congress did about AI, the federal workforce, permitting reform and nuclear energy.
 
 ## Links
 
 - AI news in Congress: [topic page and sign-up](https://data-stories.abigailhaddad.com/congress-ai/), [how this is made](https://data-stories.abigailhaddad.com/congress-ai/#how)
 - Federal workforce in Congress: [topic page and sign-up](https://data-stories.abigailhaddad.com/congress-workforce/), [how this is made](https://data-stories.abigailhaddad.com/congress-workforce/#how)
 
-Built but not sent: these run only when started by hand from the workflow, and are not on the hub yet.
+Not on the hub yet:
 
 - Permitting reform in Congress: [how this is made](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/methods/congress-permitting.md)
 - Nuclear energy in Congress: [how this is made](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/methods/congress-nuclear.md)

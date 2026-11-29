@@ -1,4 +1,4 @@
-# The words of both Congress emails (congress-ai and congress-workforce) and of their full lists, in one place.
+# The words of every Congress email (one per config/<slug>.yaml) and of their full lists, in one place.
 # render.py and run.py read this file; edit it here. {placeholders} are filled by code; leading and trailing spaces
 # inside quotes matter. Each topic's readable name is `name` in config/<slug>.yaml and fills {name}; its Buttondown
 # tag (`tag`) is not shown to readers. Plain-English actions, Coming up and the footer line are shared with

@@ -1,5 +1,5 @@
-"""Topic: nuclear energy (slug congress-nuclear; its name and Buttondown tag are in config). Not on the Tuesday
-schedule until it is added there on purpose (see README).
+"""Topic: nuclear energy (slug congress-nuclear; its name and Buttondown tag are in config). Tuesday
+email.
 
 Civilian nuclear power: reactor licensing and the Nuclear Regulatory Commission, advanced and small modular
 reactors, the fuel cycle (uranium, enrichment, HALEU), spent fuel and waste, fusion energy, and the Department
