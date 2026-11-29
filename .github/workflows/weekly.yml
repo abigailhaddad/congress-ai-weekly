@@ -39,7 +39,7 @@ on:
         type: boolean
         default: false
       publish_example:
-        description: "Publish the approved example draft (Buttondown edition <week>-example) to the hub as posts/<topic>/<week>.md; emails no one. Only after approval."
+        description: "Publish the approved example draft (Buttondown edition <topic>-<week>-example) to the hub as posts/<topic>/<week>.md; emails no one. Only after approval."
         type: boolean
         default: false
       recall_check:

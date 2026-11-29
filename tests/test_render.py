@@ -335,7 +335,7 @@ def test_speaker_needs_a_name_party_and_state():
 def test_example_edition_post_for_the_hub(tmp_path):
     from congress_ai import posts
     body = render.body(START, week())
-    p = posts.write_post(tmp_path, "AI: Congress", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
+    p = posts.write_post(tmp_path, "AI news", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
     text = p.read_text()
     assert p.as_posix().endswith("posts/congress-ai/2026-11-16.md")
     front, rest = text.split("---\n", 2)[1], text.split("---\n", 2)[2]
@@ -348,28 +348,80 @@ def test_publish_example_uses_the_approved_draft_exactly():
     from congress_ai import run
     drafts = [{"subject": "[Example] AI news in Congress: week of Nov 16–22",
                "body": "<!-- buttondown-editor-mode: fancy -->Approved body.", "status": "draft"}]
-    assert run.approved_example("AI: Congress", START, finder=lambda tag, ed: drafts) == \
+    finder = lambda tag, ed: drafts if (tag, ed) == ("AI news", "congress-ai-2026-11-16-example") else []
+    assert run.approved_example("AI news", "congress-ai", START, finder=finder) == \
         ("AI news in Congress: week of Nov 16–22", "Approved body.")
     import pytest
     with pytest.raises(SystemExit):
-        run.approved_example("AI: Congress", START, finder=lambda tag, ed: [])
+        run.approved_example("AI news", "congress-ai", START, finder=lambda tag, ed: [])
 
 
-def test_example_drafts_saved_under_a_former_tag_name_are_still_found():
-    # topic-mail matches drafts on the tag name in each draft's metadata, not the tag id, so a draft saved before
-    # the Buttondown tag was renamed carries the old name
+def test_edition_is_unique_per_topic():
+    # the Federal Register email sends to the same tag the same week: the slug keeps their editions apart
     from congress_ai import run, topics
-    t = topics.get("congress-ai")
-    assert t.FORMER_TAGS == ("AI news in Congress",)
-    assert topics.get("congress-workforce").FORMER_TAGS == ("Federal workforce in Congress",)
-    old = [{"subject": "[Example] AI news in Congress: week of Nov 16–22", "body": "Old-name body.", "status": "draft"}]
-    by_name = {"AI news in Congress": old}
-    finder = lambda tag, ed: by_name.get(tag, [])
-    assert run.approved_example(t.TAG, START, finder=finder, former=t.FORMER_TAGS)[1] == "Old-name body."
-    by_name[t.TAG] = [{"subject": "[Example] x", "body": "New.", "status": "draft"}]
+    eds = {run.edition(s, START) for s in topics.MODULES} | {run.edition(s, START, example=True) for s in topics.MODULES}
+    assert len(eds) == 2 * len(topics.MODULES)
+    assert run.edition("congress-ai", START) == "congress-ai-2026-11-16"
+    assert run.edition("congress-ai", START, example=True) == "congress-ai-2026-11-16-example"
+    for s in topics.MODULES:
+        assert not run.edition(s, START).startswith("fr-")
+
+
+def test_tag_strings():
+    from congress_ai import topics
+    assert {s: (topics.get(s).TAG, topics.get(s).FORMER_TAGS) for s in topics.MODULES} == {
+        "congress-ai": ("AI news", ("AI: Congress", "AI news in Congress")),
+        "congress-workforce": ("Federal workforce", ("Federal workforce: Congress", "Federal workforce in Congress")),
+        "congress-permitting": ("Permitting reform", ("Permitting reform: Congress",)),
+        "congress-nuclear": ("Nuclear energy", ("Nuclear energy: Congress",))}
+
+
+class FakeButtondown:
+    """find_edition's matching: a draft's metadata topic and edition, both exact."""
+    def __init__(self, drafts):
+        self.drafts = drafts
+
+    def __call__(self, tag, ed):
+        return [d for d in self.drafts if d["metadata"] == {"topic": tag, "edition": ed}]
+
+
+def _draft(topic, ed, body):
+    return {"subject": "[Example] S", "body": body, "status": "draft", "metadata": {"topic": topic, "edition": ed}}
+
+
+def test_approved_example_finds_old_and_new_edition_formats():
+    from congress_ai import run, topics
     import pytest
-    with pytest.raises(SystemExit):                          # one under each name: ambiguous, nothing is guessed
-        run.approved_example(t.TAG, START, finder=finder, former=t.FORMER_TAGS)
+    t = topics.get("congress-ai")
+    find = lambda drafts: run.approved_example(t.TAG, t.SLUG, START, finder=FakeButtondown(drafts), former=t.FORMER_TAGS)[1]
+    assert find([_draft("AI news", "congress-ai-2026-11-16-example", "new")]) == "new"
+    assert find([_draft("AI news in Congress", "2026-11-16-example", "old name, old format")]) == "old name, old format"
+    assert find([_draft("AI: Congress", "2026-11-16-example", "middle name, old format")]) == "middle name, old format"
+    assert find([_draft("AI: Congress", "congress-ai-2026-11-16-example", "middle name, new format")]) == "middle name, new format"
+    p = topics.get("congress-permitting")
+    assert run.approved_example(p.TAG, p.SLUG, START, former=p.FORMER_TAGS, finder=FakeButtondown(
+        [_draft("Permitting reform: Congress", "2026-11-16-example", "permitting")]))[1] == "permitting"
+    with pytest.raises(SystemExit):     # one under each name: ambiguous, nothing is guessed
+        find([_draft("AI news", "congress-ai-2026-11-16-example", "a"), _draft("AI news in Congress", "2026-11-16-example", "b")])
+
+
+def test_approved_example_never_picks_up_a_federal_register_draft():
+    # same tag, same week: the Federal Register email's drafts carry its slug in the edition, or (old format) its own
+    # former tag names, which are not this topic's
+    from congress_ai import run, topics
+    import pytest
+    t = topics.get("congress-ai")
+    fr = [_draft("AI news", "fr-ai-2026-11-16-example", "fr new"),
+          _draft("AI news", "2026-11-16-example", "old format under the shared tag"),
+          _draft("AI: Federal Register", "2026-11-16-example", "fr old"),
+          _draft("AI news in the Federal Register", "2026-11-16-example", "fr old name")]
+    with pytest.raises(SystemExit):
+        run.approved_example(t.TAG, t.SLUG, START, finder=FakeButtondown(fr), former=t.FORMER_TAGS)
+    mine = _draft("AI news", "congress-ai-2026-11-16-example", "mine")
+    assert run.approved_example(t.TAG, t.SLUG, START, finder=FakeButtondown(fr + [mine]), former=t.FORMER_TAGS)[1] == "mine"
+    for s in topics.MODULES:
+        names = {topics.get(s).TAG, *topics.get(s).FORMER_TAGS}
+        assert not any("Federal Register" in n for n in names)
 
 
 def test_description_is_checked_against_the_text():

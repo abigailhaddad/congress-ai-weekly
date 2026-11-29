@@ -161,7 +161,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("out"))
     ap.add_argument("--cache", type=Path, default=Path("cache/http"), help="cache for immutable downloads")
     ap.add_argument("--topic", default="congress-ai", choices=sorted(topics.MODULES),
-                    help="which email: congress-ai (AI news), congress-workforce (federal workforce), congress-permitting "
+                    help="which email: congress-ai (AI), congress-workforce (federal workforce), congress-permitting "
                          "(permitting reform) or congress-nuclear (nuclear energy)")
     ap.add_argument("--state", type=Path, help="default state/<topic>.json")
     ap.add_argument("--lists", type=Path, help="where the full weekly list goes; default lists/<topic>/")
@@ -181,10 +181,10 @@ def main(argv=None) -> int:
     if a.publish_example and (a.mode != "dry-run" or a.example or a.preview_to):
         ap.error("--publish-example only writes posts/; use it with --mode dry-run and without --example/--preview-to")
     if a.publish_example and not a.rebuild:
-        # Publish exactly the example Abigail approved: the Buttondown draft for edition <week>-example (read only).
+        # Publish exactly the example Abigail approved: the Buttondown draft for edition <slug>-<week>-example (read only).
         t = topics.use(a.topic)
         start_ = dt.date.fromisoformat(a.week) if a.week else week.last_full_week(as_of.astimezone(week.EASTERN).date())
-        subject, body = approved_example(t.TAG, start_, former=t.FORMER_TAGS)
+        subject, body = approved_example(t.TAG, t.SLUG, start_, former=t.FORMER_TAGS)
         from . import posts
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start_), subject, body, example=True)
         print(json.dumps({"example_post": str(p), "from": f"Buttondown draft {start_}-example"}))
@@ -256,8 +256,8 @@ def main(argv=None) -> int:
         return 0
     from topic_mail import send
     subject = (topics.TEXT["example_prefix"] if a.example else "") + e["subject"]
-    edition = f"{start}-example" if a.example else str(start)
-    r = send(t.TAG, subject[:250], e["body"], edition=edition, mode=mode, preview_to=a.preview_to or None)
+    ed = edition(t.SLUG, start, example=a.example)
+    r = send(t.TAG, subject[:250], e["body"], edition=ed, mode=mode, preview_to=a.preview_to or None)
     print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
     if a.mode == "send" and mode == "draft":
         # held: the draft is saved, but the run fails (the workflow opens an issue) and state is not saved,
@@ -278,13 +278,22 @@ def main(argv=None) -> int:
     return 0
 
 
-def approved_example(tag: str, start: dt.date, finder=None, former: tuple[str, ...] = ()) -> tuple[str, str]:
+def edition(slug: str, start: dt.date, example: bool = False) -> str:
+    """topic-mail's edition key, with the tag name: what stops a second send and which draft is updated. The
+    Federal Register email for the same issue sends to the same tag, so the slug keeps the two apart."""
+    return f"{slug}-{start}" + ("-example" if example else "")
+
+
+def approved_example(tag: str, slug: str, start: dt.date, finder=None, former: tuple[str, ...] = ()) -> tuple[str, str]:
     """Subject (without '[Example] ') and body of the example draft for this week, read from Buttondown.
     Exactly one must exist; nothing is guessed. topic-mail finds drafts by the tag name saved in each draft's
-    metadata, not the tag id, so drafts saved before the tag was renamed carry a former name: those are searched too."""
+    metadata (not the tag id) and the edition, so drafts saved before the tag was renamed carry a former name:
+    those are searched too. Drafts from before editions carried the slug ('<week>-example') are searched only
+    under former names: the current tag is shared with the Federal Register email, whose drafts could have that form."""
     if finder is None:
         from topic_mail.core import find_edition as finder
-    found = [e for name in (tag, *former) for e in finder(name, f"{start}-example")]
+    found = [e for name in (tag, *former) for e in finder(name, edition(slug, start, example=True))]
+    found += [e for name in former for e in finder(name, f"{start}-example")]
     if len(found) != 1:
         raise SystemExit(f"expected one Buttondown example draft for {tag} {start}, found {len(found)}")
     e = found[0]

@@ -89,3 +89,12 @@ def test_example_and_dry_run_never_fail(env, monkeypatch):
     assert run.main(args + ["--mode", "draft", "--example", "--preview-to", "me@example.com"]) == 0
     assert run.main(args + ["--mode", "dry-run"]) == 0
     assert env["sent"] == ["draft"] and saved(env) == STATE0
+
+
+def test_send_uses_the_slugged_edition(env, monkeypatch):
+    got = []
+    monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None:
+                        got.append((tag, edition)) or {"action": mode, "id": "e1", "status": "draft"})
+    assert run.main(env["args"] + ["--mode", "draft"]) == 0
+    assert run.main(env["args"] + ["--mode", "draft", "--example", "--preview-to", "a@b.c"]) == 0
+    assert got == [("AI news", "congress-ai-2026-11-16"), ("AI news", "congress-ai-2026-11-16-example")]

@@ -5,11 +5,12 @@
 #   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
 # promote_labels: items with these labels are never a passing mention.
 # name: the readable name, in the subject line and headings. tag: the Buttondown tag the email goes to (and `topic:` in posts/).
+# The Federal Register email for the same issue sends to the same tag; editions carry the slug to keep them apart.
 # former_tags: earlier names of the same Buttondown tag (renamed in place), so drafts saved under them are still found.
 slug: congress-ai
 name: AI news in Congress
-tag: 'AI: Congress'
-former_tags: [AI news in Congress]
+tag: AI news
+former_tags: ['AI: Congress', AI news in Congress]
 schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low

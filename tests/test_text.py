@@ -45,7 +45,7 @@ def test_topic_name_is_only_in_its_config():
 
 
 def test_readers_see_the_name_and_buttondown_gets_the_tag():
-    # the tag ("AI: Congress") is for Buttondown and the hub's posts/ front matter; subject lines and headings
+    # the tag ("AI news") is for Buttondown and the hub's posts/ front matter; subject lines and headings
     # keep the readable name ("AI news in Congress")
     import datetime as dt
     from congress_ai import render
@@ -55,10 +55,10 @@ def test_readers_see_the_name_and_buttondown_gets_the_tag():
             t = topics.use(slug)
             assert t.NAME != t.TAG
             s = render.subject(start)
-            assert s.startswith(t.NAME + ": ") and t.TAG not in s
+            assert s.startswith(t.NAME + ": ") and not s.startswith(t.TAG + ": ")
             wk = {"bills": [], "meetings": [], "record": []}
             head = render.full_list(start, wk).splitlines()[0]
-            assert t.NAME in head and t.TAG not in head
+            assert head.startswith("# " + t.NAME + ": ")
     finally:
         topics.use("congress-ai")
 
