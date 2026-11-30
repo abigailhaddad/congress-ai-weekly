@@ -168,16 +168,16 @@ def _nominee_week():
                                 labels=("Campaign-finance disclosure",), committee="Senate Rules and Administration")])
 
 
-def test_each_nominee_is_named_once_per_email():
+def test_a_kept_meeting_is_never_dropped_for_naming_nominees_named_above():
+    # Nov 30, 2026: the Dec 1 Senate Rules markup of the two FEC nominees vanished from Coming up, and Kirk's hearing
+    # at Energy and Priebe's at HELP from the sections, because a line above had named the same people
     topics.use("congress-transparency")
     try:
         w = _nominee_week()
         body = render.body(START, w)
-        for name in ("Dennis Kirk", "Mark Priebe", "Michael Chamberlain", "Ashley Stow"):
-            assert body.count(name) == 1, (name, body)
-        assert "(m1)" in body and "(m4)" in body                     # the first lines that list them
-        assert "(m2)" not in body and "(m3)" not in body             # nothing else in scope: dropped
-        assert "(m6)" not in body                                     # its title names only nominees listed above
+        for m in ("(m1)", "(m2)", "(m3)", "(m4)", "(m5)", "(m6)"):
+            assert m in body, m                                      # every meeting Claude kept has its line
+        assert body.count("Michael Chamberlain") == 1                # a line with other news leaves named ones out
         cu = body.split("## Coming up")[1]
         assert "Markup including S. 4631 ([Senate markup](m5))" in cu   # the rest of the meeting stays
         assert "S. 5239" not in body                                  # the glove bill is judged on its own words
@@ -187,7 +187,7 @@ def test_each_nominee_is_named_once_per_email():
             assert m in full
         assert full.count("Dennis Kirk") >= 3
         assert "in the email" in full.split("(m5)")[1].split("\n")[0]
-        assert "not in the email" in full.split("(m6)")[1].split("\n")[0]
+        assert "not in the email" not in full.split("(m6)")[1].split("\n")[0]
     finally:
         topics.use("congress-ai")
 
@@ -200,7 +200,7 @@ def test_a_meeting_that_leads_names_its_nominees_first():
         hs = w["meetings"][0]
         hs["verdict"]["centrality"] = "main subject"
         body = render.body(START, w)
-        assert "(m1)" in top_line(body) and body.count("Dennis Kirk") == 1
+        assert "(m1)" in top_line(body) and "Dennis Kirk" in top_line(body)
     finally:
         topics.use("congress-ai")
 
@@ -291,3 +291,23 @@ def test_a_bill_whose_quote_backs_no_label_is_checked_on_its_title(monkeypatch):
     assert not topics.get("congress-ai").LABEL_CHECK_TITLE
     ai_bill = {"id": "119-hr-1", "kind": "bill", "title": "Artificial Intelligence Act", "source": "Artificial Intelligence Act\n\n" + FEE}
     assert _classify_one(monkeypatch, "congress-ai", ai_bill, ["AI and frontier models"], FEE)["topics"] == []
+
+
+def test_a_meeting_lead_does_not_repeat_its_line_and_hearings_are_in_date_order():
+    # Nov 16 transparency: "...: Hearing on nominations of Ashley Stow and Andrew Woodson to be Members of the Federal
+    # Election Commission (...). Hearing on nominations of Ashley Stow and Andrew Woodson to be members of the ..."
+    topics.use("congress-transparency")
+    try:
+        w = _nominee_week()
+        fec = w["meetings"][3]
+        fec["verdict"]["summary"] = render.meeting_desc(fec).replace("Members", "members") + "."
+        body = render.body(START, w)
+        top = top_line(body)
+        assert top.endswith("([Senate nomination hearing](m4)).") and top.count("Ashley Stow") == 1, top
+        fec["verdict"]["summary"] = "Weighs two FEC nominees as the commission lacks a quorum."
+        assert render.body(START, w).split("\n")[2].endswith("Weighs two FEC nominees as the commission lacks a quorum.")
+        # Hearings and markups: Nov 18, Nov 18, Nov 19 (it listed Nov 19 first)
+        sec = body.split("## Hearings and markups")[1].split("##")[0]
+        assert [l.split(" · ")[1] for l in sec.splitlines() if l.startswith("- ")] == ["Nov 18", "Nov 18", "Nov 19"]
+    finally:
+        topics.use("congress-ai")

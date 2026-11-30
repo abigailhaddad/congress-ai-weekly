@@ -333,3 +333,11 @@ def test_cbo_versions_in_plain_words():
                                                                             "November 19, 2026")
     assert r.cbo_what(e("As introduced on May 2, 2026")) == "covering the bill as introduced on May 2, 2026"
     assert r.cbo_what(e("As enacted in Public Law 119-60")) == "as enacted in Public Law 119-60"   # other forms: CBO's words
+
+
+def test_a_cbo_letter_title_is_quoted_whole():
+    from congress_ai import render as r
+    t = ("Preliminary Estimate of the Budgetary Effects of the Bipartisan American Affordability and Jobs Act of 2026, "
+         "an Amendment in the Nature of a Substitute to H.R. 2347, the Survivor Justice Tax Prevention Act")
+    w = r.cbo_what({"description": t, "title": t})
+    assert w == f"titled “{t}”" and "…" not in w

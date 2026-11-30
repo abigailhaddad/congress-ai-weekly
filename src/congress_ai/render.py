@@ -592,8 +592,11 @@ def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bi
         com = L["subcommittee"].format(committee=short) if sub else short
     else:
         com = L["committee"]
+    desc = meeting_desc(x)
+    if not adds_to(x["verdict"]["summary"], desc):
+        summary = ""                                    # it only restates the line (featured_block's rule)
     return L["meeting"].format(committee=esc(com), kind=meeting_kind(x), date=short_date(x["date"], year),
-                               desc=esc(meeting_desc(x)), link=link(meeting_link_text(x), x["url"]), summary=summary)
+                               desc=esc(desc), link=link(meeting_link_text(x), x["url"]), summary=summary).rstrip()
 
 
 # ---------------------------------------------------------------- hearings and markups
@@ -640,13 +643,13 @@ def names_in(m: dict, desc: str) -> set[str]:
 
 def nominee_view(m: dict, bills_by_label: dict | None, seen: set) -> tuple[bool, frozenset]:
     """Whether the meeting gets a line, and which nominees its line leaves out, given the nominees already named
-    higher in the email (seen). A nomination is named once per email, on the first line that lists it:
+    higher in the email (seen). A meeting Claude kept is never dropped (Nov 30, 2026: the Dec 1 Senate Rules markup of
+    the two FEC nominees vanished from Coming up because a hearing above had named them; a later meeting is news):
     - a line naming no one already named is unchanged;
     - a line built from the in-scope items a long title lists ("Markup including S. 5239, Dennis Kirk to be ...")
-      leaves the named nominees out and keeps the rest ("Markup including S. 5239"); when nothing in scope is left,
-      the meeting is dropped (only the full list keeps it);
-    - a line that is the meeting's own title is dropped when every nominee it names was named above and it names no
-      bill; otherwise it is shown whole (a title can't be shortened).
+      leaves the named nominees out and keeps the rest ("Markup including S. 5239"); when nothing in scope is left
+      without them, it names them again;
+    - a line that is the meeting's own title is shown whole (a title can't be shortened).
     Adds the nominees the line shows to seen."""
     full = meeting_desc(m, bills_by_label)
     named = names_in(m, full)
@@ -655,13 +658,11 @@ def nominee_view(m: dict, bills_by_label: dict | None, seen: set) -> tuple[bool,
         return True, frozenset()
     skip = frozenset(seen)
     short = meeting_desc(m, bills_by_label, skip)
-    if short == full:                                   # the meeting's own title
-        if named <= seen and not BILL_REF.search(full):
-            return False, skip
+    if short == full:                                   # the meeting's own title: shown whole, names and all
         seen |= named
-        return True, skip
+        return True, frozenset()
     if short == upcoming.meeting_desc(m, bills_by_label, lambda text: False):
-        return False, skip                              # nothing in scope left once the named nominees are out
+        return True, frozenset()                        # nothing in scope left without them: the line names them again
     seen |= names_in(m, short)
     return True, skip
 
@@ -847,6 +848,12 @@ _CBO_VERSION = re.compile(r"^As (ordered reported|reported|passed) by (.+?) on (
 _CBO_INTRODUCED = re.compile(r"^As introduced on ([A-Z][a-z]+ \d{1,2}, \d{4})\.?$")
 
 
+# A CBO letter's title is quoted whole: cut at TITLE_MAX, "Preliminary Estimate of the Budgetary Effects of the
+# Bipartisan American Affordability and Jobs Act of 2026…" (Nov 16, 2026) ended mid-thought, and a cut title in
+# quotation marks reads as CBO's own. The full title there is 192 characters.
+CBO_TITLE_MAX = 300
+
+
 def cbo_what(e: dict) -> str:
     """What the estimate covers, in plain words built from CBO's own line: 'As ordered reported by the House Committee
     on X on March 18, 2026' -> 'covering the version the House Committee on X approved on March 18, 2026'. A line in
@@ -860,7 +867,7 @@ def cbo_what(e: dict) -> str:
         return LINES["cbo_introduced"].format(when=m.group(1))
     if cbo.is_version_line(what):
         return what[0].lower() + what[1:]
-    return LINES["cbo_title"].format(title=truncate(what)) if what else ""
+    return LINES["cbo_title"].format(title=truncate(what, CBO_TITLE_MAX)) if what else ""
 
 
 def cbo_line(e: dict, year: int, bill: str) -> str:
@@ -967,7 +974,7 @@ def email_plan(wk: dict) -> dict:
     for head, pick in SECTIONS:
         xs = []
         picked = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
-        if head == _S["floor"]:
+        if head in (_S["floor"], _S["meetings"]):
             picked.sort(key=lambda x: str(x.get("date") or ""))   # by day; on one day, most significant first
         for x in picked:
             if x["kind"] == "meeting":
