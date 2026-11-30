@@ -707,15 +707,18 @@ def doc_line(x: dict, year: int) -> str:
 
 
 def docs_shown(wk: dict, kind: str) -> list[dict]:
-    """GAO decisions or ethics releases that get a line: the same test as CRS reports (crs_shown)."""
-    return sorted([x for x in wk.get(kind, []) if x["verdict"]["status"] == "kept" and x["verdict"]["topics"]
-                   and x["verdict"].get("quote_from") in (None, "claude") and featurable(x)], key=order_key)
+    """GAO decisions or ethics releases that get a line: kept as the main subject or a substantial part. Unlike other
+    items, no label or quote is needed: the section, not a label, places the item, and the line is code's (link,
+    title, date) plus a description only when it passed its check. (Full dry run, Nov 23, 2026: B-338606 was kept,
+    but its one label failed the quote check, so it vanished from the email.)"""
+    return sorted([x for x in wk.get(kind, []) if x["verdict"]["status"] == "kept"
+                   and x["verdict"].get("centrality") in ("main subject", "substantial part")], key=order_key)
 
 
 def doc_block(x: dict, year: int) -> list[str]:
     line = f"- {doc_line(x, year)}"
-    if not adds_to(x["verdict"]["summary"], doc_title(x)):
-        return [line]                                   # the description only restated the title
+    if not x["verdict"].get("summary") or not adds_to(x["verdict"]["summary"], doc_title(x)):
+        return [line]                                   # no checked description, or it only restated the title
     return [f"{line}  \n  {esc(x['verdict']['summary'])}"]
 
 

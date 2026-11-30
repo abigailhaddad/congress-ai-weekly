@@ -12,6 +12,7 @@ tests/fixtures/gao_ethics/:
 """
 import datetime as dt
 import gzip
+import json
 import re
 from pathlib import Path
 
@@ -252,9 +253,13 @@ def test_gao_section_lists_kept_decisions_with_the_b_number_as_link():
                 "Amounts as an Emergency Requirement · posted Nov 17") in body
         assert "Reviews whether agencies" in body
         e = gao.collect(W23, END(W23), fake(GAO_NOW))[0][1]
-        kept(e, None)                                                             # no checked description
+        kept(e, None)                                       # no checked description: the line alone, never dropped
         body = render.body(W23, wk_with(gao=[e]))
-        assert "GAO-27-900747" not in body and "GAO-27-900747" in render.full_list(W23, wk_with(gao=[e]))
+        assert "- [GAO-27-900747](https://www.gao.gov/products/gao-27-900747) GAO Bid Protest Annual Report to Congress " \
+               "for Fiscal Year 2026 · posted Nov 24\n" in body
+        kept(e, None, centrality="passing mention")         # a passing mention is only in the full list
+        assert "GAO-27-900747" not in render.body(W23, wk_with(gao=[e]))
+        assert "GAO-27-900747" in render.full_list(W23, wk_with(gao=[e]))
     finally:
         topics.use("congress-ai")
 
@@ -320,7 +325,8 @@ def test_an_ethics_release_label_counts_the_committee_as_context():
         assert classify.check_labels(lab, q, "T")[0] == []
         x = {"kind": "ethics", "chamber": "house"}
         assert classify.check_labels(lab, q, "T", classify.label_context(x))[0] == lab
-        assert classify.label_context({"kind": "gao"}) == "" and classify.label_context({"kind": "bill"}) == ""
+        assert classify.label_context({"kind": "gao", "title": "T"}) == "GAO legal decision: T"
+        assert classify.label_context({"kind": "bill"}) == ""
     finally:
         topics.use("congress-ai")
 
@@ -347,3 +353,43 @@ def test_gao_and_ethics_failures_print_an_actions_warning_and_hold_nothing(monke
     assert "::warning::gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403" in out
     assert "::warning::ethics: ethics.house.gov" in out and "::warning::ethics: ethics.senate.gov" in out
     assert wk["errors"] == [] and wk["gao"] == [] and wk["ethics"] == []
+
+
+B338606 = json.loads((FIX / "b-338606_dry_run_2026-11-23.json").read_text())
+
+
+def test_a_kept_gao_decision_whose_label_failed_its_check_still_has_its_line():
+    """Full dry run, week of Nov 23, 2026 (fixture: the item as that run's items.json recorded it): Claude kept
+    B-338606 as the main subject with "Oversight tools (low)"; the quote, cut from GAO's 150-character summary, failed
+    the label regex, so the item had no label and was in no section of the email."""
+    x = json.loads(json.dumps(B338606))
+    assert x["verdict"]["status"] == "kept" and x["verdict"]["topics"] == [] and x["verdict"]["labels_dropped"] == ["Oversight tools"]
+    topics.use("congress-transparency")
+    try:
+        body = render.body(W23, wk_with(gao=[x]))
+        assert "## GAO legal decisions" in body and "[B-338606](https://www.gao.gov/products/b-338606)" in body
+        # its checked description mostly restates the title (render.adds_to), so the line stands alone; the full list
+        # has it
+        assert "Reviews whether the Congressional Review Act applies" in render.full_list(W23, wk_with(gao=[x]))
+    finally:
+        topics.use("congress-ai")
+
+
+def test_a_gao_decisions_title_counts_toward_its_label_check():
+    from congress_ai import classify
+    x = json.loads(json.dumps(B338606))
+    q = x["verdict"]["quote"]
+    topics.use("congress-transparency")
+    try:
+        assert classify.check_labels(["Oversight tools"], q, x["title"])[0] == []          # the quote alone: rejected
+        assert classify.check_labels(["Oversight tools"], q, x["title"], classify.label_context(x))[0] == ["Oversight tools"]
+        # the words GAO's titles use reach the labels that cover them
+        for title, label in (("Application of the Antideficiency Act—Designation of Amounts", "Power of the purse"),
+                             ("U.S. Environmental Protection Agency—Application of Impoundment Control Act", "Power of the purse"),
+                             ("Violation of the Time Limit Imposed by the Federal Vacancies Reform Act of 1998", "Rules and procedure"),
+                             ("Applicability of the Congressional Review Act to an Order", "Rules and procedure"),
+                             ("Applicability of the Congressional Review Act to an Order", "Oversight tools")):
+            ctx = classify.label_context({"kind": "gao", "title": title})
+            assert classify.check_labels([label], "In May the agency acted.", title, ctx)[0] == [label], (title, label)
+    finally:
+        topics.use("congress-ai")

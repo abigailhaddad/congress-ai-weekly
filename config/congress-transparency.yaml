@@ -92,13 +92,13 @@ labels:
   quote_must_match: Congressional Research|Government Accountability|Comptroller General|Congressional Budget Office|Government Publishing|Library of Congress|Librarian|Technology Assessment|\bCRS\b|\bGAO\b|\bCBO\b|\bGPO\b|Copyright|scor
 - name: Rules and procedure
   definition: Changes to or debate about House and Senate rules and procedure (the filibuster and cloture rules, post-cloture time and the intervening day, rules reform packages, discharge petitions, holds on nominations and how the Senate confirms nominees, rules packages, party conference and caucus rules, voting procedures, and the budget process rules in the Congressional Budget Act).
-  quote_must_match: rule|filibuster|cloture|discharge|hold|procedure|vote|voting|order|precedent|reconciliation|Byrd|consent|nominat|nominee|confirm|en bloc|batch|Budget (?:and Impoundment Control )?Act|scor|intervening|conference|caucus|reform
+  quote_must_match: rule|filibuster|cloture|discharge|hold|procedure|vote|voting|order|precedent|reconciliation|Byrd|consent|nominat|nominee|confirm|en bloc|batch|Budget (?:and Impoundment Control )?Act|scor|intervening|conference|caucus|reform|Congressional Review Act|Vacancies
 - name: Modernization, continuity and security
   definition: Modernizing Congress's operations and technology, the continuity of Congress, filling vacancies, and the security of members, staff and the Capitol as an institution (Capitol Police and Sergeant at Arms protection programs, the Speech or Debate Clause, surveillance of members' and staff's communications). Congress's own legislative data is under Open government and government data.
   quote_must_match: moderniz|technolog|continuity|vacanc|security|threat|Capitol|protect|safety|operations|Congress\.gov|data|text|transcript|publish|Speech or Debate|surveil|monitor|communications|Sergeant at Arms
 - name: Oversight tools
   definition: Congress's tools for overseeing the executive branch (subpoenas and their enforcement, inherent, statutory and criminal contempt, executive privilege, access to executive branch information and witnesses, and executive limits on testimony or on contractors answering congressional oversight) and disputes over their use.
-  quote_must_match: subpoena|contempt|privilege|oversight|testif|witness|documents|information|access|comply|contractor|respond
+  quote_must_match: subpoena|contempt|privilege|oversight|testif|witness|documents|information|access|comply|contractor|respond|Congressional Review Act|Vacancies
 - name: Power of the purse
   definition: Congress's control of spending against the executive branch (impoundment, the Impoundment Control Act, rescission requests and pocket rescissions, apportionment, withholding or redirecting appropriated funds, and the Antideficiency Act).
   quote_must_match: impound|rescission|apportion|withh(?:o|e)ld|purse|appropriat|Antideficiency|deferral|spend|funds

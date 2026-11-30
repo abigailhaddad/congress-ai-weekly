@@ -69,8 +69,8 @@ def system_prompt() -> str:
 
 def check_labels(labels: list[str], quote: str, title: str, context: str = "") -> tuple[list[str], list[str]]:
     """Keeps the labels the quote supports (Appropriations: the title), in Claude's order. context is read with the
-    quote: for an ethics committee's own release, the committee's name (label_context), since a quote such as "the
-    Committee released the attached Report regarding allegations relating to Representative ..." never says "ethics".
+    quote (label_context): an ethics committee's name, since a quote such as "the Committee released the attached
+    Report regarding allegations relating to Representative ..." never says "ethics"; a GAO decision's title.
     Returns (accepted, rejected)."""
     rx = active().label_re
     ok, bad = [], []
@@ -94,8 +94,14 @@ def kind_head(item: dict) -> str:
 
 
 def label_context(item: dict) -> str:
-    """Read with the quote in the label check: who published an ethics committee release (check_labels)."""
-    return kind_head(item) if item["kind"] == "ethics" else ""
+    """Read with the quote in the label check (check_labels): who published an ethics committee release, and a GAO
+    decision's own title, since its quote can only come from the first 150 or so characters of GAO's summary
+    (B-338606, Nov 24, 2026: the quote never named the Congressional Review Act, its title does)."""
+    if item["kind"] == "ethics":
+        return kind_head(item)
+    if item["kind"] == "gao":
+        return kind_head(item) + ": " + (item.get("title") or "")
+    return ""
 
 
 def item_prompt(item: dict) -> str:

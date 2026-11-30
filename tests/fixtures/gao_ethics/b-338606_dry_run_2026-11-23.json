@@ -1,0 +1,38 @@
+{
+ "id": "gao-b-338606",
+ "kind": "gao",
+ "title": "U.S. Department of Justice—Applicability of the Congressional Review Act to the Then-Acting Attorney General's May 19, 2026, Order",
+ "label": "B-338606",
+ "url": "https://www.gao.gov/products/b-338606",
+ "date": "2026-11-24",
+ "force": true,
+ "screen_hit": false,
+ "passages": [
+  {
+   "start": 0,
+   "end": 276,
+   "text": "U.S. Department of Justice—Applicability of the Congressional Review Act to the Then-Acting Attorney General's May 19, 2026, Order On May 19, 2026, the then-Acting Attorney General issued an order related to a settlement agreement between the United States and plaintiffs in…",
+   "groups": [],
+   "hit": 0
+  }
+ ],
+ "groups": [],
+ "verdict": {
+  "status": "kept",
+  "topics": [],
+  "centrality": "main subject",
+  "centrality_claude": "main subject",
+  "quote": "On May 19, 2026, the then-Acting Attorney General issued an order related to a settlement agreement between the United States and plaintiffs in",
+  "quote_from": "claude",
+  "claude_quote": "On May 19, 2026, the then-Acting Attorney General issued an order related to a settlement agreement between the United States and plaintiffs in…",
+  "labels_claude": [
+   "Oversight tools (low)"
+  ],
+  "labels_dropped": [
+   "Oversight tools"
+  ],
+  "summary_claude": "Reviews whether the Congressional Review Act applies to a then-Acting Attorney General's May 19, 2026 order on a settlement agreement.",
+  "summary": "Reviews whether the Congressional Review Act applies to a then-Acting Attorney General's May 19, 2026 order on a settlement agreement."
+ },
+ "source_chars": 276
+}
