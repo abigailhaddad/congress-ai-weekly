@@ -1,5 +1,4 @@
 # Government transparency and ethics in Congress: everything the model is told and allowed, for the weekly email (congress-transparency).
-# Not on the Tuesday schedule: .github/workflows/weekly.yml runs it only when dispatched by hand, until it is added there.
 # The keyword screen and exploration terms are in src/congress_ai/topics/transparency.py. Code reads this file at run time; edit it here.
 # prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
