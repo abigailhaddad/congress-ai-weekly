@@ -41,6 +41,9 @@ def load_config(slug: str) -> dict:
             "LABEL_PRIORITY": tuple(c["label_priority"]),
             "LEAD_LABELS": tuple(c["lead_labels"]) if c.get("lead_labels") is not None else None,
             "LEAD_SUBSTANTIAL_LABELS": tuple(c.get("lead_substantial_labels") or ()),
+            "LEAD_FALLBACK": tuple(c.get("lead_fallback") or ()),
+            "LIST_ONLY": ({"labels": tuple(c["list_only"]["labels"]),
+                           "quote_re": re.compile(c["list_only"]["quote_matches"], re.I)} if c.get("list_only") else None),
             "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n"),
             "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"]}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"

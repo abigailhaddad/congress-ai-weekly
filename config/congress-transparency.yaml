@@ -78,6 +78,15 @@ lead_substantial_labels:
 - FOIA
 - Records, archives and classification
 promote_labels: []
+# list_only: a "substantial part" whose labels are all in `labels` and whose verified quote matches `quote_matches`
+#   (case-insensitive) is in the full list only, never the email or Coming up. Here: a FOIA exemption written into a bill
+#   about something else (a telecom or AI security bill exempting what companies share from FOIA under (b)(3)). Claude
+#   still keeps and labels it, so the full list shows it; a FOIA bill (main subject) is unaffected.
+list_only:
+  labels:
+  - FOIA
+  quote_matches: 'exempt(?:ed)?\s+from\s+(?:public\s+)?disclosure|552\s?\(b\)\s?\(3\)|\(b\)\(3\)'
+
 # several_speakers_note: the line added to a Record section whose passages come from more than one member (run.py marks
 #   them before Claude reads them); the prompt says how to describe such a section.
 several_speakers_note: Several members speak in these passages.

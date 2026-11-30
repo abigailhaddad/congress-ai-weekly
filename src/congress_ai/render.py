@@ -14,6 +14,10 @@ Readability rules (from Abigail's review of the first test copies):
 - a floor speech that names the topic in passing is only in the full list (passing_speech);
 - CRS reports get their own section, under the same rules as any item: kept, more than a passing mention, a checked
   description (crs_shown); a bill's CBO estimate is one line under the bill (cbo_line, cbo.py).
+- a nominee is named once per email: the first line that lists them (nominee_plan);
+- a topic may send some substantial parts to the full list only (list_only: transparency's FOIA exemptions written
+  into bills about something else);
+- a topic may let only main-subject items lead and fall back to a floor item or CRS report (lead_fallback).
 """
 from __future__ import annotations
 
@@ -333,6 +337,17 @@ def fill_missing_descriptions(items: list[dict]) -> None:
                 v["summary"], v["summary_from"] = d, "official title"
 
 
+def list_only_rule(x: dict) -> bool:
+    """The topic's list_only rule (config/<slug>.yaml): a substantial part whose labels are all in its labels and
+    whose verified quote matches its quote_matches goes to the full list only. For transparency: a FOIA (b)(3)
+    exemption written into a bill about something else (S. 5508, a telecom cybersecurity bill, Nov 18, 2026)."""
+    rule = active().LIST_ONLY
+    v = x.get("verdict") or {}
+    if not rule or v.get("centrality") != "substantial part" or not v.get("topics"):
+        return False
+    return set(v["topics"]) <= set(rule["labels"]) and bool(rule["quote_re"].search(v.get("quote") or ""))
+
+
 def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     """(featured, also, list_only): featured get a bullet; also (bills and meetings that mention the topics in
     passing) get one line under "Also mentioned"; list_only (Record sections that are procedural, passing,
@@ -347,6 +362,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
             list_only.append(x)                         # Claude's quote failed the word-for-word check: not in the email
         elif not x["verdict"]["topics"]:
             list_only.append(x)                         # no label survived the quote check: not shown as in scope
+        elif list_only_rule(x):
+            list_only.append(x)                         # the topic sends this kind of substantial part to the list only
         elif x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
             list_only.append(x)
         elif x["kind"] == "record" and any(f["kind"] == "record" and same_description(x, f) for f in featured):
@@ -403,9 +420,28 @@ def can_lead(x: dict) -> bool:
     return c == "substantial part" and bool(ts) and ts[0] in active().LEAD_SUBSTANTIAL_LABELS
 
 
-def lead_item(featured: list[dict]) -> dict | None:
-    """The item the opening line is about (see can_lead), or None."""
-    return next((x for x in sorted(featured, key=lead_key) if can_lead(x)), None)
+def can_lead_fallback(x: dict) -> bool:
+    """A floor item or CRS report may lead (lead_fallback) only when the topic is its main subject and its first label
+    is a lead label; it already passed the rules for a line of its own (featurable, crs_shown)."""
+    ts = x["verdict"]["topics"]
+    if x.get("explored_in_email") or x["verdict"].get("centrality") != "main subject" or not x["verdict"].get("summary"):
+        return False
+    return active().LEAD_LABELS is None or bool(ts and ts[0] in active().LEAD_LABELS)
+
+
+def lead_item(featured: list[dict], crs: list[dict] = ()) -> dict | None:
+    """The item the opening line is about (see can_lead), or None. When no bill or meeting can lead, a topic with
+    lead_fallback (config/<slug>.yaml) tries those kinds in its order: "record" (the strongest floor item in the
+    sections' own order) and "crs" (the strongest CRS report shown)."""
+    x = next((x for x in sorted(featured, key=lead_key) if can_lead(x)), None)
+    if x is not None:
+        return x
+    pools = {"record": [f for f in featured if f["kind"] == "record"], "crs": list(crs)}
+    for kind in active().LEAD_FALLBACK:
+        x = next((y for y in sorted(pools[kind], key=order_key) if can_lead_fallback(y)), None)
+        if x is not None:
+            return x
+    return None
 
 
 def _action_clause(p: str) -> str:
@@ -418,12 +454,17 @@ def _action_clause(p: str) -> str:
     return L["saw_action_colon"] + lower_first(p)
 
 
-def lead(featured: list[dict], year: int | None = None) -> str:
+def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bills_by_label: dict | None = None) -> str:
     """The opening line, written by code: the most significant item, with its link, sponsor, plain-English action
-    and description. That item does not appear again in the sections below."""
-    x = lead_item(featured)
+    and description. That item does not appear again in the sections below. A floor item or CRS report that leads
+    (lead_fallback) is shown as its own section would show it, line and description."""
+    x = lead_item(featured, crs)
     if x is None:
         return ""
+    if x["kind"] == "crs":
+        return crs_block(x, year)[0][2:]
+    if x["kind"] == "record":
+        return featured_block(x, year, bills_by_label or {})[0][2:]
     summary = esc(x["verdict"]["summary"])
     if x["kind"] == "bill":
         st = short_title(x)
@@ -450,10 +491,67 @@ def lead(featured: list[dict], year: int | None = None) -> str:
 
 # ---------------------------------------------------------------- lines
 
-def meeting_desc(m: dict, bills_by_label: dict | None = None) -> str:
+def _name_key(name: str) -> str:
+    return " ".join(re.sub(r"[^a-z ]", "", (name or "").lower().replace("’", "'").replace("'", "")).split())
+
+
+def in_scope_except(skip=frozenset()):
+    """The topic's screen as meeting_desc's in_scope test, leaving out nominees in skip (names, _name_key form).
+    meeting_desc tests each bill on the title text up to the next bill, so the last bill's text runs on into the
+    nominations listed after it ("S.5239, to ensure that nitrile glove procurements comply ..., and the nominations
+    of ... to be Inspector General", Senate Homeland Security, Dec 1, 2026): a bill is judged on its own words, cut
+    where the nominations start."""
+    def ok(text: str) -> bool:
+        n = NOMINEE.match(text or "")
+        if n:
+            return _name_key(n.group(1)) not in skip and bool(active().groups(text))
+        return bool(active().groups(re.split(r"\bnominations? of\b", text or "", maxsplit=1)[0]))
+    return ok
+
+
+def meeting_desc(m: dict, bills_by_label: dict | None = None, skip=frozenset()) -> str:
     """A short description (congress_common.upcoming.meeting_desc); long titles become the bills or nominees they
-    list whose own words match this topic's screen."""
-    return upcoming.meeting_desc(m, bills_by_label, active().groups)
+    list whose own words match this topic's screen. skip: nominees already named higher in the email (nominee_plan)."""
+    return upcoming.meeting_desc(m, bills_by_label, in_scope_except(skip))
+
+
+# "Ashley Stow, of Texas" in a meeting title: a person named for a nomination
+NAMED = re.compile(r"([A-Z][A-Za-z.'’\-]+(?: [A-Z][A-Za-z.'’\-]+){1,3}), of (?:the )?[A-Z]")
+
+
+def names_in(m: dict, desc: str) -> set[str]:
+    """Nominees a meeting's line names: people the meeting's title names for a nomination whose names the line shows."""
+    title = " ".join((m.get("title") or "").split())
+    found = {n.group(1) for n in NOMINEE.finditer(title)} | {n.group(1) for n in NAMED.finditer(title)}
+    return {_name_key(n) for n in found if n in desc}
+
+
+def nominee_view(m: dict, bills_by_label: dict | None, seen: set) -> tuple[bool, frozenset]:
+    """Whether the meeting gets a line, and which nominees its line leaves out, given the nominees already named
+    higher in the email (seen). A nomination is named once per email, on the first line that lists it:
+    - a line naming no one already named is unchanged;
+    - a line built from the in-scope items a long title lists ("Markup including S. 5239, Dennis Kirk to be ...")
+      leaves the named nominees out and keeps the rest ("Markup including S. 5239"); when nothing in scope is left,
+      the meeting is dropped (only the full list keeps it);
+    - a line that is the meeting's own title is dropped when every nominee it names was named above and it names no
+      bill; otherwise it is shown whole (a title can't be shortened).
+    Adds the nominees the line shows to seen."""
+    full = meeting_desc(m, bills_by_label)
+    named = names_in(m, full)
+    if not named & seen:
+        seen |= named
+        return True, frozenset()
+    skip = frozenset(seen)
+    short = meeting_desc(m, bills_by_label, skip)
+    if short == full:                                   # the meeting's own title
+        if named <= seen and not BILL_REF.search(full):
+            return False, skip
+        seen |= named
+        return True, skip
+    if short == upcoming.meeting_desc(m, bills_by_label, lambda text: False):
+        return False, skip                              # nothing in scope left once the named nominees are out
+    seen |= names_in(m, short)
+    return True, skip
 
 
 def bill_line(b: dict, year: int, actions: bool = True) -> str:
@@ -483,9 +581,11 @@ def committees_shown(names: list[str]) -> str:
     return "; ".join(out)
 
 
-def meeting_line(m: dict, year: int, bills_by_label: dict | None = None, full_names: bool = False) -> str:
-    """full_names: Congress.gov's committee names (the full list, a record), else short names (the email)."""
-    bits = [esc(meeting_desc(m, bills_by_label)), short_date(m["date"], year)]
+def meeting_line(m: dict, year: int, bills_by_label: dict | None = None, full_names: bool = False,
+                 skip=frozenset()) -> str:
+    """full_names: Congress.gov's committee names (the full list, a record), else short names (the email).
+    skip: nominees named higher in the email (nominee_view)."""
+    bits = [esc(meeting_desc(m, bills_by_label, skip)), short_date(m["date"], year)]
     if m.get("committees"):
         bits.append(esc("; ".join(m["committees"]) if full_names else committees_shown(m["committees"])))
     if m.get("status") and m["status"].lower() != "scheduled":
@@ -603,20 +703,20 @@ def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:
     return text + (f"  \n  {cbo_line(e, year)}" if e else "")
 
 
-def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False) -> str:
+def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False, skip=frozenset()) -> str:
     if x["kind"] == "crs":
         return crs_line(x, year)
     if x["kind"] == "bill":
         return bill_line(x, year)
     if x["kind"] == "meeting":
-        return meeting_line(x, year, bills_by_label, full_names)
+        return meeting_line(x, year, bills_by_label, full_names, skip)
     return record_line(x, year, (bills_by_label or {}).values())
 
 
-def featured_block(x: dict, year: int, bills_by_label: dict) -> list[str]:
+def featured_block(x: dict, year: int, bills_by_label: dict, skip=frozenset()) -> list[str]:
     w = why(x)
-    line = f"- {line_for(x, year, bills_by_label)}"
-    if x["kind"] == "meeting" and not adds_to(x["verdict"]["summary"], meeting_desc(x, bills_by_label)):
+    line = f"- {line_for(x, year, bills_by_label, skip=skip)}"
+    if x["kind"] == "meeting" and not adds_to(x["verdict"]["summary"], meeting_desc(x, bills_by_label, skip)):
         return [line + (f"  \n  {w}" if w else "")]      # the description only restated the meeting's title
     return [f"{line}  \n  {esc(x['verdict']['summary'])}" + (f" {w}" if w else "")]
 
@@ -647,12 +747,14 @@ def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
             continue
         if not v.get("summary") or not v.get("topics") or v.get("quote_from") not in (None, "claude"):
             continue
+        if list_only_rule(x):
+            continue
         ok.append(x)
     return upcoming.due(ok, wk.get("as_of"), shown)
 
 
-def coming_up_block(x: dict) -> list[str]:
-    return upcoming.coming_up_block(x, x["verdict"]["summary"], active().groups)
+def coming_up_block(x: dict, skip=frozenset()) -> list[str]:
+    return upcoming.coming_up_block(x, x["verdict"]["summary"], in_scope_except(skip))
 
 
 _S = TEXT["sections"]
@@ -669,26 +771,56 @@ def _bills_by_label(wk: dict) -> dict:
             and b["verdict"].get("centrality") in ("main subject", "substantial part")}
 
 
+def email_plan(wk: dict) -> dict:
+    """What the email shows, in its order: the lead, each section's items, CRS reports and Coming up, with each
+    meeting's nominee_view applied in that order (a nominee is named on the first line that lists them). The email
+    (body) and the full list's "in the email" marks both come from here."""
+    featured, _, _ = select(wk)
+    bl = _bills_by_label(wk)
+    crs_xs = crs_shown(wk)
+    top = lead_item(featured, crs_xs)
+    seen, skip = set(), {}
+    if top is not None and top["kind"] == "meeting":
+        seen |= names_in(top, meeting_desc(top))
+    sections = []
+    for head, pick in SECTIONS:
+        xs = []
+        for x in dedupe_joint([x for x in featured if pick(x) and x is not top]):   # the lead item is not repeated below
+            if x["kind"] == "meeting":
+                keep, skip[x["id"]] = nominee_view(x, bl, seen)
+                if not keep:
+                    continue
+            xs.append(x)
+        sections.append((head, xs))
+    # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
+    cu = []
+    for x in coming_up(wk, {x.get("bill_key") or x["id"] for x in featured}):
+        if x["kind"] == "meeting":
+            keep, skip[x["id"]] = nominee_view(x, None, seen)
+            if not keep:
+                continue
+        cu.append(x)
+    return {"featured": featured, "bl": bl, "top": top, "sections": sections,
+            "crs": [x for x in crs_xs if x is not top], "coming_up": cu, "skip": skip}
+
+
 def body(start: dt.date, wk: dict) -> str:
     year = (start + dt.timedelta(days=6)).year
-    featured, also, _ = select(wk)
-    bl = _bills_by_label(wk)
+    plan = email_plan(wk)
+    featured, bl, top, skip = plan["featured"], plan["bl"], plan["top"], plan["skip"]
     out = []
-    ld, top = lead(featured, year), lead_item(featured)
+    ld = lead(featured, year, crs_shown(wk), bl)
     if ld:
         out += [f"## {_S['top']}", "", with_cbo(ld, top, start, year), ""]
-    for head, pick in SECTIONS:
-        xs = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
+    for head, xs in plan["sections"]:
         if xs:
-            out += [f"## {head}", ""] + [with_cbo(l, x, start, year) for x in xs for l in featured_block(x, year, bl)] + [""]
-    crs_xs = crs_shown(wk)
-    if crs_xs:
-        out += [f"## {_S['crs']}", ""] + [l for x in crs_xs for l in crs_block(x, year)] + [""]
-    # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
-    shown = {x.get("bill_key") or x["id"] for x in featured}
-    cu = coming_up(wk, shown)
+            out += [f"## {head}", ""] + [with_cbo(l, x, start, year) for x in xs
+                                         for l in featured_block(x, year, bl, skip.get(x["id"], frozenset()))] + [""]
+    if plan["crs"]:
+        out += [f"## {_S['crs']}", ""] + [l for x in plan["crs"] for l in crs_block(x, year)] + [""]
+    cu = plan["coming_up"]
     if cu:
-        out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x)] + [""]
+        out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
     if unrev:
         out += [TEXT["unreviewed"], ""]
@@ -716,14 +848,14 @@ def full_list(start: dt.date, wk: dict) -> str:
                             + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""), x, start, year))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
     if up:
-        in_email = {x["id"] for x in coming_up(wk, {b.get("bill_key") or b["id"] for b in select(wk)[0]})}
+        in_email = {x["id"] for x in email_plan(wk)["coming_up"]}
         out += upcoming.record_header(wk.get("as_of"), wk.get("upcoming_rechecked_at"))
         for x in up:
             out.append(upcoming.record_line(x, x["id"] in in_email,
                                             f"*{esc(x['verdict'].get('centrality') or '')}*"
                                             + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
                                             + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""),
-                                            active().groups))
+                                            in_scope_except()))
     if unrev:
         out += ["", F["unreviewed"], ""]
         out += [f"- {link(x.get('label') or F['item'], x['url'])} {esc(truncate(x['title']))}" for x in unrev]
