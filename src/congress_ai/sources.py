@@ -161,6 +161,7 @@ def record_day(day: dt.date) -> list[dict]:
 # Surnames are in capitals, but a short mixed-case prefix stays: McCLAIN DELANEY, DeLAURO, LaHOOD, DesJARLAIS
 _SURNAME = r"(?:[A-Z][a-z]{0,2})?[A-Z][A-Z'\-]*"
 SPEAKER = re.compile(rf"(?m)^  (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?\. ")
+MEMBER_NAME = re.compile(rf"\b(?:Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*(?: of [A-Z][a-zA-Z ]+?)?)(?=[.,:;)\s])")
 BREAK = re.compile(r"(?m)^\s*_{5,}\s*$|^\s*SA \d+\. ")
 
 
@@ -179,6 +180,11 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
         if len(speaking) != 1 or BREAK.search(text, 0, pos) or re.search(r"(?m)^  The (?:PRESIDING|SPEAKER|ACTING)", text[:pos]):
             return None, False
         found = list(speaking.values())
+        # nor when the section names another member as its source: "Executive Reports of Committees" (Nov 18, 2026)
+        # lists Sen. Cruz as its only speaker but holds reports "By Mr. RISCH", "By Mr. CASSIDY" and others
+        own = (found[0].get("parsed") or "").split(". ", 1)[-1]
+        if any(n != own for n in MEMBER_NAME.findall(text)):
+            return None, False
     else:
         mk = marks[-1]
         if BREAK.search(text, mk.end(), pos):
@@ -192,6 +198,25 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
     line = text[line_start:line_end if line_end >= 0 else len(text)]
     indent = len(line) - len(line.lstrip(" "))
     return found[0], indent >= 5
+
+
+def speakers_between(granule: dict, lo: int, hi: int) -> set:
+    """Every member whose remarks overlap text[lo:hi], as bioguide ids; None stands for text whose speaker isn't
+    known (after a section break, or a marker naming no unique member). Text before the section's first speaker
+    marker (GPO's header and the heading) is nobody's remarks and counts for no one, unless speaker_at gives the
+    section's sole speaking member for it."""
+    text = granule["text"]
+    lo, hi = max(0, lo), min(len(text), hi)
+    first = SPEAKER.search(text)
+    out = set()
+    # from the start of lo's line: a span that begins inside a marker ("Mr. DURBIN. Madam President") still sees it
+    starts = [lo] + [m.end() for m in SPEAKER.finditer(text, text.rfind("\n", 0, lo) + 1, hi)]
+    for p in starts:
+        m, _ = speaker_at(granule, p)
+        if m is None and first is not None and p < first.start():
+            continue                                    # the header and heading before anyone speaks
+        out.add(m["bioguide"] if m else None)
+    return out
 
 
 STATE_CODES = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",

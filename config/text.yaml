@@ -43,6 +43,7 @@ lines:
   no_text: " · text not yet available"
   subcommittee: "{committee} (subcommittee)"
   printed_in_record: " (printed in the Record)"
+  several_speakers: Several members         # a Record section whose line draws on more than one member's remarks
   floor: "{chamber} floor"
   record_link: Congressional Record
   amendment: "{chamber} Amendment {number}"

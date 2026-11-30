@@ -1,0 +1,101 @@
+"""A floor line names a member only when everything it says comes from that member's own remarks.
+
+The Senate's "Legislative Session" section of Nov 18, 2026 (CREC-2026-11-18-pt1-PgS5729-6, pages S5729-S5754) holds
+speeches by nineteen senators. The Nov 16 example editions credited it to Sen. Schumer in the AI email ("Senators
+discuss AI-enabled threats ..., blocking Chinese access to advanced AI chips, and data center energy costs"), to
+Sen. Thune in the capacity email (en bloc confirmations, which Thune said, and the filibuster, which Sen. Daines
+said) and to Sen. Rick Scott in the transparency email. The fixtures are GovInfo's text and member list for that
+section and for a two-speaker section where only Sen. Thune's remarks are behind the line.
+"""
+import gzip
+import json
+from pathlib import Path
+
+from congress_ai import render, run, screen, topics
+
+FIX = Path(__file__).parent / "fixtures" / "record"
+
+
+def granule(gid):
+    return json.loads(gzip.decompress((FIX / f"{gid}.json.gz").read_bytes()))
+
+
+def item(gid, slug, quote, summary):
+    g = granule(gid)
+    topics.use(slug)
+    x = {"id": gid, "kind": "record", "title": g["title"], "source": g["title"] + "\n\n" + g["text"],
+         "date": g["date"], "chamber": g["granule_class"], "url": g["url"], "granule": g}
+    assert screen.screen_item(x)
+    x["verdict"] = {"status": "kept", "quote": quote, "summary": summary, "topics": [], "centrality": "main subject"}
+    return x
+
+
+def attributed(gid, slug, quote, summary):
+    try:
+        x = item(gid, slug, quote, summary)
+        run.attribute(x)
+        return x, render.record_line(x, 2026)
+    finally:
+        topics.use("congress-ai")
+
+
+def test_a_section_with_many_speakers_names_none_of_them():
+    gid = "CREC-2026-11-18-pt1-PgS5729-6"
+    cases = [
+        ("congress-capacity", "We also implemented reforms to restore the Senate's tradition of en bloc confirmations of "
+         "largely uncontroversial nominees.", "Discusses Senate nomination confirmation reforms, en bloc confirmations, "
+         "and debate over changing the filibuster and cloture rule."),
+        ("congress-ai", "AI puts powerful tools in the hands of our adversaries to cause chaos and real damage across the "
+         "country and critical infrastructure", "Senators discuss AI-enabled threats to critical infrastructure, blocking "
+         "Chinese access to advanced AI chips, and data center energy costs."),
+        ("congress-transparency", "stops this revolving door of people coming to the Senate, coming to the Congress, and "
+         "then immediately leave and become lobbyists", "Floor debate on a bill limiting the revolving door of "
+         "congressional staff becoming lobbyists, plus calls to declassify Crossfire Hurricane documents."),
+    ]
+    for slug, quote, summary in cases:
+        x, line = attributed(gid, slug, quote, summary)
+        assert "speaker" not in x and x.get("speakers_mixed"), slug
+        assert line.startswith(topics.TEXT["lines"]["several_speakers"] + ", Senate floor, Nov 18"), line
+        for name in ("Thune", "Schumer", "Scott", "Daines", "Grassley", "Barrasso"):
+            assert name not in line
+
+
+def test_one_speaker_behind_every_passage_is_named():
+    # Sen. Durbin also speaks in this section, after Sen. Thune yields; the screened passages are all Thune's
+    x, line = attributed("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity",
+                         "That included taking action to restore the Senate's practice of confirming noncontroversial "
+                         "nominees in batches, the way things have traditionally been done around here.",
+                         "Discusses Senate confirmation delays and action to restore confirming noncontroversial nominees in batches.")
+    assert x["speaker"]["label"] == "Sen. John Thune (R-SD)" and not x.get("speakers_mixed")
+    assert line.startswith("Sen. John Thune (R-SD), Senate floor, Nov 16")
+
+
+def test_a_passage_from_another_member_takes_the_name_away():
+    x = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity",
+             "That included taking action to restore the Senate's practice of confirming noncontroversial "
+             "nominees in batches, the way things have traditionally been done around here.", "Discusses nominations.")
+    topics.use("congress-ai")
+    src = x["source"]
+    i = src.index("Mr. DURBIN")
+    x["passages"].append({"start": i, "end": i + 200, "text": src[i:i + 200], "groups": [], "hit": i})
+    run.attribute(x)
+    assert "speaker" not in x and x.get("speakers_mixed")
+
+
+def test_a_list_of_reports_by_several_chairs_is_not_credited_to_the_one_listed_speaker():
+    # GovInfo lists only Sen. Cruz as speaking in the Nov 18 "Executive Reports of Committees", but the section holds
+    # reports "By Mr. RISCH", "By Mr. CASSIDY" and others: the Education inspector general came from Sen. Cassidy's
+    # committee. The transparency example had credited the whole line to Sen. Cruz.
+    x, line = attributed("CREC-2026-11-18-pt1-PgS5756-6", "congress-transparency",
+                         "Mark Priebe, of Virginia, to be Inspector General, Department of Education",
+                         "Reports committee approval of inspector general nominees for NASA and the Department of Education.")
+    assert "speaker" not in x and "Cruz" not in line and line.startswith("Senate floor, Nov 18")
+
+
+def test_a_continued_leader_speech_keeps_its_one_speaker():
+    from congress_ai import sources
+    g = {"text": "  AI Chips\n\n  Mr. President, now on AI chips. Senator Durbin spoke earlier.",
+         "members": [{"parsed": "Mr. SCHUMER", "bioguide": "S000148", "role": "SPEAKING"}]}
+    assert sources.speaker_at(g, g["text"].index("now on"))[0]["bioguide"] == "S000148"
+    g["text"] += "\n  Mr. ARMSTRONG. Mr. President, I ask unanimous consent."
+    assert sources.speaker_at(g, g["text"].index("now on"))[0] is None

@@ -54,15 +54,44 @@ def find_raw(quote: str, text: str) -> int:
     return m.start() if m else -1
 
 
+def supporting_spans(item: dict, g: dict) -> list[tuple[int, int]]:
+    """Where in the granule's text the email's line for this item comes from: every passage Claude was shown
+    (its description is written from them), the opening it was shown when the description came from the retry,
+    and the quote. Positions in g["text"]; the item's source is the heading, a blank line, then that text."""
+    off = len(item.get("source") or "") - len(g["text"])
+    spans = [(p["start"] - off, p.get("end", p["start"] + len(p.get("text") or "")) - off)
+             for p in item.get("passages") or []]
+    v = item["verdict"]
+    if v.get("summary") and v.get("summary_retry") and v["summary"] == (v["summary_retry"] or "").strip():
+        spans.append((0, screen.HEAD - off))
+    q = v.get("quote") or ""
+    pos = find_raw(q, g["text"]) if q else -1
+    if pos >= 0:
+        spans.append((pos, pos + len(q)))
+    return [(lo, hi) for lo, hi in spans if hi > 0]
+
+
 def attribute(item: dict) -> None:
-    """For a kept Record section: the member speaking where the quote appears, from GovInfo's member list."""
+    """For a kept Record section: the member speaking where the quote appears, from GovInfo's member list, and
+    only when everything the line says comes from that member's own remarks. A Record section often holds several
+    members' speeches (the Senate's "Legislative Session" on Nov 18, 2026 ran 26 pages with a dozen senators);
+    when the passages behind the description come from more than one member, the line names no one and says so
+    (speakers_mixed, render.record_line), and when part of them has no known speaker, it names no one."""
     g = item.pop("granule", None)
     if not g or item["verdict"]["status"] != "kept":
+        return
+    who = set()
+    for lo, hi in supporting_spans(item, g):
+        who |= sources.speakers_between(g, lo, hi)
+    if len({b for b in who if b}) > 1:
+        item["speakers_mixed"] = True
         return
     pos = find_raw(item["verdict"]["quote"], g["text"])
     if pos < 0:
         return
     m, inserted = sources.speaker_at(g, pos)
+    if m is None or who - {m["bioguide"]}:
+        return                                          # some of the line comes from text no member is known for
     if m and not (m.get("name") and m.get("party") and m.get("state")):
         try:
             m = sources.fill_member(m)

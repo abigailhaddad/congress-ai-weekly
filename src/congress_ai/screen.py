@@ -12,6 +12,7 @@ from . import patterns
 
 WINDOW = 260          # characters either side of a hit
 MAX_PASSAGES = 6
+HEAD = 1500           # characters of an item's opening shown when no passage hits (and with a description retry)
 
 
 def _snap(text: str, i: int, j: int) -> tuple[int, int]:
@@ -54,7 +55,7 @@ def passages(text: str, hit_fn=patterns.hits) -> tuple[list[dict], set[str]]:
         if s not in chosen:
             chosen.append(s)
     chosen.sort(key=lambda s: s[0])
-    out = [{"start": s[0], "text": re.sub(r"\s+", " ", text[s[0]:s[1]]).strip(), "groups": sorted(s[2]),
+    out = [{"start": s[0], "end": s[1], "text": re.sub(r"\s+", " ", text[s[0]:s[1]]).strip(), "groups": sorted(s[2]),
             "hit": s[3]} for s in chosen]
     return out, {g for _, _, g in hs}
 
@@ -73,7 +74,7 @@ def explore_passages(item: dict) -> dict:
     nothing, the opening of the source (title and first lines)."""
     ps, terms = passages(item["source"], patterns.broad_hits)
     if not ps:
-        head = re.sub(r"\s+", " ", item["source"][:1500]).strip()
-        ps = [{"start": 0, "text": head, "groups": [], "hit": 0}]
+        head = re.sub(r"\s+", " ", item["source"][:HEAD]).strip()
+        ps = [{"start": 0, "end": min(HEAD, len(item["source"])), "text": head, "groups": [], "hit": 0}]
     item["passages"], item["groups"], item["broad_terms"] = ps, [], sorted(terms)
     return item

@@ -249,7 +249,7 @@ def record_bill_dup(s: dict, bills: list[dict]) -> bool:
     such as 'SENATE RESOLUTION 961--...' naming one of the listed bills. A speech about a listed bill (a section
     with a speaker whose description says something the bill's doesn't) is not a duplicate: Sen. Lee explaining
     the data center section of a bill is news of its own; the text of a bill passed by unanimous consent is not."""
-    if s.get("speaker") and not any(same_description(s, b) for b in bills):
+    if is_speech(s) and not any(same_description(s, b) for b in bills):
         return False
     t = classify.norm(s.get("title") or "").lower().strip(" .")
     for b in bills:
@@ -274,7 +274,7 @@ def passing_speech(x: dict) -> bool:
     as passing when Claude called it a passing mention before classify promoted it, or when its only labels are
     promoted ones and their words turn up in one screened passage at most. Speakers are known only after classify
     (run.attribute), so the check is here; bills and amendment text keep the promotion."""
-    if x["kind"] != "record" or not x.get("speaker"):
+    if x["kind"] != "record" or not is_speech(x):
         return False
     v = x["verdict"]
     if v.get("centrality_claude") == "passing mention":
@@ -537,11 +537,19 @@ def title_describes(s: dict, bill_titles=()) -> bool:
     return any(bare and bare == _bare_heading(b) for b in bill_titles if b)
 
 
+def is_speech(s: dict) -> bool:
+    """Members' remarks: one named member (run.attribute), or several, none named (speakers_mixed)."""
+    return bool(s.get("speaker") or s.get("speakers_mixed"))
+
+
 def record_line(s: dict, year: int, bill_titles=()) -> str:
-    """bill_titles: titles of the bills listed this week (title_describes)."""
+    """bill_titles: titles of the bills listed this week (title_describes). A member is named only when the whole
+    line comes from their remarks (run.attribute); a line drawn from several members' remarks says so instead."""
     who = ""
     if s.get("speaker"):
         who = esc(s["speaker"]["label"]) + (LINES["printed_in_record"] if s["speaker"].get("inserted") else "") + ", "
+    elif s.get("speakers_mixed"):
+        who = esc(LINES["several_speakers"]) + ", "
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
     title = nice_case(s.get("title") or "")
     am = AMENDMENT_TITLE.match(title)
@@ -550,7 +558,7 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
                  else LINES["amendments"])
     # a section with no speaker (amendment text, communications, committee meetings) is named by its own heading;
     # a speech shows the heading only when it describes the speech
-    shown = bool(am) or (not GENERIC_TITLE.match(title) and (not s.get("speaker") or title_describes(s, bill_titles)))
+    shown = bool(am) or (not GENERIC_TITLE.match(title) and (not is_speech(s) or title_describes(s, bill_titles)))
     head = f": {esc(truncate(title))}" if shown else ""
     return (f"{who}{LINES['floor'].format(chamber=esc(where))}, {short_date(s['date'], year)}{head} "
             f"({link(LINES['record_link'], s['url'])})")

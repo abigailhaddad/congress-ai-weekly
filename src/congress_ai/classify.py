@@ -213,7 +213,8 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
 def retry_item_prompt(x: dict) -> str:
     """The item again, with the opening of its text (where bills name their agency or program) and the reason
     the first description failed."""
-    head = re.sub(r"\s+", " ", x["source"][:1500]).strip()
+    from .screen import HEAD
+    head = re.sub(r"\s+", " ", x["source"][:HEAD]).strip()
     return (item_prompt(x).replace("</item>", "") + f"\n[opening of the text] {head}\n"
             f"Your what_it_does was rejected: {x['verdict']['summary_problem']}. "
             f"Previous attempt: {x['verdict'].get('summary_claude')!r}\n</item>")
