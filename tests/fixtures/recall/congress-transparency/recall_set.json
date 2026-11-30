@@ -1,0 +1,110 @@
+[
+ {
+  "id": "119-hr-7008",
+  "kind": "bill",
+  "title": "Stop Insider Trading Act",
+  "text_file": "BILLS-119hr7008ih.txt.gz",
+  "why": "Ethics, financial disclosure and stock trading: Stop Insider Trading Act (House, January 2026)",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/7008",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-11142",
+  "kind": "bill",
+  "title": "Stop Insider Trading Act",
+  "text_file": "BILLS-119hr11142ih.txt.gz",
+  "why": "Ethics, financial disclosure and stock trading: Stop Insider Trading Act (House, November 2026)",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11142",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-1498",
+  "kind": "bill",
+  "title": "S. 1498, Halting Ownership and Non-Ethical Stock Transactions Act (HONEST) Act",
+  "text_file": "BILLS-119s1498rs.txt.gz",
+  "why": "Ethics, financial disclosure and stock trading: HONEST Act, stock trading by members",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/1498",
+  "expect": "positive"
+ },
+ {
+  "id": "119-sres-708",
+  "kind": "bill",
+  "title": "A resolution amending rule XXXVII of the Standing Rules of the Senate to prohibit Senators from trading on prediction markets.",
+  "text_file": "BILLS-119sres708ats.txt.gz",
+  "why": "Ethics, financial disclosure and stock trading: Senate rule barring trading on prediction markets",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-resolution/708",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-1099",
+  "kind": "bill",
+  "title": "CLEAR Act",
+  "text_file": "BILLS-119hr1099ih.txt.gz",
+  "why": "FOIA: CLEAR Act",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/1099",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-3687",
+  "kind": "bill",
+  "title": "Inspectors General Independence Act",
+  "text_file": "BILLS-119s3687is.txt.gz",
+  "why": "Inspectors general: Inspectors General Independence Act",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/3687",
+  "expect": "positive"
+ },
+ {
+  "id": "119-s-5725",
+  "kind": "bill",
+  "title": "Expanding Whistleblower Protections for Contractors Act",
+  "text_file": "BILLS-119s5725is.txt.gz",
+  "why": "Whistleblowers: Expanding Whistleblower Protections for Contractors Act",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5725",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-11102",
+  "kind": "bill",
+  "title": "Increasing Transparency and Accountability in Federal Spending Act",
+  "text_file": "BILLS-119hr11102ih.txt.gz",
+  "why": "Open government and government data: subaward reporting under the Federal Funding Accountability and Transparency Act",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11102",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-11075",
+  "kind": "bill",
+  "title": "No Secret Deals Act of 2026",
+  "text_file": "BILLS-119hr11075ih.txt.gz",
+  "why": "Open government and government data: No Secret Deals Act, nondisclosure agreements with government",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11075",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hr-11131",
+  "kind": "bill",
+  "title": "Lorenzo Salgado Araujo Construction Injury Prevention Act",
+  "text_file": "BILLS-119hr11131ih.txt.gz",
+  "why": "NOT in scope: a workplace safety bill citing the North American Industry Classification System.",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11131",
+  "expect": "negative"
+ },
+ {
+  "id": "119-hr-11089",
+  "kind": "bill",
+  "title": "Coastal Restoration Act of 2026",
+  "text_file": "BILLS-119hr11089ih.txt.gz",
+  "why": "NOT in scope: a coastal restoration bill measuring carbon stocks.",
+  "url": "https://www.congress.gov/bill/119th-congress/house-bill/11089",
+  "expect": "negative"
+ },
+ {
+  "id": "119-s-5767",
+  "kind": "bill",
+  "title": "Student Loan Borrower Bill of Rights",
+  "text_file": "BILLS-119s5767is.txt.gz",
+  "why": "NOT in scope: student loan disclosures to borrowers.",
+  "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5767",
+  "expect": "negative"
+ }
+]
