@@ -13,11 +13,13 @@ Readability rules (from Abigail's review of the first test copies):
 - a Record heading is shown over a speech only when it describes the speech (title_describes);
 - a floor speech that names the topic in passing is only in the full list (passing_speech);
 - CRS reports get their own section, under the same rules as any item: kept, more than a passing mention, a checked
-  description (crs_shown); a bill's CBO estimate is one line under the bill (cbo_line, cbo.py).
+  description (crs_shown); a bill's CBO estimate is one line under the bill (cbo_line, cbo.py);
 - a nominee is named once per email: the first line that lists them (nominee_plan);
 - a topic may send some substantial parts to the full list only (list_only: transparency's FOIA exemptions written
   into bills about something else);
-- a topic may let only main-subject items lead and fall back to a floor item or CRS report (lead_fallback).
+- a topic may let only main-subject items lead and fall back to a floor item or CRS report (lead_fallback);
+- GAO legal decisions and ethics committee releases (for the topics that read them) get their own sections under the
+  same rules (docs_shown): the B-number or the committee is the link text.
 """
 from __future__ import annotations
 
@@ -684,6 +686,39 @@ def crs_block(x: dict, year: int) -> list[str]:
     return [f"{line}  \n  {esc(x['verdict']['summary'])}"]
 
 
+DOC_KINDS = ("gao", "ethics")                           # wk keys and item kinds; section headings in text.yaml
+_STATEMENT = re.compile(r"^Statement of the (?:Chairman and Ranking Member of the )?Committee on Ethics Regarding (.+)$", re.I)
+
+
+def doc_title(x: dict) -> str:
+    """A House Ethics statement's title is mostly boilerplate ("Statement of the Chairman and Ranking Member of the
+    Committee on Ethics Regarding Representative Mike Collins"): shown as LINES["ethics_statement"]."""
+    t = x.get("title") or ""
+    m = _STATEMENT.match(t) if x["kind"] == "ethics" else None
+    return LINES["ethics_statement"].format(who=m.group(1)) if m else t
+
+
+def doc_line(x: dict, year: int) -> str:
+    """'[B-337988](...) Application of the Antideficiency Act—... · posted Nov 17';
+    '[House Ethics](...) Statement regarding Representative Mike Collins · posted Nov 23'."""
+    label = x.get("label") or {"house": LINES["ethics_house"], "senate": LINES["ethics_senate"]}[x["chamber"]]
+    return (f"{link(label, x['url'])} {esc(truncate(doc_title(x)))} · "
+            f"{LINES['posted'].format(date=short_date(x.get('date'), year))}")
+
+
+def docs_shown(wk: dict, kind: str) -> list[dict]:
+    """GAO decisions or ethics releases that get a line: the same test as CRS reports (crs_shown)."""
+    return sorted([x for x in wk.get(kind, []) if x["verdict"]["status"] == "kept" and x["verdict"]["topics"]
+                   and x["verdict"].get("quote_from") in (None, "claude") and featurable(x)], key=order_key)
+
+
+def doc_block(x: dict, year: int) -> list[str]:
+    line = f"- {doc_line(x, year)}"
+    if not adds_to(x["verdict"]["summary"], doc_title(x)):
+        return [line]                                   # the description only restated the title
+    return [f"{line}  \n  {esc(x['verdict']['summary'])}"]
+
+
 def cbo_for(b: dict, start: dt.date, end: dt.date) -> dict | None:
     return cbo.pick(b, start, end) if b.get("kind") == "bill" else None
 
@@ -706,6 +741,8 @@ def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:
 def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False, skip=frozenset()) -> str:
     if x["kind"] == "crs":
         return crs_line(x, year)
+    if x["kind"] in DOC_KINDS:
+        return doc_line(x, year)
     if x["kind"] == "bill":
         return bill_line(x, year)
     if x["kind"] == "meeting":
@@ -819,6 +856,10 @@ def body(start: dt.date, wk: dict) -> str:
     if plan["crs"]:
         out += [f"## {_S['crs']}", ""] + [l for x in plan["crs"] for l in crs_block(x, year)] + [""]
     cu = plan["coming_up"]
+    for kind in DOC_KINDS:
+        xs = docs_shown(wk, kind)
+        if xs:
+            out += [f"## {_S[kind]}", ""] + [l for x in xs for l in doc_block(x, year)] + [""]
     if cu:
         out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
@@ -833,9 +874,11 @@ def full_list(start: dt.date, wk: dict) -> str:
     """Every kept item with its topics, centrality and quote, for lists/<slug>/<week>.md (linked from the email)."""
     year = (start + dt.timedelta(days=6)).year
     bl = _bills_by_label(wk)
-    kept = sorted([x for k in ("bills", "meetings", "record", "crs") for x in wk.get(k, []) if x["verdict"]["status"] == "kept"],
+    kept = sorted([x for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
+                   if x["verdict"]["status"] == "kept"],
                   key=order_key)
-    unrev = [x for k in ("bills", "meetings", "record", "crs") for x in wk.get(k, []) if x["verdict"]["status"] == "unreviewed"]
+    unrev = [x for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
+             if x["verdict"]["status"] == "unreviewed"]
     F = TEXT["full_list"]
     out = [F["title"].format(name=active().NAME, week=week_label(start), year=year), "",
            F["intro"].format(how=active().site + "#how"), ""]

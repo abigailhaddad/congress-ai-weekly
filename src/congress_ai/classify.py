@@ -86,7 +86,8 @@ def fallback_quote(item: dict) -> str:
 
 def item_prompt(item: dict) -> str:
     head = {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
-            "crs": "CRS report"}[item["kind"]]
+            "crs": "CRS report", "gao": "GAO legal decision",
+            "ethics": {"house": "House Ethics Committee release", "senate": "Senate Ethics Committee release"}.get(item.get("chamber"), "")}[item["kind"]]
     lines = [f'<item id="{item["id"]}">', f"{head}: {item.get('title') or ''}"]
     if item.get("several_speakers"):
         lines.append(active().SEVERAL_SPEAKERS_NOTE)    # run.mark_several_speakers

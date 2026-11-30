@@ -1,5 +1,6 @@
 """Collects one week's screened items: bills with actions, new bills, late-found bill text, committee
-meetings, Congressional Record sections and CRS reports, plus the CBO estimates of the bills. No model is called here.
+meetings, Congressional Record sections and CRS reports, plus the CBO estimates of the bills, and for the topics that
+read them (`sources:` in config/<slug>.yaml) GAO legal decisions and ethics committee releases. No model is called here.
 
 The week is Monday through Sunday, US Eastern dates (Congress.gov action dates and Record dates are
 Eastern calendar dates; committee meeting times come in UTC and are converted).
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo
 from congress_common import upcoming
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
-from . import cbo, crs, screen, sources
+from . import cbo, crs, ethics, gao, screen, sources
 from .topics import active
 
 EASTERN = ZoneInfo("America/New_York")
@@ -275,7 +276,18 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
     log(f"CRS: {crs_info['listed']} listed, {crs_info['in_week']} published in the week, {len(crs_items)} pass the screen; "
         f"errors: {crs_info['errors']}")
 
-    return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings,
+    # ---- GAO legal decisions and ethics committee releases, for the topics that read them (gao.py, ethics.py); like CRS,
+    # a failure leaves the section out and never holds the send
+    docs = {}
+    for name, mod in (("gao", gao), ("ethics", ethics)):
+        if name not in active().SOURCES:
+            continue
+        raw, info = mod.collect(start, end)
+        docs[name], docs[f"{name}_info"] = [screen.screen_doc(r) for r in raw], info
+        log(f"{name}: {len(raw)} items in the week, {sum(x['screen_hit'] for x in docs[name])} with a screen hit; "
+            f"info: { {k: v for k, v in info.items() if k != 'errors'} }; errors: {info['errors']}")
+
+    return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
             "upcoming": upcoming, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
             "record": record, "misses": misses, "record_days": [str(d) for d in days], "versions": versions, "first_run": first_run, "excluded": excluded,
             "errors": errors, "counts": {"versions_new": len(versions), "bills_updated": len(upd),

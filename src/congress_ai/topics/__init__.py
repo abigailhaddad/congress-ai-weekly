@@ -3,8 +3,9 @@
 A topic has two files (the words all topics share are in config/text.yaml, read here as TEXT):
 - topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
 - config/<slug>.yaml: the readable name, the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
-  label set (definitions and the regex each label's quote must match), label priority, the lead rules and the committees
-  whose meetings always reach Claude.
+  label set (definitions and the regex each label's quote must match), label priority, the lead rules, the committees
+  whose meetings always reach Claude, and any sources only this topic reads (`sources:`: GAO legal decisions, ethics
+  committee releases).
 Attributes are read as Topic.NAME, Topic.TAG, Topic.LABELS and so on, whichever file they come from.
 
 run.py calls use(slug) once; everything else asks active() for the current topic.
@@ -48,7 +49,8 @@ def load_config(slug: str) -> dict:
             # Congress.gov committee system codes (hsha00) whose meetings skip the keyword screen (week.py)
             "LABEL_CHECK_TITLE": bool(c.get("label_check_title")),   # classify.py: a bill's title may back its labels
             "ALWAYS_SCREEN_COMMITTEES": frozenset(str(x["code"]).lower() for x in c.get("always_screen_committees") or ()),
-            "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"]}
+            "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"],
+            "SOURCES": tuple(c.get("sources") or ())}     # extra sources for this topic only: gao (gao.py), ethics (ethics.py)
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"
 # The words both emails share (section headings, the lead, the subject line, the full list): config/text.yaml.

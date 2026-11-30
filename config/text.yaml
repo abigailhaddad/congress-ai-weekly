@@ -16,6 +16,8 @@ sections:
   floor: On the floor
   late: Found this week, dated earlier
   crs: CRS reports                          # Congressional Research Service reports published in the week
+  gao: GAO legal decisions                  # topics with `sources: [gao]` in their yaml (gao.py)
+  ethics: Ethics committees                 # topics with `sources: [ethics]` (ethics.py)
 unreviewed: Some items that passed the keyword screen were not reviewed this week.
 
 # The opening line.
@@ -51,6 +53,10 @@ lines:
   published: "published {date}"             # a CRS report, or a CBO estimate
   updated: "updated {date}"                 # a CRS report's new version
   cbo: CBO estimate                         # link text for a bill's Congressional Budget Office estimate
+  posted: "posted {date}"                   # a GAO decision or an ethics committee release: the day it was posted
+  ethics_house: House Ethics                # link text for a House Committee on Ethics release
+  ethics_senate: Senate Ethics              # link text for a Senate Select Committee on Ethics release
+  ethics_statement: "Statement regarding {who}"   # a House Ethics statement's title, without its boilerplate
 chambers:                                   # Congressional Record sections by GovInfo's chamber code
   HOUSE: House
   SENATE: Senate

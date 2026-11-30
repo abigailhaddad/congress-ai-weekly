@@ -1,0 +1,309 @@
+"""GAO legal decisions and ethics committee releases (gao.py, ethics.py, render.py), on recorded real data in
+tests/fixtures/gao_ethics/:
+
+- gao_reportslegal_2026-11-30.xml: GAO's Legal Decisions feed (gao.gov/rss/reportslegal.xml), 2026-11-30;
+- gao_reportslegal_2026-11-15_wayback.xml, gao_reportslegal_2026-10-19_wayback.xml: the same feed as the Internet
+  Archive saved it on 2026-11-15 and 2026-10-19
+  (web.archive.org/web/20261115161846id_/https://www.gao.gov/rss/reportslegal.xml);
+- house_press_releases_feed_2026-11-30.xml, house_feed_2026-11-30.xml: ethics.house.gov/press-releases/feed/ and
+  ethics.house.gov/feed/, 2026-11-30;
+- senate_letterstomembers_2026-11-30.html.gz: ethics.senate.gov/public/index.cfm/letterstomembers, 2026-11-30;
+- senate_press_release_2024-08-21.pdf: the PDF the Senate committee's Aug 21, 2024 press release links to.
+"""
+import datetime as dt
+import gzip
+import re
+from pathlib import Path
+
+import pytest
+from congress_common import http
+
+from congress_ai import ethics, gao, render, run, screen, topics
+
+FIX = Path(__file__).resolve().parent / "fixtures" / "gao_ethics"
+GAO_NOW = (FIX / "gao_reportslegal_2026-11-30.xml").read_text()
+GAO_NOV15 = (FIX / "gao_reportslegal_2026-11-15_wayback.xml").read_text()
+HOUSE_PR = (FIX / "house_press_releases_feed_2026-11-30.xml").read_text()
+HOUSE_POSTS = (FIX / "house_feed_2026-11-30.xml").read_text()
+SENATE_LETTERS = gzip.decompress((FIX / "senate_letterstomembers_2026-11-30.html.gz").read_bytes()).decode("utf-8")
+SENATE_PDF = (FIX / "senate_press_release_2024-08-21.pdf").read_bytes()
+W9, W16, W23 = dt.date(2026, 11, 9), dt.date(2026, 11, 16), dt.date(2026, 11, 23)
+END = lambda d: d + dt.timedelta(days=6)  # noqa: E731
+
+
+# ---------------------------------------------------------------- GAO: what is kept out, and why
+
+def test_bid_protests_and_major_rule_reports_are_left_out_everything_else_goes_to_claude():
+    feed = gao.parse(GAO_NOW)
+    kinds = {}
+    for it in feed:
+        kinds.setdefault(gao.kind(it), []).append(gao.b_number(it["link"]) or it["link"].rsplit("/", 1)[-1])
+    assert len(feed) == 25 and sum(map(len, kinds.values())) == 25
+    assert sorted(kinds["decision"]) == ["B-337988", "B-338606", "gao-27-900747"]
+    assert all(b.startswith("B-42") for b in kinds["protest"]) and len(kinds["protest"]) == 9
+    assert len(kinds["major rule"]) == 13 and all(b.startswith("B-338") for b in kinds["major rule"])
+
+
+def test_older_feed_copy_has_one_decision_left_after_protests_and_major_rules():
+    # the Nov 15 copy reaches back to Oct 21: one opinion on whether the Congressional Review Act applies (B-338536)
+    d = [gao.b_number(i["link"]) for i in gao.parse(GAO_NOV15) if gao.kind(i) == "decision"]
+    assert d == ["B-338536"]
+
+
+def test_combined_protest_links_read_as_their_first_b_number():
+    assert gao.b_number("https://www.gao.gov/products/b-424748%2Cb-424748.2%2Cb-424748.3") == "B-424748"
+    assert gao.b_number("https://www.gao.gov/products/b-424262.2%2Cb-424262.3") == "B-424262.2"
+    assert gao.kind({"link": "https://www.gao.gov/products/b-424262.2%2Cb-424262.3", "description": ""}) == "protest"
+
+
+def test_gao_double_escaping_is_undone():
+    t = [i for i in gao.parse(GAO_NOW) if gao.b_number(i["link"]) == "B-424739"][0]
+    assert t["title"] == "Government Retirement & Benefits, Inc." and "&amp;" not in t["description"]
+
+
+def test_posting_day_is_us_eastern():
+    assert gao.day({"pubDate": "Mon, 30 Nov 2026 01:30:00 +0000"}) == dt.date(2026, 11, 29)
+    assert gao.day({"pubDate": "Tue, 17 Nov 2026 12:00:00 -0500"}) == dt.date(2026, 11, 17)
+    assert gao.day({"pubDate": ""}) is None
+
+
+def fake(text):
+    return lambda url, params=None, **k: text
+
+
+def test_week_of_nov_16_finds_the_antideficiency_act_decision_and_warns_the_feed_may_have_scrolled():
+    items, info = gao.collect(W16, END(W16), fake(GAO_NOW))
+    assert [(x["label"], x["date"]) for x in items] == [("B-337988", "2026-11-17")]
+    x = items[0]
+    assert x["url"] == "https://www.gao.gov/products/b-337988" and x["kind"] == "gao" and x["id"] == "gao-b-337988"
+    assert x["title"] == "Application of the Antideficiency Act—Designation of Amounts as an Emergency Requirement"
+    assert info["in_week"] == 11 and len(info["protests"]) == 4 and len(info["major_rules"]) == 6
+    # the feed's oldest item is from Nov 16 itself, so it can't show nothing from earlier that day scrolled off
+    assert info["errors"] and "2026-11-16" in info["errors"][0]
+
+
+def test_week_of_nov_23_finds_the_cra_opinion_and_the_feed_covers_the_week():
+    items, info = gao.collect(W23, END(W23), fake(GAO_NOW))
+    assert [x["label"] for x in items] == ["B-338606", "GAO-27-900747"]
+    assert info["errors"] == [] and len(info["protests"]) == 5 and len(info["major_rules"]) == 6
+
+
+def test_week_of_nov_9_from_the_saved_copy_has_only_bid_protests():
+    items, info = gao.collect(W9, END(W9), fake(GAO_NOV15))
+    assert items == [] and info["in_week"] == 5 and len(info["protests"]) == 5 and info["errors"] == []
+
+
+def test_a_failed_gao_feed_read_leaves_the_section_out():
+    def boom(*a, **k):
+        raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403")
+    items, info = gao.collect(W16, END(W16), boom)
+    assert items == [] and "403" in info["errors"][0]
+
+
+# ---------------------------------------------------------------- House Ethics
+
+def house_get(pages=None):
+    pages = pages or {ethics.HOUSE_FEEDS["statement"]: [HOUSE_PR], ethics.HOUSE_FEEDS["post"]: [HOUSE_POSTS]}
+    calls = []
+
+    def get(url, params=None, **k):
+        if url.startswith(ethics.SENATE):
+            return "<html>no rows</html>"
+        n = (params or {}).get("paged", 1)
+        calls.append((url, n))
+        if n > len(pages[url]):
+            raise http.NotFound(f"404 {url}")
+        return pages[url][n - 1]
+    get.calls = calls
+    return get
+
+
+def test_house_statements_for_each_week_and_reports_folded_into_their_statements():
+    got = {}
+    for w in (W9, W16, W23):
+        items, info = ethics.collect(w, END(w), house_get())
+        got[w] = [(x["date"], x["title"].rsplit(" Regarding ", 1)[-1]) for x in items if x["chamber"] == "house"]
+        if w == W23:
+            assert len(info["folded"]) == 4 and all("/committee-reports/" in u for u in info["folded"])
+    assert got[W9] == [("2026-11-09", "Representative Lance Gooden")]
+    assert got[W16] == [("2026-11-17", "Statement of the Committee on Ethics"), ("2026-11-20", "Statement of the Committee on Ethics")]
+    assert sorted(t for _, t in got[W23]) == ["Brandon Phillips", "Representative Jimmy Gomez", "Representative Mike Collins",
+                                              "Representative Troy Nehls"]
+
+
+def test_folding_is_on_shared_files_not_names():
+    # Gomez: the report post links Committee-Report-Rep.-Gomez-1.pdf, the statement Committee-Report-Rep.-Gomez.pdf;
+    # they share Appendix-A-Rep.-Gomez.pdf, so the report is folded in
+    st = [r for r in ethics.parse_feed(HOUSE_PR) if r["title"].endswith("Jimmy Gomez")][0]
+    rp = [r for r in ethics.parse_feed(HOUSE_POSTS) if r["title"].endswith("Jimmy Gomez")][0]
+    assert st["uploads"] & rp["uploads"] == {"https://ethics.house.gov/wp-content/uploads/2026/11/Appendix-A-Rep.-Gomez.pdf"}
+
+
+def test_house_text_has_no_wordpress_tail():
+    r = ethics.parse_feed(HOUSE_PR)[0]
+    assert "appeared first on" not in r["text"] and r["text"].startswith("Pursuant to Committee Rule 7")
+    assert r["date"] == dt.date(2026, 11, 23)
+
+
+def test_house_feeds_are_read_page_by_page_back_to_the_week():
+    get = house_get()
+    ethics.collect(W23, END(W23), get)
+    # page 1 of the statements feed reaches back to August: no page 2; same for the posts feed
+    assert sorted(get.calls) == sorted([(ethics.HOUSE_FEEDS["statement"], 1), (ethics.HOUSE_FEEDS["post"], 1)])
+    # a feed whose first page is all inside the week asks for the next page, and stops at a 404
+    get = house_get({ethics.HOUSE_FEEDS["statement"]: [HOUSE_PR], ethics.HOUSE_FEEDS["post"]: [HOUSE_POSTS]})
+    ethics.collect(dt.date(2026, 11, 23), dt.date(2026, 11, 23), get)
+    assert (ethics.HOUSE_FEEDS["statement"], 1) in get.calls
+
+
+def test_a_house_page_all_in_the_week_reads_the_next_page():
+    only_week = re.sub(r"<item>(?:(?!</item>).)*?Aug 2026(?:(?!</item>).)*?</item>", "", HOUSE_PR, flags=re.S)
+    pages = {ethics.HOUSE_FEEDS["statement"]: [only_week], ethics.HOUSE_FEEDS["post"]: [HOUSE_POSTS]}
+    get = house_get(pages)
+    items, info = ethics.collect(W9, END(dt.date(2026, 11, 23)), get)
+    assert (ethics.HOUSE_FEEDS["statement"], 2) in get.calls
+    assert [e for e in info["errors"] if "house" in e] == []
+
+
+# ---------------------------------------------------------------- Senate Ethics
+
+def test_senate_list_rows_and_dates():
+    rows = ethics.parse_list(SENATE_LETTERS, "letterstomembers")
+    assert rows[0]["date"] == dt.date(2026, 11, 10)
+    assert rows[0]["title"] == "Senator James C. Justice – Public Letter of Admonition"
+    assert rows[0]["link"].endswith("letterstomembers?ID=F1922CED-6852-4147-8A53-B24FC0DC2584")
+    dates = [r["date"] for r in rows]
+    assert len(rows) == 12 and dates == sorted(dates, reverse=True)       # the whole list, newest first
+
+
+def test_senate_pdf_text():
+    t = ethics.senate_text("x", lambda url, binary=False, **k: SENATE_PDF)
+    assert "STATEMENT OF THE SELECT COMMITTEE ON ETHICS" in t and "Menendez" in t
+
+
+def test_senate_letter_in_its_week_with_text_and_failures_logged():
+    def get(url, params=None, binary=False, **k):
+        if url.startswith(ethics.SENATE) and "ID=" in url:
+            return SENATE_PDF
+        if url == ethics.SENATE + "letterstomembers":
+            return SENATE_LETTERS
+        if url.startswith(ethics.SENATE):
+            raise RuntimeError("HTTP 503")
+        return house_get()(url, params)
+    items, info = ethics.collect(W9, END(W9), get)
+    s = [x for x in items if x["chamber"] == "senate"]
+    assert [x["title"] for x in s] == ["Senator James C. Justice – Public Letter of Admonition"] and s[0]["has_text"]
+    assert len([e for e in info["errors"] if "503" in e]) == 2 and info["senate"] == 1
+
+
+# ---------------------------------------------------------------- screen, prompt, email
+
+def test_every_document_goes_to_claude_with_hit_passages_or_its_opening():
+    # whatever the topic's screen: a hit gives passages around it, no hit gives the opening; nothing is dropped
+    from congress_ai import patterns
+    topics.use("congress-transparency")
+    try:
+        for d in gao.collect(W16, END(W16), fake(GAO_NOW))[0] + gao.collect(W23, END(W23), fake(GAO_NOW))[0]:
+            x = screen.screen_doc(dict(d))
+            assert x["screen_hit"] == bool(patterns.hits(d["source"])) and x["passages"]
+            if not x["screen_hit"]:
+                assert x["passages"][0]["text"].startswith(d["title"][:40])
+    finally:
+        topics.use("congress-ai")
+
+
+def test_sources_are_switched_on_per_topic_in_yaml():
+    assert topics.get("congress-transparency").SOURCES == ("gao", "ethics")
+    for slug in ("congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear"):
+        assert topics.get(slug).SOURCES == ()
+
+
+def test_prompts_name_the_new_items():
+    from congress_ai import classify
+    for slug, words in (("congress-transparency", "GAO legal decision"), ("congress-transparency", "Committee on Ethics")):
+        topics.use(slug)
+        try:
+            assert words in classify.system_prompt()
+        finally:
+            topics.use("congress-ai")
+    assert classify.item_prompt({"id": "g", "kind": "gao", "title": "T"}).splitlines()[1] == "GAO legal decision: T"
+    assert classify.item_prompt({"id": "e", "kind": "ethics", "chamber": "senate", "title": "T"}).splitlines()[1] == \
+        "Senate Ethics Committee release: T"
+
+
+def kept(x, summary, centrality="main subject", label="Power of the purse"):
+    x["verdict"] = {"status": "kept", "topics": [label], "centrality": centrality, "quote_from": "claude",
+                    "quote": "quote", "summary": summary}
+    return x
+
+
+def wk_with(**kw):
+    return {"bills": [], "meetings": [], "record": [], "upcoming": [], "as_of": None, **kw}
+
+
+def test_gao_section_lists_kept_decisions_with_the_b_number_as_link():
+    topics.use("congress-transparency")
+    try:
+        d = gao.collect(W16, END(W16), fake(GAO_NOW))[0][0]
+        kept(d, "Reviews whether agencies obligated amounts designated as an emergency requirement before they were available.")
+        body = render.body(W16, wk_with(gao=[d]))
+        assert "## GAO legal decisions" in body
+        assert ("- [B-337988](https://www.gao.gov/products/b-337988) Application of the Antideficiency Act—Designation of "
+                "Amounts as an Emergency Requirement · posted Nov 17") in body
+        assert "Reviews whether agencies" in body
+        e = gao.collect(W23, END(W23), fake(GAO_NOW))[0][1]
+        kept(e, None)                                                             # no checked description
+        body = render.body(W23, wk_with(gao=[e]))
+        assert "GAO-27-900747" not in body and "GAO-27-900747" in render.full_list(W23, wk_with(gao=[e]))
+    finally:
+        topics.use("congress-ai")
+
+
+def test_ethics_section_shortens_statement_titles_and_names_the_committee():
+    topics.use("congress-transparency")
+    try:
+        items, _ = ethics.collect(W23, END(W23), house_get())
+        x = [i for i in items if i["title"].endswith("Mike Collins")][0]
+        kept(x, "Releases the Committee's report on allegations relating to Representative Mike Collins.",
+             label="Ethics, financial disclosure and stock trading")
+        body = render.body(W23, wk_with(ethics=[x]))
+        assert "## Ethics committees" in body
+        assert re.search(r"- \[House Ethics\]\(https://ethics\.house\.gov/press-releases/[^)]+\) Statement regarding "
+                         r"Representative Mike Collins · posted Nov 23", body)
+        passing = kept(dict(items[0]), "Releases a report.", centrality="passing mention")
+        assert render.docs_shown(wk_with(ethics=[passing]), "ethics") == []
+    finally:
+        topics.use("congress-ai")
+
+
+def test_a_week_with_only_a_gao_decision_is_not_quiet_and_never_holds_the_send(monkeypatch):
+    topics.use("congress-transparency")
+    try:
+        d = gao.collect(W16, END(W16), fake(GAO_NOW))[0][0]
+        screen.screen_doc(d)
+        wk = {**wk_with(gao=[d]), "start": W16, "end": END(W16), "congress": 119,
+              "misses": {"bills": [], "meetings": [], "record": []}, "record_days": [], "versions": [], "first_run": False,
+              "excluded": {}, "errors": [], "counts": {}, "crs": [], "crs_info": {}, "cbo_info": {},
+              "gao_info": {"feed_items": 25, "in_week": 11, "protests": [], "major_rules": [], "errors": ["GAO feed: x"]}}
+        monkeypatch.setattr(run.week, "collect", lambda start, as_of, state: wk)
+        monkeypatch.setattr(run.explore, "sample", lambda misses, seed: [])
+
+        def classify(items, cap):
+            for x in items:
+                kept(x, "Reviews whether agencies obligated amounts designated as an emergency requirement.")
+            return {"spend": {"usd": 0.01}, "problems": []}
+        monkeypatch.setattr(run.classify, "classify", classify)
+        e = run.build(W16, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), {}, use_llm=True, cap=1.0)
+        m = e["meta"]
+        assert not m["quiet"] and m["gao"]["in_email"] == ["gao-b-337988"] and "B-337988" in e["body"]
+        assert "gao" not in m["screen"] and m["fetch_errors"] == [] and m["gao"]["errors"] == ["GAO feed: x"]
+    finally:
+        topics.use("congress-ai")
+
+
+def test_impoundment_and_vacancies_act_work_counts_as_decisions():
+    # the feed as saved on Oct 19, 2026 (web.archive.org/web/20261019090343id_/...): three Impoundment Control Act
+    # decisions of Oct 7, a Vacancies Act letter and a review of the President's special message of Sep 25
+    feed = gao.parse((FIX / "gao_reportslegal_2026-10-19_wayback.xml").read_text())
+    d = sorted(gao.b_number(i["link"]) for i in feed if gao.kind(i) == "decision")
+    assert d == ["B-337485", "B-337813", "B-337872", "B-338094", "B-338788"]

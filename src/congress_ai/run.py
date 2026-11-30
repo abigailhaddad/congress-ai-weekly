@@ -149,8 +149,10 @@ def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: d
 
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
-    # Record, then CRS reports, last: if the cap binds, it binds there (an unreviewed CRS report never holds a send)
-    items = wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"] + wk.get("crs", [])
+    # Record, then CRS reports, GAO decisions and ethics releases, last: if the cap binds, it binds there (none of the
+    # last three ever holds a send)
+    items = (wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"] + wk.get("crs", [])
+             + [x for k in render.DOC_KINDS for x in wk.get(k, [])])
 
     # exploration: a seeded sample of what the screen passed over (explore.py)
     explored = []
@@ -186,7 +188,12 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
               "in_email": sum(bool(x.get("explored_in_email")) for x in explored),
               "pool_sizes": {"missed_screen": sum(len(v) for v in wk["misses"].values()),
                              "hit_broad": sum(1 for v in wk["misses"].values() for x in v if x.get("broad_terms"))}}
-    kept = sum(s["kept"] for s in stats.values()) + xstats["in_email"]
+    docs_meta = {k: {**wk[f"{k}_info"], "kept": count(wk[k], "kept"), "dropped": count(wk[k], "dropped"),
+                     "unreviewed": count(wk[k], "unreviewed"), "in_email": [x["id"] for x in render.docs_shown(wk, k)]}
+                 for k in render.DOC_KINDS if f"{k}_info" in wk}
+    # a week whose only news is a GAO decision or an ethics release still has an email
+    kept = (sum(s["kept"] for s in stats.values()) + xstats["in_email"]
+            + sum(len(d["in_email"]) for d in docs_meta.values()))
     crs_items = wk.get("crs", [])
     crs_meta = {**wk.get("crs_info", {}), "kept": count(crs_items, "kept"), "dropped": count(crs_items, "dropped"),
                 "unreviewed": count(crs_items, "unreviewed"), "in_email": [x["label"] for x in render.crs_shown(wk)]}
@@ -195,7 +202,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     meta = {"topic": topics.active().TAG, "slug": topics.active().SLUG, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
-            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta,
+            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta, **docs_meta,
             "email": {"featured": [x["id"] for x in featured], "also": [x["id"] for x in also], "list_only": len(rest),
                       "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
                                      for c in classify.CENTRALITY}},

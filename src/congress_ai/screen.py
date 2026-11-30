@@ -86,3 +86,16 @@ def explore_passages(item: dict) -> dict:
         ps = [head_passage(item["source"])]
     item["passages"], item["groups"], item["broad_terms"] = ps, [], sorted(terms)
     return item
+
+
+def screen_doc(item: dict) -> dict:
+    """A GAO decision or an ethics committee release (gao.py, ethics.py): each goes to Claude whether or not the screen
+    matches, since the list is already narrow. Passages are around the screen's hits; with no hit, the opening of the
+    text (title and first lines). screen_hit records which."""
+    ps, gs = passages(item["source"])
+    item["screen_hit"] = bool(ps)
+    if not ps:
+        head = re.sub(r"\s+", " ", item["source"][:HEAD]).strip()
+        ps = [{"start": 0, "end": min(HEAD, len(item["source"])), "text": head, "groups": [], "hit": 0}]
+    item["passages"], item["groups"] = ps, sorted(gs)
+    return item

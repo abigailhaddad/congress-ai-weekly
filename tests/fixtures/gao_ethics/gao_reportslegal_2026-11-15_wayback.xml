@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/scripts/rss.xsl" ?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+      <atom:link href="https://www.gao.gov/rss/reportslegal.xml" rel="self" type="application/rss+xml"/>
+      <title>Legal Decisions</title>
+      <description/>
+      <link>https://www.gao.gov/rss/reportslegal.xml</link>
+      <lastBuildDate>Sat, 14 Nov 2026 04:34:42 -0500</lastBuildDate>
+      <generator>GAO</generator>
+      <image>
+          <url>https://www.gao.gov/themes/custom/gao_uswds/img/gao-logo-rss.gif</url>
+          <title>Legal Decisions</title>
+          <link>https://www.gao.gov/rss/reportslegal.xml</link>
+          <description>Feed provided by GAO.</description> 
+      </image>
+
+            <item>
+                <title>SureScan Corporation</title>
+                <link>https://www.gao.gov/products/b-424754</link>
+                <description>SureScan Corporation, a small business of Binghamton, New York, protests the exercise of an option under delivery order No. 70T04022F7672N004, issued…</description>
+                <pubDate>Fri, 13 Nov 2026 11:07:53 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424754</guid>
+            </item>
+            <item>
+                <title>Applied Research Associates, Inc.</title>
+                <link>https://www.gao.gov/products/b-424731%2Cb-424731.2</link>
+                <description>Applied Research Associates, Inc. (ARA), of Albuquerque, New Mexico, protests the issuance a task order to Leidos, Inc., of Reston, Virginia, under…</description>
+                <pubDate>Thu, 12 Nov 2026 09:43:51 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424731%2Cb-424731.2</guid>
+            </item>
+            <item>
+                <title>SkyMate, Inc.--Reconsideration</title>
+                <link>https://www.gao.gov/products/b-424591.3</link>
+                <description>SkyMate, Inc., a small business of Reston, Virginia, requests that we reconsider our decision, SkyMate, Inc., B-424591.2, Sept. 17, 2026, dismissing…</description>
+                <pubDate>Tue, 10 Nov 2026 08:51:00 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424591.3</guid>
+            </item>
+            <item>
+                <title>Castro &amp; Company, LLC</title>
+                <link>https://www.gao.gov/products/b-424145.2</link>
+                <description>Castro &amp;amp; Company, LLC, a small business located in Alexandria, Virginia, protests the issuance of a call order to Guidehouse, Inc., of Alexandria…</description>
+                <pubDate>Tue, 10 Nov 2026 08:48:20 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424145.2</guid>
+            </item>
+            <item>
+                <title>Guardian Construction, Inc.</title>
+                <link>https://www.gao.gov/products/b-424757%2Cb-424757.2</link>
+                <description>Guardian Construction, Inc., of Layton, Utah, protests the issuance of a purchase order to SD Resources, Inc., of Evansville, Illinois, under request…</description>
+                <pubDate>Tue, 10 Nov 2026 08:46:55 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424757%2Cb-424757.2</guid>
+            </item>
+            <item>
+                <title>Department of Homeland Security: Removal of Automatic Extensions for Certain Employment Authorization Documents</title>
+                <link>https://www.gao.gov/products/b-338834</link>
+                <description>GAO reviewed the Department of Homeland Security's (DHS) new rule entitled "Removal of Automatic Extensions for Certain Employment Authorization…</description>
+                <pubDate>Fri, 06 Nov 2026 13:18:41 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-338834</guid>
+            </item>
+            <item>
+                <title>NDCHealth Corporation (d/b/a RelayHealth)</title>
+                <link>https://www.gao.gov/products/b-424672</link>
+                <description>NDCHealth Corporation, doing business as RelayHealth, of Atlanta, Georgia, protests the terms of request for quotations (RFQ) No. 75FCMC26Q0067,…</description>
+                <pubDate>Fri, 06 Nov 2026 09:05:31 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424672</guid>
+            </item>
+            <item>
+                <title>U.S. Department of Education—Applicability of the Congressional Review Act to an Interagency Agreement with the U.S. Department of Health and Human Services</title>
+                <link>https://www.gao.gov/products/b-338536</link>
+                <description>In June 2026, the U.S. Department of Education announced an interagency agreement (IAA) with the U.S. Department of Health and Human Services for…</description>
+                <pubDate>Thu, 05 Nov 2026 12:00:50 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-338536</guid>
+            </item>
+            <item>
+                <title>Priority 1 Air Rescue Operations (Arizona), LP</title>
+                <link>https://www.gao.gov/products/b-424708</link>
+                <description>Priority 1 Air Rescue Operations (Arizona), LP, a small business of Mesa, Arizona, protests the terms of request for proposals (RFP) No.…</description>
+                <pubDate>Tue, 03 Nov 2026 09:27:17 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424708</guid>
+            </item>
+            <item>
+                <title>Michael Baker-International Stantec JV</title>
+                <link>https://www.gao.gov/products/b-424641%2Cb-424641.2</link>
+                <description>Michael Baker-International Stantec JV (MBIS), of Moon Township, Pennsylvania, protests its elimination from consideration under synopsis No.…</description>
+                <pubDate>Tue, 03 Nov 2026 08:57:04 -0500</pubDate>
+                <guid isPermaLink="false">/products/b-424641%2Cb-424641.2</guid>
+            </item>
+            <item>
+                <title>Sawdey Solution Services, Inc.</title>
+                <link>https://www.gao.gov/products/b-424585.2</link>
+                <description>Sawdey Solution Services, Inc., of Beavercreek, Ohio, protests the terms of request for proposals (RFP) No. FA7014-26-R-0024, issued by the…</description>
+                <pubDate>Fri, 30 Oct 2026 09:23:25 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424585.2</guid>
+            </item>
+            <item>
+                <title>Veteran Design and Construction Inc.</title>
+                <link>https://www.gao.gov/products/b-419224.2</link>
+                <description>Veteran Design and Construction Inc. (VDCI), a service-disabled, veteran-owned small business (SDVOSB) of Catonsville, Maryland, protests the award…</description>
+                <pubDate>Thu, 29 Oct 2026 08:55:35 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-419224.2</guid>
+            </item>
+            <item>
+                <title>SAVE THE AMERICAN COMMUNITIES LLC--Reconsideration</title>
+                <link>https://www.gao.gov/products/b-424642.3</link>
+                <description>SAVE THE AMERICAN COMMUNITIES, LLC (STAC), a small business of Thomasville, Georgia, requests reconsideration of our decision SAVE THE AM.…</description>
+                <pubDate>Wed, 28 Oct 2026 09:49:11 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424642.3</guid>
+            </item>
+            <item>
+                <title>Symons Emergency Specialties, Inc. d/b/a Symbiosis</title>
+                <link>https://www.gao.gov/products/b-424759</link>
+                <description>Symons Emergency Specialties, Inc. d/b/a Symbiosis (Symbiosis), a small business located in Redlands, California, protests the termination of its…</description>
+                <pubDate>Wed, 28 Oct 2026 09:31:40 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424759</guid>
+            </item>
+            <item>
+                <title>Department of Health and Human Services, Centers for Medicare &amp; Medicaid Services: Patient Protection and Affordable Care Act; Temporary Moratoria on Certain Agent and Broker Registration To Participate in the Exchanges</title>
+                <link>https://www.gao.gov/products/b-338820</link>
+                <description>GAO reviewed the Department of Health and Human Services, Centers for Medicare &amp;amp; Medicaid Services' (CMS) new rule entitled "Patient Protection…</description>
+                <pubDate>Tue, 27 Oct 2026 13:47:50 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-338820</guid>
+            </item>
+            <item>
+                <title>Kenall-Geo Engineering JV LLC</title>
+                <link>https://www.gao.gov/products/b-424680%2Cb-424680.3</link>
+                <description>Kenall-Geo Engineering JV, LLC, a small business of San Juan, Puerto Rico, challenges the decision of the Department of the Army, Corps of Engineers,…</description>
+                <pubDate>Tue, 27 Oct 2026 09:24:43 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424680%2Cb-424680.3</guid>
+            </item>
+            <item>
+                <title>Encon Desbuild JV4, LLC</title>
+                <link>https://www.gao.gov/products/b-423574.2</link>
+                <description>Encon Desbuild JV4, LLC (EDJV4), a small business of Hyattsville, Maryland, protests the exclusion of its proposal from the competition under request…</description>
+                <pubDate>Fri, 23 Oct 2026 10:24:04 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-423574.2</guid>
+            </item>
+            <item>
+                <title>The MIL Corporation</title>
+                <link>https://www.gao.gov/products/b-424664%2Cb-424664.2</link>
+                <description>The MIL Corporation, of Bowie, Maryland, protests the Department of the Navy's issuance of a task order to BAE Systems Technology Solutions &amp;amp;…</description>
+                <pubDate>Fri, 23 Oct 2026 10:13:19 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424664%2Cb-424664.2</guid>
+            </item>
+            <item>
+                <title>Octo Metric, LLC</title>
+                <link>https://www.gao.gov/products/b-424623</link>
+                <description>Octo Metric LLC (hereinafter "Octo"), of Atlanta, Georgia, protests the issuance of a task order by the Department of Homeland Security, U.S.…</description>
+                <pubDate>Fri, 23 Oct 2026 09:52:02 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424623</guid>
+            </item>
+            <item>
+                <title>Fluor Federal Solutions, LLC</title>
+                <link>https://www.gao.gov/products/b-424203.2</link>
+                <description>Fluor Federal Services, LLC, of Greenville, South Carolina, protests the award of a contract to Strategic Test Solutions, LLC (STS), of Huntsville,…</description>
+                <pubDate>Fri, 23 Oct 2026 09:50:51 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424203.2</guid>
+            </item>
+            <item>
+                <title>Reliance Test &amp; Technology</title>
+                <link>https://www.gao.gov/products/b-424203.3%2Cb-424203.4</link>
+                <description>Reliance Test &amp;amp; Technology (Reliance), of Crestview, Florida, protests the award of a contract to Strategic Test Solutions, LLC (STS), of…</description>
+                <pubDate>Fri, 23 Oct 2026 08:58:03 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424203.3%2Cb-424203.4</guid>
+            </item>
+            <item>
+                <title>Department of the Treasury, Internal Revenue Service: Federal Scholarship Tax Credit</title>
+                <link>https://www.gao.gov/products/b-338803</link>
+                <description>GAO reviewed the Department of the Treasury, Internal Revenue Service's (IRS) new rule entitled "Federal Scholarship Tax Credit." GAO found that the…</description>
+                <pubDate>Thu, 22 Oct 2026 10:28:40 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-338803</guid>
+            </item>
+            <item>
+                <title>VMD Systems Integrators, LLC d/b/a VMD Corporation--Costs</title>
+                <link>https://www.gao.gov/products/b-422384.7</link>
+                <description>VMD Systems Integrators, LLC d/b/a VMD Corporation, a women-owned small business of Fairfax, Virginia, with the concurrence of the Department of…</description>
+                <pubDate>Wed, 21 Oct 2026 10:14:05 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-422384.7</guid>
+            </item>
+            <item>
+                <title>Business Integra Technology Solutions, Inc.</title>
+                <link>https://www.gao.gov/products/b-424244</link>
+                <description>Business Integra Technology Solutions, Inc., of Bethesda, Maryland, protests the award of a contract to HII Mission Technologies Corporation, of…</description>
+                <pubDate>Wed, 21 Oct 2026 10:01:09 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424244</guid>
+            </item>
+            <item>
+                <title>Hatalom Corporation</title>
+                <link>https://www.gao.gov/products/b-424681</link>
+                <description>Hatalom Corporation (Hatalom), a service-disabled, veteran-owned small business (SDVOSB) of Orlando, Florida, protests the elimination of its…</description>
+                <pubDate>Wed, 21 Oct 2026 09:39:20 -0400</pubDate>
+                <guid isPermaLink="false">/products/b-424681</guid>
+            </item>
+
+  </channel>
+</rss>
