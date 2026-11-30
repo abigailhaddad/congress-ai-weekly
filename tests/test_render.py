@@ -91,9 +91,28 @@ def test_record_titles_in_sentence_case():
     assert render.nice_case("AI CHIPS") == "AI chips"
     assert render.nice_case("Introduction Of Bills And Joint Resolutions") == "Introduction of bills and joint resolutions"
     assert render.nice_case("CALLING FOR FEDERAL EMPLOYEE PAY RAISE") == "Calling for federal employee pay raise"
-    assert render.nice_case("SURVIVOR JUSTICE TAX PREVENTION ACT--Continued") == "Survivor justice tax prevention act — continued"
+    assert render.nice_case("SURVIVOR JUSTICE TAX PREVENTION ACT--Continued") == "Survivor Justice Tax Prevention Act — continued"
     assert render.nice_case("AI Chips (Executive Session)") == "AI chips (executive session)"
     assert render.nice_case("Beyond Go-Live: VA electronic health record modernization") == "Beyond Go-Live: VA electronic health record modernization"
+
+
+def test_record_headings_keep_bill_names_and_proper_adjectives():
+    # 2026-11-30: "Settlement agreement information database act of 2026" (House, Nov 18) and "Bipartisan american
+    # affordability and jobs act of 2026" in the posted editions
+    assert render.nice_case("SETTLEMENT AGREEMENT INFORMATION DATABASE ACT OF 2026") == (
+        "Settlement Agreement Information Database Act of 2026")
+    assert render.nice_case("BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026") == (
+        "Bipartisan American Affordability and Jobs Act of 2026")
+    assert render.nice_case("BIPARTISAN AMERICAN AFFORDABILITY AND JOBS ACT OF 2026--Continued") == (
+        "Bipartisan American Affordability and Jobs Act of 2026 — continued")
+    # a bill's name inside a longer heading: written as the week's bill writes it
+    assert render.nice_case("CONSIDERATION OF THE NO SECRET DEALS ACT OF 2026 IN COMMITTEE", ["No Secret Deals Act of 2026"]) == (
+        "Consideration of the No Secret Deals Act of 2026 in committee")
+    # proper nouns and adjectives are never lowercased; "United States" and "Social Security" only as a pair
+    assert render.nice_case("PROTECTING AMERICAN WORKERS FROM CHINESE AI") == "Protecting American workers from Chinese AI"
+    assert render.nice_case("THE UNITED STATES POSTAL SERVICE") == "The United States postal service"
+    assert render.nice_case("SOCIAL SECURITY FAIRNESS") == "Social Security fairness"
+    assert render.nice_case("BORDER SECURITY") == "Border security"
 
 
 # 4. plain-English actions
@@ -262,14 +281,14 @@ def test_record_heading_shown_only_when_it_describes_the_speech():
     assert ": AI chips (executive session) (" in line(chips)
     assert ": National cyber director (executive session) (" in line(cyber)
     assert "Bipartisan" not in line(lee)                          # names no listed bill, shares no word: left out
-    assert ": Bipartisan american affordability and jobs act of 2026 (" in line(lee, baaja)
+    assert ": Bipartisan American Affordability and Jobs Act of 2026 (" in line(lee, baaja)
     assert "Bipartisan" not in line(lee_cont, baaja)              # 'continued': the debate under it ranges widely
     assert line(meetings).startswith("Senate floor, Nov 20: Senate committee meetings (")   # no speaker: its own heading
     # the email and the full list both follow the rule
     b = bill(2347, title=baaja[0])
     wk = {"bills": [b], "meetings": [], "record": [whitehouse, lee]}
     for text in (render.body(START, wk), render.full_list(START, wk)):
-        assert "Survivor" not in text and ": Bipartisan american affordability and jobs act of 2026 (" in text
+        assert "Survivor" not in text and ": Bipartisan American Affordability and Jobs Act of 2026 (" in text
 
 
 def test_passing_chips_mention_in_a_speech_is_full_list_only():

@@ -58,38 +58,97 @@ ACRONYMS = {a.upper(): a for a in ("AI", "U.S.", "USA", "CISA", "NIST", "DHS", "
                                     "FCC", "FTC", "NSA", "CIA", "MSPB", "FY", "H.R.", "II", "III", "IV", "USPS", "HHS",
                                     "DOJ", "EPA", "ATF", "ICE", "CBP", "NIH", "CDC", "FDA", "TikTok", "DeepSeek")}
 NAME_LEAD = re.compile(r"^(NOMINATION OF|HONORING|RECOGNIZING|TRIBUTE TO|REMEMBERING|CELEBRATING|IN MEMORY OF)\s+(.*)$")
+# Proper nouns and adjectives sentence case keeps capitalized ("Bipartisan american affordability ...", 2026-11-30)
+PROPER = {w.lower(): w for w in (
+    "America", "American", "Americans", "United", "States", "Congress", "Senate", "House", "Federal", "Native",
+    "Indian", "Indians", "Tribal", "Alaska", "Alaskan", "Hawaii", "Hawaiian", "Puerto", "Rico", "Rican", "Guam",
+    "English", "Spanish", "Hispanic", "Latino", "African", "Asian", "European", "Europe", "China", "Chinese", "Russia",
+    "Russian", "Ukraine", "Ukrainian", "Israel", "Israeli", "Iran", "Iranian", "Taiwan", "Taiwanese", "Mexico",
+    "Mexican", "Canada", "Canadian", "Japan", "Japanese", "Korea", "Korean", "Venezuela", "Cuba", "Cuban", "Gaza",
+    "Washington", "Columbia", "Medicare", "Medicaid", "Social", "Security", "Internet", "Christmas", "Thanksgiving",
+    "Veterans", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February",
+    "March", "April", "June", "July", "August", "September", "October", "November", "December")}
+# "Social", "Security", "United", "States", "Federal", "Veterans", "House" and "Senate" are only proper as part of a
+# name; sentence case keeps them capitalized only next to another proper word ("United States", "Social Security").
+PAIRED = {"social", "security", "united", "states", "federal", "veterans", "house", "senate", "native", "tribal",
+          "puerto", "rico", "columbia", "washington"}
+ACT_NAME = re.compile(r"(?i)\bact(?: of \d{4})?$")    # a heading (or part of one) that is a law's or bill's name
+SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
 
 
-def nice_case(title: str) -> str:
+def _core(w: str) -> str:
+    return w.strip("\"'(),.:;!?“”—")
+
+
+def _title_case(seg: str) -> str:
+    """'SETTLEMENT AGREEMENT INFORMATION DATABASE ACT OF 2026' -> 'Settlement Agreement Information Database Act of
+    2026': a bill's name keeps its capitals."""
+    out = []
+    for i, w in enumerate(seg.split(" ")):
+        core = _core(w)
+        if core.upper() in ACRONYMS:
+            out.append(w.replace(core, ACRONYMS[core.upper()]))
+        elif any(c.islower() for c in core) and any(c.isupper() for c in core[1:]):
+            out.append(w)
+        elif i and core.lower() in SMALL:
+            out.append(w.lower())
+        else:
+            out.append("-".join(p[:1].upper() + p[1:].lower() for p in w.split("-")))
+    return " ".join(out)
+
+
+def _bill_casing(t: str, bill_titles) -> str:
+    """Each of this week's bill titles found in t (any case) written as the bill writes it."""
+    for b in sorted({" ".join(str(b or "").split()) for b in bill_titles}, key=len, reverse=True):
+        if len(b.split()) >= 2 and not OFFICIAL_TITLE.match(b):
+            t = re.sub(re.escape(b), lambda m: b, t, flags=re.I)
+    return t
+
+
+def nice_case(title: str, bill_titles=()) -> str:
     """GPO's all-caps (or Title Case) Record headings in sentence case, keeping acronyms. After
-    'Nomination of', 'Honoring' and similar, the rest is a name and keeps capitals."""
+    'Nomination of', 'Honoring' and similar, the rest is a name and keeps capitals. A part of the heading that is a
+    bill's or law's name ('... Act', '... Act of 2026') keeps Title Case, a bill listed this week (bill_titles) is
+    written as the bill writes it, and proper nouns and adjectives ('American') stay capitalized."""
     t = " ".join(str(title or "").replace("--", " — ").split())
     if not t:
         return t
     letters = [c for c in t if c.isalpha()]
     upper = sum(c.isupper() for c in letters) / max(1, len(letters))
     words = t.split(" ")
-    stripped = [w.strip("\"'(),.:;!?“”—") for w in words]
+    stripped = [_core(w) for w in words]
     stripped = [w for w in stripped if w[:1].isalpha()]
     title_case = sum(w[:1].isupper() for w in stripped) >= 0.8 * max(1, len(stripped))
     if upper < 0.8 and not title_case:
-        return t
+        return _bill_casing(t, bill_titles)
 
-    def word(w: str, first: bool) -> str:
-        core = w.strip("\"'(),.:;!?“”—")
+    def word(w: str, first: bool, prev: str, nxt: str) -> str:
+        core = _core(w)
         if core.upper() in ACRONYMS:
             return w.replace(core, ACRONYMS[core.upper()])
         if any(c.islower() for c in core) and any(c.isupper() for c in core[1:]):
             return w                                    # mixed case such as LoSAPIO: leave alone
         lw = w.lower()
-        return lw[:1].upper() + lw[1:] if first else lw
+        c = core.lower()
+        proper = c in PROPER and (c not in PAIRED or {prev, nxt} & (PROPER.keys() - PAIRED)
+                                  or (prev in PAIRED and prev != c) or (nxt in PAIRED and nxt != c))
+        return lw[:1].upper() + lw[1:] if first or proper else lw
 
     m = NAME_LEAD.match(t.upper()) if upper >= 0.8 else None
     if m:
         head = m.group(1).capitalize()
         rest = t[len(m.group(1)):].strip()
         return head + " " + " ".join(w if any(c.islower() for c in w) else w.capitalize() for w in rest.split(" "))
-    return " ".join(word(w, i == 0) for i, w in enumerate(words))
+    segs = []
+    for k, seg in enumerate(t.split(" — ")):
+        if ACT_NAME.search(_core(seg) or seg):
+            segs.append(_title_case(seg))
+            continue
+        ws = seg.split(" ")
+        cores = [_core(w).lower() for w in ws]
+        segs.append(" ".join(word(w, k == 0 and i == 0, cores[i - 1] if i else "", cores[i + 1] if i + 1 < len(ws) else "")
+                             for i, w in enumerate(ws)))
+    return _bill_casing(" — ".join(segs), bill_titles)
 
 
 # ---------------------------------------------------------------- quotes and labels
@@ -494,7 +553,9 @@ def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bi
 # ---------------------------------------------------------------- lines
 
 def _name_key(name: str) -> str:
-    return " ".join(re.sub(r"[^a-z ]", "", (name or "").lower().replace("’", "'").replace("'", "")).split())
+    """'Maria D' Avanzo' and 'Maria D'Avanzo' (upcoming.fix_names) are one person: 'maria davanzo'."""
+    name = upcoming.fix_names(name or "")
+    return " ".join(re.sub(r"[^a-z ]", "", name.lower().replace("’", "'").replace("'", "")).split())
 
 
 def in_scope_except(skip=frozenset()):
@@ -523,7 +584,7 @@ NAMED = re.compile(r"([A-Z][A-Za-z.'’\-]+(?: [A-Z][A-Za-z.'’\-]+){1,3}), of 
 
 def names_in(m: dict, desc: str) -> set[str]:
     """Nominees a meeting's line names: people the meeting's title names for a nomination whose names the line shows."""
-    title = " ".join((m.get("title") or "").split())
+    title = upcoming.fix_names(" ".join((m.get("title") or "").split()))   # as meeting_desc shows the names
     found = {n.group(1) for n in NOMINEE.finditer(title)} | {n.group(1) for n in NAMED.finditer(title)}
     return {_name_key(n) for n in found if n in desc}
 
@@ -653,7 +714,7 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
     elif s.get("speakers_mixed"):
         who = esc(LINES["several_speakers"]) + ", "
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
-    title = nice_case(s.get("title") or "")
+    title = nice_case(s.get("title") or "", bill_titles)
     am = AMENDMENT_TITLE.match(title)
     if am:
         title = (LINES["amendment"].format(chamber=am.group(1).capitalize(), number=am.group(2)) if am.group(1)
