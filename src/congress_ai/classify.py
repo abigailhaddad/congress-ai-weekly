@@ -67,13 +67,15 @@ def system_prompt() -> str:
                            several_speakers_note=t.SEVERAL_SPEAKERS_NOTE)
 
 
-def check_labels(labels: list[str], quote: str, title: str) -> tuple[list[str], list[str]]:
-    """Keeps the labels the quote supports (Appropriations: the title), in Claude's order.
+def check_labels(labels: list[str], quote: str, title: str, context: str = "") -> tuple[list[str], list[str]]:
+    """Keeps the labels the quote supports (Appropriations: the title), in Claude's order. context is read with the
+    quote: for an ethics committee's own release, the committee's name (label_context), since a quote such as "the
+    Committee released the attached Report regarding allegations relating to Representative ..." never says "ethics".
     Returns (accepted, rejected)."""
     rx = active().label_re
     ok, bad = [], []
     for l in labels:
-        target = title if l == "Appropriations language" else quote
+        target = title if l == "Appropriations language" else (quote + (" " + context if context else ""))
         (ok if rx[l].search(target or "") else bad).append(l)
     return ok, bad
 
@@ -84,11 +86,21 @@ def fallback_quote(item: dict) -> str:
     return p if len(p) <= 320 else p[:317].rsplit(" ", 1)[0] + "…"
 
 
-def item_prompt(item: dict) -> str:
-    head = {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
+def kind_head(item: dict) -> str:
+    """What the item is, as Claude is told it."""
+    return {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
             "crs": "CRS report", "gao": "GAO legal decision",
             "ethics": {"house": "House Ethics Committee release", "senate": "Senate Ethics Committee release"}.get(item.get("chamber"), "")}[item["kind"]]
-    lines = [f'<item id="{item["id"]}">', f"{head}: {item.get('title') or ''}"]
+
+
+def label_context(item: dict) -> str:
+    """Read with the quote in the label check: who published an ethics committee release (check_labels)."""
+    return kind_head(item) if item["kind"] == "ethics" else ""
+
+
+def item_prompt(item: dict) -> str:
+    head_ = kind_head(item)
+    lines = [f'<item id="{item["id"]}">', f"{head_}: {item.get('title') or ''}"]
     if item.get("several_speakers"):
         lines.append(active().SEVERAL_SPEAKERS_NOTE)    # run.mark_several_speakers
     if item["kind"] == "meeting" and item.get("committees"):
@@ -181,9 +193,9 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                 quote = norm(v.quote).strip(" \"'…") if ok else fallback_quote(x)
                 high = list(dict.fromkeys(t.label for t in v.topics if t.confidence == "high"))
                 low = [t.label for t in v.topics if t.confidence == "low"]
-                accepted, rejected = check_labels(high, quote, x.get("title") or "")
+                accepted, rejected = check_labels(high, quote, x.get("title") or "", label_context(x))
                 if not accepted:   # no high-confidence label the quote supports: try Claude's low-confidence ones
-                    accepted, _ = check_labels(low, quote, x.get("title") or "")
+                    accepted, _ = check_labels(low, quote, x.get("title") or "", label_context(x))
                 checked_on_title = False
                 if not accepted and x["kind"] == "bill" and active().LABEL_CHECK_TITLE:
                     # label_check_title (config/<slug>.yaml): a bill whose quote supports none of Claude's labels is checked

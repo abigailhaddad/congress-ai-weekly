@@ -307,3 +307,19 @@ def test_impoundment_and_vacancies_act_work_counts_as_decisions():
     feed = gao.parse((FIX / "gao_reportslegal_2026-10-19_wayback.xml").read_text())
     d = sorted(gao.b_number(i["link"]) for i in feed if gao.kind(i) == "decision")
     assert d == ["B-337485", "B-337813", "B-337872", "B-338094", "B-338788"]
+
+
+def test_an_ethics_release_label_counts_the_committee_as_context():
+    # Nov 23, 2026 dry run: "On November 23, 2026, the Committee released the attached Report regarding allegations
+    # relating to Representative Mike Collins." never says "ethics", so the label was rejected and the line lost
+    from congress_ai import classify
+    topics.use("congress-transparency")
+    try:
+        q = "On November 23, 2026, the Committee released the attached Report regarding allegations relating to Representative Mike Collins."
+        lab = ["Ethics, financial disclosure and stock trading"]
+        assert classify.check_labels(lab, q, "T")[0] == []
+        x = {"kind": "ethics", "chamber": "house"}
+        assert classify.check_labels(lab, q, "T", classify.label_context(x))[0] == lab
+        assert classify.label_context({"kind": "gao"}) == "" and classify.label_context({"kind": "bill"}) == ""
+    finally:
+        topics.use("congress-ai")
