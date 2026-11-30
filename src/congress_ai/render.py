@@ -855,11 +855,11 @@ def body(start: dt.date, wk: dict) -> str:
                                          for l in featured_block(x, year, bl, skip.get(x["id"], frozenset()))] + [""]
     if plan["crs"]:
         out += [f"## {_S['crs']}", ""] + [l for x in plan["crs"] for l in crs_block(x, year)] + [""]
-    cu = plan["coming_up"]
     for kind in DOC_KINDS:
         xs = docs_shown(wk, kind)
         if xs:
             out += [f"## {_S[kind]}", ""] + [l for x in xs for l in doc_block(x, year)] + [""]
+    cu = plan["coming_up"]
     if cu:
         out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
     unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
