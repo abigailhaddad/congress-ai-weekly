@@ -29,7 +29,7 @@ labels:
   quote_must_match: Freedom of Information|\bFOIA\b|552|disclos|Government Information Services|exempt
 - name: Open government and government data
   definition: Public access to government information beyond FOIA (open meetings and the Sunshine Act, the Federal Advisory Committee Act, open data and the Evidence Act, spending transparency (USAspending), and requirements to publish government documents).
-  quote_must_match: public|open|transparen|Sunshine|Advisory Committee|data|USAspending|publish|disclos
+  quote_must_match: public|open|transparen|Sunshine|Advisory Committee|data|USAspending|publish|disclos|confidential|secre|withh|non-?disclosure
 - name: Records, archives and classification
   definition: The Federal Records Act and Presidential Records Act, the National Archives, records destruction and retention, classification and declassification, and releases of government files.
   quote_must_match: record|archiv|classif|declassif|release|files|documents
@@ -41,7 +41,7 @@ labels:
   quote_must_match: inspectors? general|watchdog|CIGIE|Council of the Inspectors
 - name: Ethics, financial disclosure and stock trading
   definition: Ethics rules for members of Congress, officials and federal employees, the Office of Government Ethics, financial disclosure, stock trading and ownership by members and officials, conflicts of interest, gifts, the revolving door, emoluments, the Hatch Act, and the House and Senate ethics committees.
-  quote_must_match: ethic|disclos|stock|securit|trad|conflict|gift|revolving|post-employment|emolument|Hatch|blind trust|207|corrupt|bribe
+  quote_must_match: ethic|disclos|stock|securit|trad|conflict|gift|revolving|post-employment|emolument|Hatch|blind trust|207|corrupt|bribe|financial|invest|asset|holding|Government Ethics
 - name: Lobbying and foreign agents
   definition: The Lobbying Disclosure Act, lobbyist registration and reports, the Foreign Agents Registration Act, and foreign influence on officials.
   quote_must_match: lobby|foreign agent|Foreign Agents|FARA|foreign principal|register|foreign influence
