@@ -270,7 +270,7 @@ def test_nuclear_screen_skips_weapons_and_civil_rights_citations():
 
 
 def test_new_topics_have_their_own_config_and_never_lead_on_other():
-    for slug in ("congress-permitting", "congress-nuclear", "congress-transparency", "congress-capacity"):
+    for slug in ("congress-permitting", "congress-nuclear", "congress-transparency"):
         t = topics.get(slug)
         assert set(t.LABEL_PRIORITY) == set(t.LABELS) and set(t.GROUP_LABEL.values()) <= set(t.LABELS)
         assert not any(l.endswith(", other") for l in t.LEAD_LABELS)
@@ -278,7 +278,7 @@ def test_new_topics_have_their_own_config_and_never_lead_on_other():
     assert "categorically excluded" in topics.get("congress-permitting").KEEP_RULE
     assert "medical isotopes" in topics.get("congress-nuclear").KEEP_RULE
     assert "Privacy Act" in topics.get("congress-transparency").KEEP_RULE    # it has its own email
-    assert "routine procedure" in topics.get("congress-capacity").KEEP_RULE
+    assert "routine procedure" in topics.get("congress-transparency").KEEP_RULE
 
 
 def test_transparency_screen_skips_words_every_bill_uses():
@@ -310,7 +310,8 @@ def test_transparency_screen_catches_known_items():
 
 
 def test_capacity_screen_skips_routine_procedure_and_tributes():
-    ca = topics.get("congress-capacity")
+    # the congressional capacity patterns, folded into the transparency topic on Nov 30, 2026
+    ca = topics.get("congress-transparency")
     for s in (
         "Pursuant to rule XXII, the Chair lays before the Senate the pending cloture motion",
         "notwithstanding rule XXII, I ask unanimous consent that the Senate proceed to the immediate consideration",
@@ -328,7 +329,7 @@ def test_capacity_screen_skips_routine_procedure_and_tributes():
 
 
 def test_capacity_screen_catches_known_items():
-    ca = topics.get("congress-capacity")
+    ca = topics.get("congress-transparency")
     assert "procedure" in ca.groups("restore the Senate's tradition of en bloc confirmations of largely uncontroversial nominees")
     assert "procedure" in ca.groups("substantial reforms to the cloture rule were desperately needed")
     assert "procedure" in ca.groups("That is why we have a discharge petition.")
@@ -339,9 +340,9 @@ def test_capacity_screen_catches_known_items():
                                       "2027 ... Legislative Branch Appropriations Act, 2027")
 
 
-def test_capacity_screen_catches_first_branch_forecast_areas():
+def test_capacity_screen_catches_congress_own_business():
     # added Nov 30, 2026
-    ca = topics.get("congress-capacity")
+    ca = topics.get("congress-transparency")
     assert "support" in ca.groups("Eric Matthew Ueland, of Virginia, to be Comptroller General of the United States, Michael "
                                   "Chamberlain, of Virginia, to be Director")          # Senate Homeland Security, Nov 19
     assert "support" in ca.groups("the commission established under 31 U.S.C. 703 to recommend individuals")
@@ -354,12 +355,13 @@ def test_capacity_screen_catches_first_branch_forecast_areas():
     assert "oversight" in ca.groups("the order bars agency officials from testifying before congressional committees")
     assert "modernization" in ca.groups("The Constitution's speech or debate clause safeguards legislative independence")
     assert "modernization" in ca.groups("the Sergeant at Arms residential security program for Members")
-    assert "modernization" in ca.groups("make bill text available in machine-readable formats")
-    assert "modernization" in ca.groups("modernizing Congress.gov and its API")
+    # Congress's own legislative data: under congress_open (Open government and government data) since the merge
+    assert "congress_open" in ca.groups("make bill text available in machine-readable formats")
+    assert "congress_open" in ca.groups("modernizing Congress.gov and its API")
 
 
 def test_capacity_screen_skips_routine_postcloture_orders_and_tributes():
-    ca = topics.get("congress-capacity")
+    ca = topics.get("congress-transparency")
     for s in ("I ask unanimous consent that all postcloture time expire at 9:25.",       # Senate, Nov 19, 2026
               "further, that all postcloture time expire on substitute amendment No. 6883 at 11:45 a.m.",
               "We thank the Capitol Police for protecting us every day.",

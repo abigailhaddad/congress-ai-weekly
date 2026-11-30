@@ -1,7 +1,8 @@
 # Builds the weekly Congress emails for the Federal Data Stories newsletter. The Tuesday schedule runs five topics,
 # congress-ai, congress-workforce, congress-permitting, congress-nuclear and congress-transparency (names and tags in
 # config/<slug>.yaml), as separate matrix jobs, each with its own concurrency queue. A manual dispatch runs the one
-# topic chosen. congress-capacity is off the schedule while it is folded into congress-transparency (2026-11-30).
+# topic chosen. congress-transparency also covers Congress's own capacity (the congress-capacity topic was folded into
+# it on 2026-11-30).
 # Each topic's screen is in src/congress_ai/topics/, its prompt, labels, model and cap in config/<slug>.yaml.
 #
 # Secrets: CONGRESS_API_KEY (api.data.gov key, also used for GovInfo); ANTHROPIC_API_KEY (Claude classifies screened
@@ -22,7 +23,7 @@ on:
       topic:
         description: "Which email"
         type: choice
-        options: [congress-ai, congress-workforce, congress-permitting, congress-nuclear, congress-transparency, congress-capacity]
+        options: [congress-ai, congress-workforce, congress-permitting, congress-nuclear, congress-transparency]
         default: congress-ai
       week:
         description: "Monday the week starts (blank = last full week)"

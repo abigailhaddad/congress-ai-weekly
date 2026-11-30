@@ -3,7 +3,7 @@
 The Senate's "Legislative Session" section of Nov 18, 2026 (CREC-2026-11-18-pt1-PgS5729-6, pages S5729-S5754) holds
 speeches by nineteen senators. The Nov 16 example editions credited it to Sen. Schumer in the AI email ("Senators
 discuss AI-enabled threats ..., blocking Chinese access to advanced AI chips, and data center energy costs"), to
-Sen. Thune in the capacity email (en bloc confirmations, which Thune said, and the filibuster, which Sen. Daines
+Sen. Thune in the capacity email (now part of the transparency email; en bloc confirmations, which Thune said, and the filibuster, which Sen. Daines
 said) and to Sen. Rick Scott in the transparency email. The fixtures are GovInfo's text and member list for that
 section and for a two-speaker section where only Sen. Thune's remarks are behind the line.
 """
@@ -42,7 +42,7 @@ def attributed(gid, slug, quote, summary):
 def test_a_section_with_many_speakers_names_none_of_them():
     gid = "CREC-2026-11-18-pt1-PgS5729-6"
     cases = [
-        ("congress-capacity", "We also implemented reforms to restore the Senate's tradition of en bloc confirmations of "
+        ("congress-transparency", "We also implemented reforms to restore the Senate's tradition of en bloc confirmations of "
          "largely uncontroversial nominees.", "Discusses Senate nomination confirmation reforms, en bloc confirmations, "
          "and debate over changing the filibuster and cloture rule."),
         ("congress-ai", "AI puts powerful tools in the hands of our adversaries to cause chaos and real damage across the "
@@ -62,7 +62,7 @@ def test_a_section_with_many_speakers_names_none_of_them():
 
 def test_one_speaker_behind_every_passage_is_named():
     # Sen. Durbin also speaks in this section, after Sen. Thune yields; the screened passages are all Thune's
-    x, line = attributed("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity",
+    x, line = attributed("CREC-2026-11-16-pt1-PgS5672-2", "congress-transparency",
                          "That included taking action to restore the Senate's practice of confirming noncontroversial "
                          "nominees in batches, the way things have traditionally been done around here.",
                          "Discusses Senate confirmation delays and action to restore confirming noncontroversial nominees in batches.")
@@ -71,7 +71,7 @@ def test_one_speaker_behind_every_passage_is_named():
 
 
 def test_a_passage_from_another_member_takes_the_name_away():
-    x = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity",
+    x = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-transparency",
              "That included taking action to restore the Senate's practice of confirming noncontroversial "
              "nominees in batches, the way things have traditionally been done around here.", "Discusses nominations.")
     topics.use("congress-ai")
@@ -105,8 +105,8 @@ def test_claude_is_told_when_several_members_speak():
     # the line for such a section names no one, so the description must read as an exchange, not one member's speech
     from congress_ai import classify
     try:
-        many = item("CREC-2026-11-18-pt1-PgS5729-6", "congress-capacity", "", "")
-        one = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity", "", "")
+        many = item("CREC-2026-11-18-pt1-PgS5729-6", "congress-transparency", "", "")
+        one = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-transparency", "", "")
         run.mark_several_speakers([many, one])
         assert many.get("several_speakers") and not one.get("several_speakers")
         note = topics.active().SEVERAL_SPEAKERS_NOTE

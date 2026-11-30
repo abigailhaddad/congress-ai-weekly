@@ -60,11 +60,20 @@ def passages(text: str, hit_fn=patterns.hits) -> tuple[list[dict], set[str]]:
     return out, {g for _, _, g in hs}
 
 
+def head_passage(text: str) -> dict:
+    """The opening of an item's source (title and first lines), as one passage."""
+    return {"start": 0, "end": min(HEAD, len(text)), "text": re.sub(r"\s+", " ", text[:HEAD]).strip(), "groups": [], "hit": 0}
+
+
 def screen_item(item: dict) -> dict | None:
-    """Adds passages and matched groups to item (which has `source`); None if nothing matches."""
+    """Adds passages and matched groups to item (which has `source`); None if nothing matches. An item with `force`
+    passes anyway (a meeting on a listed bill); one with `always_screened` (a meeting of a committee in the topic's
+    always_screen_committees) that matches nothing is shown to Claude as the opening of its source."""
     ps, gs = passages(item["source"])
     if not ps and not item.get("force"):
         return None
+    if not ps and item.get("always_screened"):
+        ps = [head_passage(item["source"])]
     item["passages"], item["groups"] = ps, sorted(gs)
     return item
 
@@ -74,7 +83,6 @@ def explore_passages(item: dict) -> dict:
     nothing, the opening of the source (title and first lines)."""
     ps, terms = passages(item["source"], patterns.broad_hits)
     if not ps:
-        head = re.sub(r"\s+", " ", item["source"][:HEAD]).strip()
-        ps = [{"start": 0, "end": min(HEAD, len(item["source"])), "text": head, "groups": [], "hit": 0}]
+        ps = [head_passage(item["source"])]
     item["passages"], item["groups"], item["broad_terms"] = ps, [], sorted(terms)
     return item

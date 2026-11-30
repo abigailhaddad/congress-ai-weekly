@@ -16,7 +16,7 @@ def prose(text: str) -> str:
 
 
 @pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear",
-                                  "congress-transparency", "congress-capacity"])
+                                  "congress-transparency"])
 def test_methods_page_hard_codes_nothing_that_changes(slug):
     t = topics.get(slug)
     raw = (ROOT / "methods" / f"{slug}.md").read_text()
@@ -40,7 +40,7 @@ def test_methods_page_hard_codes_nothing_that_changes(slug):
 
 
 @pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear",
-                                  "congress-transparency", "congress-capacity"])
+                                  "congress-transparency"])
 def test_config_loads_and_fills_the_prompt(slug):
     from congress_ai import classify
     topics.use(slug)

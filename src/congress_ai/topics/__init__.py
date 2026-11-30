@@ -3,7 +3,8 @@
 A topic has two files (the words all topics share are in config/text.yaml, read here as TEXT):
 - topics/<name>.py: SLUG, GROUPS (the keyword screen), BROAD (exploration terms), GROUP_LABEL, RECALL_PHRASES;
 - config/<slug>.yaml: the readable name, the Buttondown tag, schedule, model, effort, weekly cap, prompt and its wording, the closed
-  label set (definitions and the regex each label's quote must match), label priority and the lead rules.
+  label set (definitions and the regex each label's quote must match), label priority, the lead rules and the committees
+  whose meetings always reach Claude.
 Attributes are read as Topic.NAME, Topic.TAG, Topic.LABELS and so on, whichever file they come from.
 
 run.py calls use(slug) once; everything else asks active() for the current topic.
@@ -17,11 +18,10 @@ import yaml
 from pathlib import Path
 from types import ModuleType
 
-from . import ai, capacity, hiring, nuclear, permitting, transparency
+from . import ai, hiring, nuclear, permitting, transparency
 
-# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml
-# (congress-transparency and congress-capacity are not on it yet).
-MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear, transparency, capacity)}
+# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml.
+MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear, transparency)}
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one place the repo URL is written
 CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"
@@ -45,6 +45,9 @@ def load_config(slug: str) -> dict:
             "LIST_ONLY": ({"labels": tuple(c["list_only"]["labels"]),
                            "quote_re": re.compile(c["list_only"]["quote_matches"], re.I)} if c.get("list_only") else None),
             "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n"),
+            # Congress.gov committee system codes (hsha00) whose meetings skip the keyword screen (week.py)
+            "LABEL_CHECK_TITLE": bool(c.get("label_check_title")),   # classify.py: a bill's title may back its labels
+            "ALWAYS_SCREEN_COMMITTEES": frozenset(str(x["code"]).lower() for x in c.get("always_screen_committees") or ()),
             "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"]}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"

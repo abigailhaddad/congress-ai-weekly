@@ -9,7 +9,7 @@ from congress_ai import topics
 
 WF = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly.yml").read_text())
 # built but not launched: they run only from a manual dispatch until Abigail adds them to the schedule list
-NOT_SCHEDULED = ("congress-capacity",)
+NOT_SCHEDULED = ()
 
 
 def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():

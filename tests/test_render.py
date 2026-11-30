@@ -451,8 +451,7 @@ def test_tag_strings():
         "congress-workforce": ("Federal workforce", ("Federal workforce: Congress", "Federal workforce in Congress")),
         "congress-permitting": ("Permitting reform", ("Permitting reform: Congress",)),
         "congress-nuclear": ("Nuclear energy", ("Nuclear energy: Congress",)),
-        "congress-transparency": ("Government transparency and ethics", ()),
-        "congress-capacity": ("Congressional capacity", ())}
+        "congress-transparency": ("Transparency, ethics and congressional capacity", ("Government transparency and ethics",))}
 
 
 class FakeButtondown:

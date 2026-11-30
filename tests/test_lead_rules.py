@@ -1,5 +1,6 @@
 """The top item's per-topic rules (lead_substantial_labels, lead_fallback), the list-only rule (list_only) and naming
-each nominee once per email. Cases from the capacity and transparency examples for the week of 2026-11-16."""
+each nominee once per email. Cases from the capacity and transparency examples for the week of 2026-11-16 (the
+capacity topic was folded into congress-transparency on Nov 30, 2026; its rules hold for the merged email)."""
 import datetime as dt
 
 from congress_ai import render, topics
@@ -49,10 +50,10 @@ def top_line(body):
     return lines[2] if lines[0] == "## Top item" else None
 
 
-# ---------------------------------------------------------------- capacity: only a main subject leads
+# ---------------------------------------------------------------- only a main subject leads (transparency and capacity)
 
 def test_capacity_bill_leads_only_when_capacity_is_its_main_subject():
-    topics.use("congress-capacity")
+    topics.use("congress-transparency")
     try:
         assert topics.active().LEAD_SUBSTANTIAL_LABELS == ()
         intel = bill(9624, "substantial part", ["Power of the purse"], actions=REPORTED)   # a finding in an intelligence bill
@@ -65,7 +66,7 @@ def test_capacity_bill_leads_only_when_capacity_is_its_main_subject():
 
 
 def test_capacity_falls_back_to_floor_then_crs():
-    topics.use("congress-capacity")
+    topics.use("congress-transparency")
     try:
         health = bill(4464, "substantial part", ["Support agencies"])               # passed the House; not about Congress
         floor = speech(1, "main subject", ["Rules and procedure"])
@@ -82,7 +83,7 @@ def test_capacity_falls_back_to_floor_then_crs():
         assert top_line(body).startswith("[97-1011](c97-1011) Salaries of Members of Congress")
         assert body.count("(c97-1011)") == 1 and "## CRS reports" not in body
         # a CRS report whose first label is ", other" can't lead: no top item
-        report["verdict"]["topics"] = ["Congressional capacity, other", "Member and staff pay and staffing"]
+        report["verdict"]["topics"] = ["Transparency, ethics and capacity, other", "Member and staff pay and staffing"]
         assert top_line(render.body(START, wk(bills=[health], record=[floor_sub], crs_=[report]))) is None
     finally:
         topics.use("congress-ai")
@@ -90,7 +91,7 @@ def test_capacity_falls_back_to_floor_then_crs():
 
 def test_topics_without_lead_fallback_never_lead_with_floor_or_crs():
     for slug in topics.MODULES:
-        if slug == "congress-capacity":
+        if slug == "congress-transparency":
             assert topics.get(slug).LEAD_FALLBACK == ("record", "crs")
             continue
         assert topics.get(slug).LEAD_FALLBACK == ()
@@ -100,7 +101,7 @@ def test_topics_without_lead_fallback_never_lead_with_floor_or_crs():
 
 
 def test_capacity_prompt_says_a_means_to_another_policy_is_not_the_main_subject():
-    ex = topics.get("congress-capacity").CENTRALITY_EXAMPLES
+    ex = topics.get("congress-transparency").CENTRALITY_EXAMPLES
     assert "only as the means to that policy" in ex and "substantial part, not the main subject" in ex
 
 
@@ -235,3 +236,58 @@ def test_full_list_judges_a_markup_bill_on_its_own_words():
         assert "S. 4631" in line and "S. 5239" not in line
     finally:
         topics.use("congress-ai")
+
+
+def test_transparency_quote_names_the_subject_not_a_side_detail():
+    # dry run, week of Nov 23, 2026, with the capacity labels merged in: twice Claude quoted H.R. 11142's fee rule ("A
+    # Member of Congress may not pay any of the fees under this section by using amounts from the following sources:"),
+    # which no label's check accepts, so the Stop Insider Trading Act lost its label and left the email
+    q = topics.get("congress-transparency").QUOTE_RULE
+    assert "in words that name its subject" in q and "not a side detail" in q
+
+
+def test_ethics_label_accepts_the_senate_prediction_market_rule():
+    # CRS R48641 (Nov 19, 2026), dry run with the merged labels: Claude quoted S.Res. 708's ban on prediction-market
+    # trading, which the screen counts as ethics but the label check did not, so the report lost its label
+    from congress_ai import classify
+    topics.use("congress-transparency")
+    try:
+        q = ("708 (as amended), which amends Rule XXXVII of the Standing Rules of the Senate to prohibit Senators, Senate "
+             "officers, and Senate employees from participating in prediction markets.")
+        assert classify.check_labels(["Ethics, financial disclosure and stock trading"], q, "") == (
+            ["Ethics, financial disclosure and stock trading"], [])
+    finally:
+        topics.use("congress-ai")
+
+
+def _classify_one(monkeypatch, slug, item, labels, quote):
+    from types import SimpleNamespace as NS
+    from congress_ai import classify
+    verdict = NS(id=item["id"], keep=True, centrality="main subject", quote=quote, what_it_does="",
+                 topics=[NS(label=l, confidence="high") for l in labels])
+    fake = NS(stop_reason="end_turn", parsed_output=NS(verdicts=[verdict]),
+              usage=NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0))
+    monkeypatch.setattr(classify, "_call", lambda prompt: fake)
+    topics.use(slug)
+    try:
+        classify.classify([item], cap=1.0)
+    finally:
+        topics.use("congress-ai")
+    return item["verdict"]
+
+
+FEE = "A Member of Congress may not pay any of the fees under this section by using amounts from the following sources:"
+
+
+def test_a_bill_whose_quote_backs_no_label_is_checked_on_its_title(monkeypatch):
+    # H.R. 11142, dry run for the week of Nov 23, 2026
+    bill_ = {"id": "119-hr-11142", "kind": "bill", "title": "Stop Insider Trading Act", "source": "Stop Insider Trading Act\n\n" + FEE}
+    v = _classify_one(monkeypatch, "congress-transparency", bill_, ["Ethics, financial disclosure and stock trading"], FEE)
+    assert v["topics"] == ["Ethics, financial disclosure and stock trading"] and v["labels_checked_on"] == "title"
+    assert v["quote"] == FEE                                             # the quote is still Claude's
+    # a speech or a report is not checked on its title; nor is a bill in a topic without label_check_title
+    speech_ = {**bill_, "id": "CREC-x", "kind": "record"}
+    assert _classify_one(monkeypatch, "congress-transparency", speech_, ["Ethics, financial disclosure and stock trading"], FEE)["topics"] == []
+    assert not topics.get("congress-ai").LABEL_CHECK_TITLE
+    ai_bill = {"id": "119-hr-1", "kind": "bill", "title": "Artificial Intelligence Act", "source": "Artificial Intelligence Act\n\n" + FEE}
+    assert _classify_one(monkeypatch, "congress-ai", ai_bill, ["AI and frontier models"], FEE)["topics"] == []

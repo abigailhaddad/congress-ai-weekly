@@ -1,34 +1,64 @@
-# Government transparency and ethics in Congress: everything the model is told and allowed, for the weekly email (congress-transparency).
+# Transparency, ethics and congressional capacity: everything the model is told and allowed, for the weekly email
+# (congress-transparency). Government transparency and ethics, and Congress's own capacity to govern, in one email:
+# the congressional capacity topic was folded into this one on Nov 30, 2026.
 # The keyword screen and exploration terms are in src/congress_ai/topics/transparency.py. Code reads this file at run time; edit it here.
 # prompt: the system prompt; {placeholders} are filled from the fields above ({labels} from labels).
 # labels: the closed label set. quote_must_match is a regex (case-insensitive) the quote must match for
 #   code to keep the label (Appropriations language: the title). lead_labels: null means any label.
 # promote_labels: items with these labels are never a passing mention.
 # name: the readable name, in the subject line and headings. tag: the Buttondown tag the email goes to (and `topic:` in posts/).
+#   The name is the tag: "congressional capacity" already says the email is about Congress.
+# former_tags: earlier names of the tag, so example drafts saved under them are still found.
 slug: congress-transparency
-name: Government transparency and ethics in Congress
-tag: Government transparency and ethics
-schedule: Tuesdays 21:00 UTC, once added to the workflow schedule
+name: Transparency, ethics and congressional capacity
+tag: Transparency, ethics and congressional capacity
+former_tags:
+- Government transparency and ethics
+schedule: Tuesdays 21:00 UTC
 model: claude-opus-5-5
 effort: low
-cap_usd_per_week: 3.0
+cap_usd_per_week: 4.0
 batch_size: 8
-scope: a weekly email for readers who follow government transparency and ethics closely, on what Congress did about what the public can see of government and the rules that keep officials honest (FOIA, open government and government data, the transparency of Congress itself, federal records and the National Archives, classification and declassification, whistleblowers, inspectors general, ethics rules, financial disclosure and stock trading by members and officials, conflicts of interest, gifts, the revolving door, the Hatch Act, the House and Senate ethics committees and their actions, lobbying and foreign-agent disclosure, and campaign-finance disclosure)
-keep_rule: 'keep: true only if the item changes, proposes to change, funds, or substantively discusses government transparency or government ethics as defined by the labels: public access to government information and records (including Congress''s own: bill and amendment text, committee transcripts and votes, congressional data), the officials and offices that police misconduct (inspectors general, the Office of Special Counsel, the Office of Government Ethics, the ethics committees), the ethics rules for members, officials and employees, or disclosure of lobbying, foreign influence and campaign money. A provision that creates a new exemption from FOIA, or changes what must be disclosed to the public, counts, even inside a large bill. A floor speech or hearing counts when it is about one of these subjects (a member arguing for a stock trading ban, a hearing on an inspector general''s firing), not when it only accuses someone of corruption or asks for an investigation. Do not keep: an inspector general or GAO told to audit or report on a program; a reporting requirement from an agency to Congress; a section that keeps information confidential for business, medical or personal privacy reasons without touching FOIA; whistleblower or ethics rules for private companies or their employees (securities, tax or false-claims whistleblower awards); state ethics, open-records or election laws; the Privacy Act on its own (it has its own email); election administration and voting rules; or campaign-finance bills that do not touch disclosure or the Federal Election Commission (public financing, matching funds or contribution limits on their own are a passing mention at most).'
+# always_screen_committees: every meeting of these committees and subcommittees reaches Claude whatever its words (the
+#   keyword screen is skipped for it; Claude still judges it on its content). Matched on Congress.gov's committee
+#   system code (each meeting lists its committees with their codes; the names are sometimes missing); the name is for
+#   people reading this file. A subcommittee is listed under its own code, so each subcommittee is named here.
+always_screen_committees:
+- code: hsha00
+  name: Committee on House Administration
+- code: hsha27
+  name: House Administration Subcommittee on Modernization and Innovation
+- code: hsha06
+  name: House Administration Subcommittee on Oversight
+- code: hsha08
+  name: House Administration Subcommittee on Elections
+- code: ssra00
+  name: Senate Committee on Rules and Administration
+- code: hsap24
+  name: House Appropriations Subcommittee on Legislative Branch
+- code: ssap08
+  name: Senate Appropriations Subcommittee on Legislative Branch
+- code: hsso00
+  name: House Committee on Ethics
+- code: slet00
+  name: Senate Select Committee on Ethics
+scope: a weekly email for readers who follow government transparency and ethics and how well Congress itself works, on what Congress did about what the public can see of government, the rules that keep officials honest, and Congress's own ability to govern (FOIA, open government and government data, the transparency of Congress itself and its legislative data, federal records and the National Archives, classification and declassification, whistleblowers, inspectors general, ethics rules, financial disclosure and stock trading by members and officials, conflicts of interest, gifts, the revolving door, the Hatch Act, the House and Senate ethics committees and their actions, lobbying and foreign-agent disclosure, campaign-finance disclosure, legislative branch funding, member and staff pay and staffing, the support agencies CRS, GAO, CBO, GPO and the Library of Congress and their leadership, House and Senate rules and procedure and proposals to reform them, modernization of Congress and its own technology, oversight tools such as subpoenas and contempt, the power of the purse against the executive branch, and the continuity and security of Congress and its members)
+keep_rule: 'keep: true only if the item changes, proposes to change, funds, or substantively discusses government transparency, government ethics or Congress''s own capacity as defined by the labels: public access to government information and records (including Congress''s own: bill and amendment text, committee transcripts and votes, congressional data), the officials and offices that police misconduct (inspectors general, the Office of Special Counsel, the Office of Government Ethics, the ethics committees), the ethics rules for members, officials and employees, disclosure of lobbying, foreign influence and campaign money, how Congress is funded and staffed, how its support agencies work, how its rules and procedures work, its tools for overseeing the executive branch, its control of spending against the executive, and its continuity and security. A provision that creates a new exemption from FOIA, or changes what must be disclosed to the public, counts, even inside a large bill. A hearing or markup on several nominations counts when one of them is to an office in scope (a Comptroller General nominee to lead GAO, an inspector general, the Director of the Office of Government Ethics, a member of the Federal Election Commission). A floor speech or hearing counts when it is about one of these subjects (a member arguing for a stock trading ban, a hearing on an inspector general''s firing, a member on changing the filibuster, a hearing on staff retention, a speech objecting that the executive is withholding appropriated funds), not when it only accuses someone of corruption, asks for an investigation, or uses a procedure. Every meeting of the House Administration, Senate Rules, legislative branch appropriations and ethics committees is shown whatever its words: keep it only when it is about one of these subjects. Do not keep: an inspector general, GAO, CBO or CRS told to audit, study or report on a program; a reporting requirement from an agency to Congress; a CBO cost estimate; an oversight hearing on an agency''s programs; a commission given subpoena power; routine procedure (a rule for considering a bill, a cloture motion or vote, a unanimous consent request, a motion to suspend the rules, an order for the next day); spending bills for other agencies, unless they fund or restrict transparency or ethics work or change rescission, impoundment or apportionment rules; tributes and thanks to the Capitol Police or staff; a section that keeps information confidential for business, medical or personal privacy reasons without touching FOIA; whistleblower or ethics rules for private companies or their employees (securities, tax or false-claims whistleblower awards); state ethics, open-records or election laws; the Privacy Act on its own (it has its own email); election administration and voting rules; or campaign-finance bills that do not touch disclosure or the Federal Election Commission (public financing, matching funds or contribution limits on their own are a passing mention at most).'
 centrality_examples: |-
-  "main subject": the item is mainly about transparency or ethics (a FOIA bill, a stock trading ban, a hearing on inspectors general, a floor speech about lobbying disclosure).
-    "substantial part": a section of a broader bill changes transparency or ethics rules (a new FOIA exemption in a defense bill; a declassification review in an intelligence bill; a revolving-door limit in an agency authorization). Treat any section that creates a FOIA exemption or changes disclosure, records or ethics rules for federal officials as at least a substantial part.
-    "passing mention": a line in an item mainly about something else (an agency told to keep records; a speech that names the Freedom of Information Act once).
-summary_focus: for government transparency and ethics
-quote_rule: one sentence or clause from the passages that best shows the first label applies. For a section that creates a FOIA exemption, a disclosure rule or an ethics rule, quote the words that create it
-false_hits: '"inspector general" told to audit a program, "records" an agency keeps for its own work, "classified" in a land or tax classification, "disclosure" of business or medical information, whistleblower award programs for private companies, "conflict of interest" rules for grant reviewers, "lobbying" in a list of things grant money may not pay for'
+  "main subject": the item is mainly about transparency, ethics or Congress's own capacity (a FOIA bill, a stock trading ban, a hearing on inspectors general, a floor speech about lobbying disclosure, the legislative branch spending bill, a bill on staff pay, a hearing on modernizing Congress, a floor speech about impoundment or the filibuster).
+    "substantial part": a section of a broader bill changes transparency or ethics rules, or congressional funding, staffing, procedure, oversight powers or control of spending (a new FOIA exemption in a defense bill; a declassification review in an intelligence bill; a revolving-door limit in an agency authorization; a legislative branch division in a spending package; a section requiring the executive to report on withheld funds). Treat any section that creates a FOIA exemption or changes disclosure, records or ethics rules for federal officials as at least a substantial part. A bill whose purpose is a policy outside Congress (health, defense, taxes) and that changes congressional procedure, a support agency or CBO scoring only as the means to that policy (directing CBO to count preventive health savings when it scores bills) is a substantial part, not the main subject, even when that change is the bill's only section.
+    "passing mention": a line in an item mainly about something else (an agency told to keep records; a speech that names the Freedom of Information Act once; a speech that mentions the power of the purse once).
+summary_focus: for government transparency and ethics or Congress's own capacity to govern
+quote_rule: one sentence or clause from the passages that best shows the first label applies, in words that name its subject (the stock trading restriction, the FOIA exemption, the impoundment), not a side detail such as who pays a fee. For a section that creates a FOIA exemption, a disclosure rule or an ethics rule, quote the words that create it
+false_hits: '"inspector general" told to audit a program, "records" an agency keeps for its own work, "classified" in a land or tax classification, "disclosure" of business or medical information, whistleblower award programs for private companies, "conflict of interest" rules for grant reviewers, "lobbying" in a list of things grant money may not pay for, a report requested from GAO, CBO or CRS, a CBO cost estimate, a cloture motion or a rule for considering a bill, a commission given subpoena power, "rescinded" unobligated balances in a spending bill, "apportionment" of House seats or water, a committee hearing on an agency''s programs'
 labels:
+# ---- transparency and ethics
 - name: FOIA
   definition: The Freedom of Information Act, its exemptions (including new exemptions written into other laws), FOIA backlogs, fees and litigation, and the Office of Government Information Services.
   quote_must_match: Freedom of Information|\bFOIA\b|552|disclos|Government Information Services|exempt
 - name: Open government and government data
-  definition: Public access to government information beyond FOIA (open meetings and the Sunshine Act, the Federal Advisory Committee Act, open data and the Evidence Act, spending transparency (USAspending), requirements to publish government documents, and the transparency of Congress itself, such as publishing bill and amendment text, committee transcripts and votes, and public access to congressional data).
-  quote_must_match: public|open|transparen|Sunshine|Advisory Committee|data|USAspending|publish|disclos|confidential|secre|withh|non-?disclosure
+  definition: Public access to government information beyond FOIA (open meetings and the Sunshine Act, the Federal Advisory Committee Act, open data and the Evidence Act, spending transparency (USAspending), requirements to publish government documents, and the transparency of Congress itself and its own legislative data, such as publishing bill and amendment text, committee transcripts and votes, Congress.gov, and public access to congressional data).
+  quote_must_match: public|open|transparen|Sunshine|Advisory Committee|data|USAspending|publish|disclos|confidential|secre|withh|non-?disclosure|Congress\.gov|transcript|machine-readable|text
 - name: Records, archives and classification
   definition: The Federal Records Act and Presidential Records Act, the National Archives, records destruction and retention, classification and declassification, and releases of government files.
   quote_must_match: record|archiv|classif|declassif|release|files|documents
@@ -40,19 +70,44 @@ labels:
   quote_must_match: inspectors? general|watchdog|CIGIE|Council of the Inspectors
 - name: Ethics, financial disclosure and stock trading
   definition: Ethics rules for members of Congress, officials and federal employees, the Office of Government Ethics, financial disclosure, stock trading and ownership by members and officials, conflicts of interest, gifts, the revolving door, emoluments, the Hatch Act, and the House and Senate ethics committees and their actions (rules changes, reports, letters of reproval).
-  quote_must_match: ethic|disclos|stock|securit|trad|conflict|gift|revolving|post-employment|emolument|Hatch|blind trust|207|corrupt|bribe|financial|invest|asset|holding|Government Ethics
+  quote_must_match: ethic|disclos|stock|securit|trad|conflict|gift|revolving|post-employment|emolument|Hatch|blind trust|207|corrupt|bribe|financial|invest|asset|holding|Government Ethics|prediction market|Rule XXXV|Code of Official Conduct|reprov
 - name: Lobbying and foreign agents
   definition: The Lobbying Disclosure Act, lobbyist registration and reports, the Foreign Agents Registration Act, and foreign influence on officials.
   quote_must_match: lobby|foreign agent|Foreign Agents|FARA|foreign principal|register|foreign influence
 - name: Campaign-finance disclosure
   definition: Disclosure of political money (donors, dark money, super PACs, political ads) and the Federal Election Commission as an institution (its members, quorum and enforcement).
   quote_must_match: campaign|election|\bFEC\b|dark money|PAC|contribut|donor|disclos|expenditure|political
-- name: Transparency and ethics, other
-  definition: Another change to government transparency or ethics that none of the labels above fits.
-  quote_must_match: transparen|disclos|public|ethic|account|record|report|oversight
+# ---- Congress's own capacity
+- name: Legislative branch appropriations
+  definition: Spending for the legislative branch (House, Senate, Capitol Police, Architect of the Capitol, support agencies) in a legislative branch bill, division or continuing resolution.
+  quote_must_match: legislative branch|House of Representatives|Senate|Capitol|Members|appropriat|salaries and expenses|Library of Congress|Government Accountability|Congressional Budget|Government Publishing|Congressional Research|Architect
+- name: Member and staff pay and staffing
+  definition: Pay for members of Congress and their staff, staffing levels, hiring, retention and turnover of congressional staff, office budgets and the Members' Representational Allowance.
+  quote_must_match: pay|salar|staff|compensat|Representational Allowance|Members|employ|retention|turnover|office
+- name: Support agencies
+  definition: The Congressional Research Service, Government Accountability Office, Congressional Budget Office, Government Publishing Office and Library of Congress as institutions (their funding, staffing, leadership, independence, access to information, and how CBO scores legislation), including the Comptroller General's nomination and the congressional commission that recommends candidates (31 U.S.C. 703), GAO's decisions on impoundment, and the Office of Technology Assessment.
+  quote_must_match: Congressional Research|Government Accountability|Comptroller General|Congressional Budget Office|Government Publishing|Library of Congress|Librarian|Technology Assessment|\bCRS\b|\bGAO\b|\bCBO\b|\bGPO\b|Copyright|scor
+- name: Rules and procedure
+  definition: Changes to or debate about House and Senate rules and procedure (the filibuster and cloture rules, post-cloture time and the intervening day, rules reform packages, discharge petitions, holds on nominations and how the Senate confirms nominees, rules packages, party conference and caucus rules, voting procedures, and the budget process rules in the Congressional Budget Act).
+  quote_must_match: rule|filibuster|cloture|discharge|hold|procedure|vote|voting|order|precedent|reconciliation|Byrd|consent|nominat|nominee|confirm|en bloc|batch|Budget (?:and Impoundment Control )?Act|scor|intervening|conference|caucus|reform
+- name: Modernization, continuity and security
+  definition: Modernizing Congress's operations and technology, the continuity of Congress, filling vacancies, and the security of members, staff and the Capitol as an institution (Capitol Police and Sergeant at Arms protection programs, the Speech or Debate Clause, surveillance of members' and staff's communications). Congress's own legislative data is under Open government and government data.
+  quote_must_match: moderniz|technolog|continuity|vacanc|security|threat|Capitol|protect|safety|operations|Congress\.gov|data|text|transcript|publish|Speech or Debate|surveil|monitor|communications|Sergeant at Arms
+- name: Oversight tools
+  definition: Congress's tools for overseeing the executive branch (subpoenas and their enforcement, inherent, statutory and criminal contempt, executive privilege, access to executive branch information and witnesses, and executive limits on testimony or on contractors answering congressional oversight) and disputes over their use.
+  quote_must_match: subpoena|contempt|privilege|oversight|testif|witness|documents|information|access|comply|contractor|respond
+- name: Power of the purse
+  definition: Congress's control of spending against the executive branch (impoundment, the Impoundment Control Act, rescission requests and pocket rescissions, apportionment, withholding or redirecting appropriated funds, and the Antideficiency Act).
+  quote_must_match: impound|rescission|apportion|withh(?:o|e)ld|purse|appropriat|Antideficiency|deferral|spend|funds
+# ---- either
+- name: Transparency, ethics and capacity, other
+  definition: Another change to government transparency or ethics, or to Congress's own capacity to govern, that none of the labels above fits.
+  quote_must_match: transparen|disclos|public|ethic|account|record|report|oversight|Congress|House|Senate|legislative|Members|committee
 - name: Appropriations language
-  definition: Spending bills or continuing resolutions that fund or restrict transparency or ethics work (inspectors general, the National Archives, the Office of Government Ethics, the Federal Election Commission, FOIA offices) or set disclosure rules.
+  definition: Spending bills or continuing resolutions that fund the legislative branch, fund or restrict transparency or ethics work (inspectors general, the National Archives, the Office of Government Ethics, the Federal Election Commission, FOIA offices), set disclosure rules, or change rules on impoundment, rescission or apportionment.
   quote_must_match: appropriation|continuing
+# label_priority: the tiebreaker after centrality and the week's action (render.order_key, lead_key). The
+#   transparency and ethics labels in their earlier order, then the capacity labels in theirs.
 label_priority:
 - Ethics, financial disclosure and stock trading
 - FOIA
@@ -62,7 +117,14 @@ label_priority:
 - Open government and government data
 - Lobbying and foreign agents
 - Campaign-finance disclosure
-- Transparency and ethics, other
+- Legislative branch appropriations
+- Power of the purse
+- Rules and procedure
+- Oversight tools
+- Member and staff pay and staffing
+- Support agencies
+- Modernization, continuity and security
+- Transparency, ethics and capacity, other
 - Appropriations language
 lead_labels:
 - Ethics, financial disclosure and stock trading
@@ -73,10 +135,29 @@ lead_labels:
 - Open government and government data
 - Lobbying and foreign agents
 - Campaign-finance disclosure
-lead_substantial_labels:
-- FOIA
-- Records, archives and classification
+- Legislative branch appropriations
+- Power of the purse
+- Rules and procedure
+- Oversight tools
+- Member and staff pay and staffing
+- Support agencies
+- Modernization, continuity and security
+# lead_substantial_labels: none, so only an item whose main subject is in scope (transparency, ethics or Congress's own
+#   capacity) can be the top item: an intelligence bill with a declassification section or a power-of-the-purse
+#   finding, or a health bill that changes how CBO scores it, stays in its section. lead_fallback: when no such bill or
+#   meeting had news this week, the top item is the strongest main-subject floor item ("record"), else the strongest
+#   main-subject CRS report ("crs"): floor debate is something Congress did that week, while a CRS report is often an
+#   update of an old explainer.
+lead_substantial_labels: []
+lead_fallback:
+- record
+- crs
 promote_labels: []
+# label_check_title: when Claude's quote for a bill supports none of its labels, the labels are checked against the
+#   bill's title instead (the quote stays as Claude gave it). H.R. 11142, the Stop Insider Trading Act (Nov 24, 2026):
+#   Claude quoted its fee rule ("A Member of Congress may not pay any of the fees under this section ...") in two of
+#   four dry runs, the ethics label failed the check and the bill dropped out of the email. Bills only.
+label_check_title: true
 # list_only: a "substantial part" whose labels are all in `labels` and whose verified quote matches `quote_matches`
 #   (case-insensitive) is in the full list only, never the email or Coming up. Here: a FOIA exemption written into a bill
 #   about something else (a telecom or AI security bill exempting what companies share from FOIA under (b)(3)). Claude

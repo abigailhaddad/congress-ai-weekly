@@ -23,8 +23,9 @@ def test_topic_name_is_only_in_its_config():
                 assert name not in text, f"{p.name} names the topic {name!r}; it belongs only in config/{slug}.yaml"
 
 
-# a tag only this email sends to can be the readable name itself ("Congressional capacity" is already about Congress)
-NAME_IS_TAG = {"congress-capacity"}
+# a tag only this email sends to can be the readable name itself ("Transparency, ethics and congressional capacity" is
+# already about Congress)
+NAME_IS_TAG = {"congress-transparency"}
 
 
 def test_readers_see_the_name_and_buttondown_gets_the_tag():

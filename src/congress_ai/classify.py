@@ -183,6 +183,12 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                 accepted, rejected = check_labels(high, quote, x.get("title") or "")
                 if not accepted:   # no high-confidence label the quote supports: try Claude's low-confidence ones
                     accepted, _ = check_labels(low, quote, x.get("title") or "")
+                checked_on_title = False
+                if not accepted and x["kind"] == "bill" and active().LABEL_CHECK_TITLE:
+                    # label_check_title (config/<slug>.yaml): a bill whose quote supports none of Claude's labels is checked
+                    # against its title ("Stop Insider Trading Act", H.R. 11142, Nov 24, 2026, quoted on its fee rule)
+                    accepted, _ = check_labels(high, x.get("title") or "", x.get("title") or "")
+                    checked_on_title = bool(accepted)
                 centrality = v.centrality
                 if centrality == "passing mention" and set(accepted) & set(active().PROMOTE_LABELS):
                     centrality = "substantial part"          # e.g. anything about the CHIPS Act (topics/ai.py)
@@ -192,6 +198,8 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
                                 "labels_claude": [f"{t.label} ({t.confidence})" for t in v.topics],
                                 "labels_dropped": rejected + low,
                                 "summary_claude": v.what_it_does}
+                if checked_on_title:
+                    x["verdict"]["labels_checked_on"] = "title"
                 ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])
                 x["verdict"]["summary"] = v.what_it_does.strip() if ok_s else None
                 if v.what_it_does and not ok_s:

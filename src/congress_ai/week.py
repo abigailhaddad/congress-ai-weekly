@@ -14,6 +14,7 @@ from congress_common import upcoming
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
 from . import cbo, crs, screen, sources
+from .topics import active
 
 EASTERN = ZoneInfo("America/New_York")
 LATE_DAYS = 14   # bill text issued this many days before the week, first seen this run, counts as found late
@@ -87,13 +88,24 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     return True
 
 
+def always_screened(m: dict) -> bool:
+    """A meeting of a committee or subcommittee in the topic's always_screen_committees (config/<slug>.yaml), matched on
+    Congress.gov's committee system code (hsha00): it reaches Claude whatever its words. Any of the meeting's committees
+    counts (joint hearings list several)."""
+    codes = {str(c.get("systemCode") or "").lower() for c in m.get("committees") or []}
+    return bool(codes & active().ALWAYS_SCREEN_COMMITTEES)
+
+
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
                      errors: list, excluded: dict) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
     on the House floor schedule for the send's week and the next, as published by as_of. Screened like any item.
     The Senate has no machine-readable floor schedule, so Senate floor items are not included."""
     out = []
+    by_id = {f"meeting-{str(m.get('chamber')).lower()}-{m.get('eventId')}": m for m in ms}
     for mi in upcoming.upcoming_meetings(ms, as_of, excluded, UPCOMING_DAYS):
+        if always_screened(by_id.get(mi["id"]) or {}):
+            mi["force"] = mi["always_screened"] = True
         item = screen.screen_item(mi)
         if item:
             item["upcoming"] = True
@@ -215,6 +227,8 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
         raw = {"id": f"meeting-{str(m.get('chamber')).lower()}-{m.get('eventId')}",
                "kind": "meeting", "title": m.get("title") or "", "source": src,
                "force": bool(set(related) & bill_keys)}
+        if always_screened(m):
+            raw["force"] = raw["always_screened"] = True
         item = screen.screen_item(raw)
         (misses["meetings"] if item is None else meetings).append(item or raw)
         (item or raw).update({"date": when.date().isoformat(), "type": m.get("type"), "status": m.get("meetingStatus"),
