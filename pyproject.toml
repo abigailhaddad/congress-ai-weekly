@@ -10,7 +10,7 @@ dependencies = [
     "requests>=2.31",
     "pypdf>=4",
     "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@7c65d3f",
-    "congress-common @ git+https://github.com/abigailhaddad/congress-common@90c3020",
+    "congress-common @ git+https://github.com/abigailhaddad/congress-common@ba4144f709a6cd9e8e8034481bf64c347457ff4d",
 ]
 
 [project.optional-dependencies]
