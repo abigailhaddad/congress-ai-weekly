@@ -99,3 +99,18 @@ def test_a_continued_leader_speech_keeps_its_one_speaker():
     assert sources.speaker_at(g, g["text"].index("now on"))[0]["bioguide"] == "S000148"
     g["text"] += "\n  Mr. ARMSTRONG. Mr. President, I ask unanimous consent."
     assert sources.speaker_at(g, g["text"].index("now on"))[0] is None
+
+
+def test_claude_is_told_when_several_members_speak():
+    # the line for such a section names no one, so the description must read as an exchange, not one member's speech
+    from congress_ai import classify
+    try:
+        many = item("CREC-2026-11-18-pt1-PgS5729-6", "congress-capacity", "", "")
+        one = item("CREC-2026-11-16-pt1-PgS5672-2", "congress-capacity", "", "")
+        run.mark_several_speakers([many, one])
+        assert many.get("several_speakers") and not one.get("several_speakers")
+        note = topics.active().SEVERAL_SPEAKERS_NOTE
+        assert note in classify.item_prompt(many) and note not in classify.item_prompt(one)
+        assert f'marked "{note}"' in classify.system_prompt()
+    finally:
+        topics.use("congress-ai")

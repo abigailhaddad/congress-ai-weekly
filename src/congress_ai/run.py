@@ -71,6 +71,21 @@ def supporting_spans(item: dict, g: dict) -> list[tuple[int, int]]:
     return [(lo, hi) for lo, hi in spans if hi > 0]
 
 
+def mark_several_speakers(items: list[dict]) -> None:
+    """Before Claude reads them: a Record section whose passages come from more than one member is marked, and the
+    prompt tells Claude to describe it as an exchange among members, since its line will name no one (attribute)."""
+    for x in items:
+        g = x.get("granule")
+        if x.get("kind") != "record" or not g:
+            continue
+        off = len(x.get("source") or "") - len(g["text"])
+        who = set()
+        for p in x.get("passages") or []:
+            who |= sources.speakers_between(g, p["start"] - off, p.get("end", p["start"] + len(p.get("text") or "")) - off)
+        if len({b for b in who if b}) > 1:
+            x["several_speakers"] = True
+
+
 def attribute(item: dict) -> None:
     """For a kept Record section: the member speaking where the quote appears, from GovInfo's member list, and
     only when everything the line says comes from that member's own remarks. A Record section often holds several
@@ -144,6 +159,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
             continue   # no action this week to show it under
         explored.append(screen.explore_passages(x))
 
+    mark_several_speakers(items + explored)
     if use_llm:
         res = classify.classify(items, cap)
         res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)))

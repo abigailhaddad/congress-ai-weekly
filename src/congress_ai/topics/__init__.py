@@ -41,7 +41,8 @@ def load_config(slug: str) -> dict:
             "LABEL_PRIORITY": tuple(c["label_priority"]),
             "LEAD_LABELS": tuple(c["lead_labels"]) if c.get("lead_labels") is not None else None,
             "LEAD_SUBSTANTIAL_LABELS": tuple(c.get("lead_substantial_labels") or ()),
-            "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n")}
+            "PROMOTE_LABELS": tuple(c.get("promote_labels") or ()), "PROMPT": c["prompt"].rstrip("\n"),
+            "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"]}
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"
 # The words both emails share (section headings, the lead, the subject line, the full list): config/text.yaml.

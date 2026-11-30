@@ -63,7 +63,8 @@ def system_prompt() -> str:
     t = active()
     defs = "\n".join(f"- {k}: {v[0]}" for k, v in t.LABELS.items())
     return t.PROMPT.format(scope=t.SCOPE, labels=defs, false_hits=t.FALSE_HITS, keep_rule=t.KEEP_RULE,
-                           centrality_examples=t.CENTRALITY_EXAMPLES, summary_focus=t.SUMMARY_FOCUS, quote_rule=t.QUOTE_RULE)
+                           centrality_examples=t.CENTRALITY_EXAMPLES, summary_focus=t.SUMMARY_FOCUS, quote_rule=t.QUOTE_RULE,
+                           several_speakers_note=t.SEVERAL_SPEAKERS_NOTE)
 
 
 def check_labels(labels: list[str], quote: str, title: str) -> tuple[list[str], list[str]]:
@@ -87,6 +88,8 @@ def item_prompt(item: dict) -> str:
     head = {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
             "crs": "CRS report"}[item["kind"]]
     lines = [f'<item id="{item["id"]}">', f"{head}: {item.get('title') or ''}"]
+    if item.get("several_speakers"):
+        lines.append(active().SEVERAL_SPEAKERS_NOTE)    # run.mark_several_speakers
     if item["kind"] == "meeting" and item.get("committees"):
         lines.append("Committee: " + "; ".join(item["committees"]))
     for i, p in enumerate(item.get("passages") or [], 1):

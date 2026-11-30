@@ -46,7 +46,9 @@ def test_config_loads_and_fills_the_prompt(slug):
     topics.use(slug)
     try:
         p = classify.system_prompt()
-        assert not re.search(r"\{(scope|labels|false_hits|keep_rule|centrality_examples|summary_focus|quote_rule)\}", p)
+        assert not re.search(r"\{(scope|labels|false_hits|keep_rule|centrality_examples|summary_focus|quote_rule|"
+                             r"several_speakers_note)\}", p)
+        assert f'marked "{topics.active().SEVERAL_SPEAKERS_NOTE}"' in p
         t = topics.active()
         assert set(t.LABEL_PRIORITY) == set(t.LABELS) and t.MODEL and t.CAP_USD > 0
     finally:
