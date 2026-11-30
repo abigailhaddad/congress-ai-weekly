@@ -149,12 +149,12 @@ def test_failed_description_gets_one_retry_with_the_reason(monkeypatch):
                topics=[NS(label="AI and frontier models", confidence="low")])
         return NS(stop_reason="end_turn", parsed_output=NS(verdicts=[v]), usage=usage)
     prompts = []
-    replies = iter([answer("Lets the Secretary appoint staff outside title 5."),
-                    answer("Lets the Smithsonian Secretary appoint staff outside title 5.")])
+    replies = iter([answer("Lets the Secretary appoint staff outside civil service rules."),
+                    answer("Lets the Smithsonian Secretary appoint staff outside civil service rules.")])
     monkeypatch.setattr(classify, "_call", lambda p: (prompts.append(p), next(replies))[1])
     res = classify.classify([item], cap=1.0)
     assert len(prompts) == 2 and "does not say which" in prompts[1] and "opening of the text" in prompts[1]
-    assert item["verdict"]["summary"] == "Lets the Smithsonian Secretary appoint staff outside title 5."
+    assert item["verdict"]["summary"] == "Lets the Smithsonian Secretary appoint staff outside civil service rules."
     assert res["description_retry"] == {"retried": 1, "fixed": 1, "still_failed": 0}
     item.pop("verdict")
     replies = iter([answer("Lets the Secretary appoint staff."), answer("Lets the Secretary appoint staff again.")])
@@ -377,3 +377,18 @@ def test_transparency_screen_catches_congress_own_transparency_and_ethics_action
     assert "foia" in tr.groups("FOIA Clarification Act")
     # a CRS report's footnote link to Congress.gov is not about Congress's transparency (R46234, Nov 2026)
     assert not tr.groups("p. S8047, https://www.congress.gov/119/crec/2025/11/09/171/189/CREC-2025-11-09.pdf . Section")
+
+
+def test_every_prompt_asks_for_names_not_section_numbers_or_bare_offices():
+    # Nov 16, 2026: "under section 552 of title 5", "so the director ...", "the commission created under the Federal
+    # Power Act", "BAAJA's NEPA changes"; congress_common.checks.check_summary enforces the same rules
+    from congress_ai import classify
+    try:
+        for slug in topics.MODULES:
+            topics.use(slug)
+            p = classify.system_prompt()
+            for words in ('"under the Freedom of Information Act", not "under section 552 of title 5"',
+                          '"CBO\'s director", not "the director"', '"FERC", not "the commission', 'not "BAAJA"'):
+                assert words in p, (slug, words)
+    finally:
+        topics.use("congress-ai")
