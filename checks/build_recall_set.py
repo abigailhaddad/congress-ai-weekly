@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from congress_ai import http, sources, topics  # noqa: E402
+from congress_common import http  # noqa: E402
+from congress_ai import sources, topics  # noqa: E402
 
 patterns = topics.use("congress-ai")
 
