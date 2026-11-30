@@ -8,6 +8,7 @@ Eastern calendar dates; committee meeting times come in UTC and are converted).
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sys
 from zoneinfo import ZoneInfo
 
@@ -97,6 +98,22 @@ def always_screened(m: dict) -> bool:
     return bool(codes & active().ALWAYS_SCREEN_COMMITTEES)
 
 
+INDIVIDUAL_AMENDMENT = re.compile(r"(?i)^text of (?:senate|house) amendment (\d+)")
+
+
+def amendment_fields(g: dict) -> dict:
+    """For a section of amendment text: the amendment numbers it prints ("amendments_in"; a "TEXT OF AMENDMENTS"
+    section prints the day's whole set) and, for one amendment's own section, who submitted it and to which bill
+    ("amendment", sources.amendment_info), for its line (render.record_line) and to leave out a set whose amendments
+    are shown one by one (render.select)."""
+    nums = sources.amendments_in(g)
+    if not nums:
+        return {}
+    m = INDIVIDUAL_AMENDMENT.match((g.get("title") or "").strip())
+    info = sources.amendment_info(g, m.group(1)) if m else None
+    return {"amendments_in": nums, **({"amendment": info} if info else {})}
+
+
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
                      errors: list, excluded: dict) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
@@ -130,7 +147,8 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
         item.update({"title": d.get("title") or f["floor_text"], "label": sources.bill_label(f["key"]),
                      "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
                      "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
-                     "floor_week": f["week"], "upcoming": True, "week_actions": []})
+                     "floor_week": f["week"], "senate_changes": f.get("senate_changes", False), "upcoming": True,
+                     "week_actions": []})
         out.append(item)
     log(f"coming up: {len(out)} items pass the screen (meetings and House floor)")
     return out
@@ -266,7 +284,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             item = screen.screen_item(raw)
             (misses["record"] if item is None else record).append(item or raw)
             (item or raw).update({"date": g["date"], "chamber": g["granule_class"], "cite": g["cite"], "url": g["url"],
-                                  "granule": g})
+                                  "granule": g, **amendment_fields(g)})
     log(f"Record granules: {n_gran}; passing the screen: {len(record)}")
 
     # ---- CRS reports published in the week (crs.py); a failure leaves the section out and never holds the send

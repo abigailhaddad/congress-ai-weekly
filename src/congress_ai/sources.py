@@ -155,7 +155,43 @@ def record_day(day: dt.date) -> list[dict]:
         out.append({"granule_id": gid, "date": str(day), **meta.get(gid, {"title": "", "members": [], "granule_class": "", "cite": ""}),
                     "text": text,
                     "url": f"https://www.govinfo.gov/app/details/{pkg}/{gid}"})
+    link_continuations(out)
     return out
+
+
+GRANULE_PAGE = re.compile(r"-Pg([SH])(\d+)(?:-(\d+))?$")
+# the first paragraph of a section: after GPO's header, a line indented two spaces (headings are centered)
+FIRST_PARAGRAPH = re.compile(r"(?m)^  (?! )\S")
+NOT_A_CONTINUATION = re.compile(r"  (?:The (?:PRESIDING|SPEAKER|ACTING|CLERK|CHIEF|VICE)|The [\w ]+ is recognized|\(|\[)")
+
+
+def opens_untagged(text: str) -> bool:
+    """The section's first paragraph has no speaker tag ("  Mr. President, on Trump adviser corruption, ..."), so it
+    goes on from the section before. Not when it opens with a member ("  Mr. MARKEY. Madam President") or the chair."""
+    start = text.find("www.gpo.gov")
+    m = FIRST_PARAGRAPH.search(text, max(0, start))
+    if start < 0 or not m:
+        return False
+    return not SPEAKER.match(text, m.start()) and not NOT_A_CONTINUATION.match(text, m.start())
+
+
+def link_continuations(gs: list[dict]) -> None:
+    """Each Senate or House section that goes on from the one before it in the Record (same day, same chamber) gets
+    "previous_speaker": the member speaking at the end of that section, when speaker_at can name one and the section
+    opens without a speaker tag (opens_untagged). GPO splits a
+    leader's remarks into a section per subject with no speaker tag after the first: on Nov 20, 2026, S5829-2
+    ("Oversight") opens "Mr. SCHUMER." and S5829-3, -4 and -5 ("Trump Administration") go on without one. -5 also
+    lists Sen. Armstrong, who speaks after a quorum call at its end, so the section's one listed speaker could not
+    name Sen. Schumer (speaker_at)."""
+    order = sorted(((m.group(1), int(m.group(2)), int(m.group(3) or 0), g) for g in gs
+                    for m in [GRANULE_PAGE.search(g["granule_id"])] if m), key=lambda t: t[:3])
+    prev = None
+    for ch, _, _, g in order:
+        if prev is not None and prev[0] == ch and opens_untagged(g["text"]):
+            m, _ = speaker_at(prev[1], len(prev[1]["text"]))
+            if m is not None:
+                g["previous_speaker"] = m
+        prev = (ch, g)
 
 
 # Surnames are in capitals, but a short mixed-case prefix stays: McCLAIN DELANEY, DeLAURO, LaHOOD, DesJARLAIS
@@ -163,6 +199,39 @@ _SURNAME = r"(?:[A-Z][a-z]{0,2})?[A-Z][A-Z'\-]*"
 SPEAKER = re.compile(rf"(?m)^  (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?\. ")
 MEMBER_NAME = re.compile(rf"\b(?:Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*(?: of [A-Z][a-zA-Z ]+?)?)(?=[.,:;)\s])")
 BREAK = re.compile(r"(?m)^\s*_{5,}\s*$|^\s*SA \d+\. ")
+
+
+# "  SA 7021. Mr. GALLEGO submitted an amendment intended to be proposed by him to the bill S. 4784, ...; as follows:"
+AMENDMENT_HEAD = re.compile(rf"(?m)^  SA (\d+)\. (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?[ ,(]")
+TO_THE_BILL = re.compile(r"\bto the (?:bill|joint resolution|concurrent resolution|resolution) (?=[HS]\.)")
+
+
+def amendments_in(granule: dict) -> list[str]:
+    """The Senate amendment numbers whose text a section prints ("SA 7022. Mr. LEE ..."): a "TEXT OF AMENDMENTS"
+    section prints every amendment of the day, each of which also has its own section."""
+    return [m.group(1) for m in AMENDMENT_HEAD.finditer(granule.get("text") or "")]
+
+
+def amendment_info(granule: dict, number: str) -> dict | None:
+    """Who submitted amendment `number` and to which bill, from the paragraph that opens its text: {"number",
+    "chamber", "name" (GovInfo's name for the member, or None), "surname" (as printed), "bill" ("S. 4784"), or None
+    when the paragraph names no bill}. An amendment to an amendment ("to amendment SA 6883 proposed by Mr. Thune ...
+    to the bill H.R. 2347") is to that bill."""
+    text = granule.get("text") or ""
+    for m in AMENDMENT_HEAD.finditer(text):
+        if m.group(1) != number:
+            continue
+        end = text.find("as follows:", m.end())
+        para = " ".join(text[m.start():end if end >= 0 else m.end() + 1500].split())
+        t = TO_THE_BILL.search(para)
+        b = LEGIS.match(para, t.end()) if t else None
+        if not b:
+            return None
+        parsed = f"{m.group(2)}. {m.group(3)}" + (f" of {m.group(4)}" if m.group(4) else "")
+        names = {x.get("name") for x in granule.get("members") or [] if x.get("parsed") == parsed and x.get("name")}
+        return {"number": number, "chamber": granule.get("granule_class"), "name": names.pop() if len(names) == 1 else None,
+                "surname": m.group(3), "bill": re.sub(r"\s+", "", b.group(1)) + " " + b.group(2)}
+    return None
 
 
 def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
@@ -177,7 +246,14 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
         # A section continued from an earlier one ("AI Chips" under a leader's remarks) has no marker of
         # its own. Attribute only if GovInfo lists exactly one speaking member and no break comes first.
         speaking = {m["bioguide"]: m for m in granule.get("members") or [] if m.get("role") == "SPEAKING"}
-        if len(speaking) != 1 or BREAK.search(text, 0, pos) or re.search(r"(?m)^  The (?:PRESIDING|SPEAKER|ACTING)", text[:pos]):
+        if BREAK.search(text, 0, pos) or re.search(r"(?m)^  The (?:PRESIDING|SPEAKER|ACTING)", text[:pos]):
+            return None, False
+        prev = (granule.get("previous_speaker") or {}).get("bioguide")
+        if len(speaking) != 1 and prev in speaking and not MEMBER_NAME.search(text, 0, pos):
+            # several listed, but the text before the first marker goes on from the section before, whose speaker
+            # is listed here too (link_continuations): that member, for that text only
+            return speaking[prev], _indented(text, pos)
+        if len(speaking) != 1:
             return None, False
         found = list(speaking.values())
         # nor when the section names another member as its source: "Executive Reports of Committees" (Nov 18, 2026)
@@ -193,11 +269,15 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
         found = [m for m in granule.get("members") or [] if (m.get("parsed") or "") == parsed]
         if len({m["bioguide"] for m in found}) != 1:
             return None, False
+    return found[0], _indented(text, pos)
+
+
+def _indented(text: str, pos: int) -> bool:
+    """The line holding pos is indented as material printed in the Record (letters, articles, bill text)."""
     line_start = text.rfind("\n", 0, pos) + 1
     line_end = text.find("\n", pos)
     line = text[line_start:line_end if line_end >= 0 else len(text)]
-    indent = len(line) - len(line.lstrip(" "))
-    return found[0], indent >= 5
+    return len(line) - len(line.lstrip(" ")) >= 5
 
 
 def speakers_between(granule: dict, lo: int, hi: int) -> set:

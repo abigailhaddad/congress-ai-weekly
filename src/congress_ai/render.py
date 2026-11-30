@@ -15,6 +15,10 @@ Readability rules (from Abigail's review of the first test copies):
 - CRS reports get their own section, under the same rules as any item: kept, more than a passing mention, a checked
   description (crs_shown); a bill's CBO estimate is one line under the bill (cbo_line, cbo.py);
 - a nominee is named once per email: the first line that lists them (nominee_plan);
+- "On the floor" and CRS reports are in date order, most significant first within a day (email_plan); the lead is
+  picked before that, by significance (lead_item);
+- an amendment's line says whose it is and the bill it amends; a "TEXT OF AMENDMENTS" set is left out when an
+  amendment it prints is shown on its own (select);
 - a topic may send some substantial parts to the full list only (list_only: transparency's FOIA exemptions written
   into bills about something else);
 - a topic may let only main-subject items lead and fall back to a floor item or CRS report (lead_fallback);
@@ -76,6 +80,29 @@ ACT_NAME = re.compile(r"(?i)\bact(?: of \d{4})?$")    # a heading (or part of on
 SMALL = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
 
 
+# The Record prints a surname in capitals but keeps a lowercase letter in its prefix: "LoSAPIO", "McCAIN", "DeSAULNIER"
+CAPS_SURNAME = re.compile(r"^([A-Z][a-z]{1,2})([A-Z]{2,})$")
+
+
+def name_case(w: str) -> str:
+    """One word of a person's name as the person writes it: 'LoSAPIO' -> 'LoSapio' (Congress.gov's spelling of the
+    nominee, Nov 19, 2026), 'MICHAEL' -> 'Michael', "O'NEILL" -> "O'Neill", 'CAMPOAMOR-SANCHEZ' -> 'Campoamor-Sanchez'.
+    A word already in mixed case otherwise ('McCain') is kept."""
+    def part(p: str) -> str:
+        if _core(p).upper() in ACRONYMS:
+            return p.replace(_core(p), ACRONYMS[_core(p).upper()])
+        m = CAPS_SURNAME.match(p)
+        if m:
+            return m.group(1) + m.group(2).capitalize()
+        if any(c.islower() for c in p):
+            return p
+        q = re.match(r"^([A-Z])['’]([A-Z]{2,})(.*)$", p)
+        if q:
+            return q.group(1) + p[1] + q.group(2).capitalize() + q.group(3).lower()
+        return p.capitalize()
+    return "-".join(part(p) for p in w.split("-"))
+
+
 def _core(w: str) -> str:
     return w.strip("\"'(),.:;!?“”—")
 
@@ -126,8 +153,10 @@ def nice_case(title: str, bill_titles=()) -> str:
         core = _core(w)
         if core.upper() in ACRONYMS:
             return w.replace(core, ACRONYMS[core.upper()])
+        if CAPS_SURNAME.match(core):
+            return w.replace(core, name_case(core))     # LoSAPIO -> LoSapio
         if any(c.islower() for c in core) and any(c.isupper() for c in core[1:]):
-            return w                                    # mixed case such as LoSAPIO: leave alone
+            return w                                    # mixed case such as McCain: leave alone
         lw = w.lower()
         c = core.lower()
         proper = c in PROPER and (c not in PAIRED or {prev, nxt} & (PROPER.keys() - PAIRED)
@@ -138,7 +167,7 @@ def nice_case(title: str, bill_titles=()) -> str:
     if m:
         head = m.group(1).capitalize()
         rest = t[len(m.group(1)):].strip()
-        return head + " " + " ".join(w if any(c.islower() for c in w) else w.capitalize() for w in rest.split(" "))
+        return head + " " + " ".join(name_case(w) for w in rest.split(" "))
     segs = []
     for k, seg in enumerate(t.split(" — ")):
         if ACT_NAME.search(_core(seg) or seg):
@@ -418,8 +447,16 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
                    and not x.get("upcoming")], key=order_key)
     bills = [x for x in kept if x["kind"] == "bill"]
     featured, also, list_only = [], [], []
-    for x in kept:
-        if x["verdict"].get("quote_from") not in (None, "claude"):
+    # A "TEXT OF AMENDMENTS" section prints the day's amendments, each of which also has its own section: it is placed
+    # after them, and left out when one it prints is shown on its own (permitting, Nov 17, 2026, showed SA 7022 in the
+    # set and again in its own section). Placed after them, the set no longer keeps an amendment's own section out as
+    # "the same amendment printed again".
+    sets = [x for x in kept if is_amendment_set(x)]
+    for x in [x for x in kept if not is_amendment_set(x)] + sets:
+        shown_alone = {amendment_number(f) for f in featured if f["kind"] == "record" and f.get("date") == x.get("date")}
+        if x in sets and shown_alone & set(x.get("amendments_in") or ()):
+            list_only.append(x)                         # its amendments that matter are shown one by one
+        elif x["verdict"].get("quote_from") not in (None, "claude"):
             list_only.append(x)                         # Claude's quote failed the word-for-word check: not in the email
         elif not x["verdict"]["topics"]:
             list_only.append(x)                         # no label survived the quote check: not shown as in scope
@@ -434,6 +471,18 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
         else:
             also.append(x)
     return featured, sorted(also, key=lead_key), list_only
+
+
+def amendment_number(x: dict) -> str | None:
+    """'Text of Senate Amendment 7022' -> '7022'; None for any other section."""
+    m = AMENDMENT_TITLE.match((x.get("title") or "").strip()) if x.get("kind") == "record" else None
+    return m.group(2) if m and m.group(1) else None
+
+
+def is_amendment_set(x: dict) -> bool:
+    """A Record section printing several amendments under one heading ("TEXT OF AMENDMENTS")."""
+    m = AMENDMENT_TITLE.match((x.get("title") or "").strip()) if x.get("kind") == "record" else None
+    return bool(m and not m.group(1))
 
 
 # ---------------------------------------------------------------- the lead
@@ -716,7 +765,14 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
     title = nice_case(s.get("title") or "", bill_titles)
     am = AMENDMENT_TITLE.match(title)
-    if am:
+    a = s.get("amendment") or {}
+    if am and am.group(1) and a.get("bill"):
+        # "Sen. Ruben Gallego's amendment to S. 4784": whose and to which bill, from the text's opening paragraph
+        # ("SA 7021. Mr. GALLEGO submitted an amendment ... to the bill S. 4784"; sources.amendment_info)
+        sponsor = a.get("name") or " ".join(name_case(w) for w in (a.get("surname") or "").split())
+        title = LINES["amendment_by"].format(member=LINES["amendment_member_senate" if a.get("chamber") == "SENATE"
+                                                          else "amendment_member_house"].format(name=sponsor), bill=a["bill"])
+    elif am:
         title = (LINES["amendment"].format(chamber=am.group(1).capitalize(), number=am.group(2)) if am.group(1)
                  else LINES["amendments"])
     # a section with no speaker (amendment text, communications, committee meetings) is named by its own heading;
@@ -858,9 +914,15 @@ def also_line(x: dict, year: int, bills_by_label: dict) -> str:
 
 def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
     """Coming up items worth a line: kept, main subject or substantial part, a checked description, a passing quote
-    and a label; meetings still Scheduled and dated after the send; floor bills not already shown above."""
+    and a label; meetings still Scheduled and dated after the send. A floor bill already shown above (shown) gets a
+    line whatever its own verdict says, without its description (upcoming.due): the bill above passed, and the
+    line is the only place the email says it is coming to the House floor. (S. 3296, the Nov 16 workforce email's
+    top item, was on the schedule for the week of Nov 30; its floor item had no label, so Coming up left it out.)"""
     ok = []
     for x in wk.get("upcoming", []):
+        if x.get("floor_week") and x.get("bill_key") in (shown or ()):
+            ok.append(x)
+            continue
         v = x.get("verdict") or {}
         if v.get("status") != "kept" or v.get("centrality") not in ("main subject", "substantial part"):
             continue
@@ -904,7 +966,10 @@ def email_plan(wk: dict) -> dict:
     sections = []
     for head, pick in SECTIONS:
         xs = []
-        for x in dedupe_joint([x for x in featured if pick(x) and x is not top]):   # the lead item is not repeated below
+        picked = dedupe_joint([x for x in featured if pick(x) and x is not top])   # the lead item is not repeated below
+        if head == _S["floor"]:
+            picked.sort(key=lambda x: str(x.get("date") or ""))   # by day; on one day, most significant first
+        for x in picked:
             if x["kind"] == "meeting":
                 keep, skip[x["id"]] = nominee_view(x, bl, seen)
                 if not keep:
@@ -920,7 +985,8 @@ def email_plan(wk: dict) -> dict:
                 continue
         cu.append(x)
     return {"featured": featured, "bl": bl, "top": top, "sections": sections,
-            "crs": [x for x in crs_xs if x is not top], "coming_up": cu, "skip": skip}
+            "crs": sorted([x for x in crs_xs if x is not top], key=lambda x: str(x.get("date") or "")),   # by day
+            "coming_up": cu, "skip": skip}
 
 
 def body(start: dt.date, wk: dict) -> str:

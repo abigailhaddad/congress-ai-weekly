@@ -115,6 +115,15 @@ def test_record_headings_keep_bill_names_and_proper_adjectives():
     assert render.nice_case("BORDER SECURITY") == "Border security"
 
 
+def test_a_name_after_nomination_of_is_written_as_the_person_writes_it():
+    # Nov 2026: "Nomination of Michael LoSAPIO"; Congress.gov's meeting title spells the nominee "Michael LoSapio"
+    assert render.nice_case("NOMINATION OF MICHAEL LoSAPIO") == "Nomination of Michael LoSapio"
+    assert render.nice_case("NOMINATION OF JOHN McCAIN") == "Nomination of John McCain"
+    assert render.nice_case("TRIBUTE TO PATRICK O'NEILL") == "Tribute to Patrick O'Neill"
+    assert render.nice_case("NOMINATION OF FERNANDO CAMPOAMOR-SANCHEZ") == "Nomination of Fernando Campoamor-Sanchez"
+    assert render.nice_case("CONFIRMING MICHAEL LoSAPIO").endswith(" LoSapio")   # outside a name lead too
+
+
 # 4. plain-English actions
 
 def test_actions_in_plain_english():
@@ -607,9 +616,15 @@ def test_past_or_canceled_meetings_never_show_and_empty_section_is_omitted():
     assert "Coming up" not in render.body(START, wk)
 
 
-def test_coming_up_floor_bill_already_shown_above_is_not_repeated():
+def test_coming_up_floor_bill_already_shown_above_keeps_its_line_without_the_description():
+    # Nov 16 workforce: S. 3296, the top item, was on the House floor schedule for the week of Nov 30 and nothing in
+    # the email said so; its floor item had no label, which also kept it out
     wk = {**week(), "upcoming": [upcoming_floor(3741)], "as_of": AS_OF}
     wk["upcoming"][0]["bill_key"] = "119-hr-3741"   # the same bill is in this week's sections
+    wk["upcoming"][0]["verdict"]["topics"] = []
+    cu = render.body(START, wk).split("## Coming up")[1].split("Written with Claude")[0]
+    assert cu.strip() == "- Week of Nov 30 · House floor · [S. 3741](https://www.congress.gov/bill/119th-congress/senate-bill/3741) Workers Act"
+    wk["upcoming"][0]["bill_key"] = "119-s-1"       # not above: its own verdict decides, as before
     assert "Coming up" not in render.body(START, wk)
 
 
@@ -769,3 +784,75 @@ def test_core_ai_label_wins_a_tie_for_the_top_item():
     wk = {"bills": [bio, ai], "meetings": [], "record": []}
     assert render.select(wk)[0] == [ai, bio]
     assert render.body(START, wk).split("\n")[2].startswith("[H.R. 3742]")
+
+
+# amendment lines and "TEXT OF AMENDMENTS" sets (permitting and AI, Nov 16, 2026)
+
+def on(day, x):
+    x["date"] = day
+    return x
+
+
+def amendment(i, number, date="2026-11-16", summary=None, info=True, **kw):
+    a = {"number": str(number), "chamber": "SENATE", "name": "Ruben Gallego", "surname": "GALLEGO", "bill": "S. 4784"}
+    return on(date, speech(i, title=f"Text of Senate Amendment {number}", speaker=None, amendments_in=[str(number)],
+                           **({"amendment": a} if info else {}),
+                           summary=summary or f"Bars the Defense Department from leasing land for data centers ({number}).", **kw))
+
+
+def test_an_amendment_line_says_whose_it_is_and_which_bill():
+    # "Senate floor, Nov 16: Senate Amendment 7021" said neither; the text opens "SA 7021. Mr. GALLEGO submitted an
+    # amendment intended to be proposed by him to the bill S. 4784"
+    assert render.record_line(amendment(1, 7021), 2026).startswith(
+        "Senate floor, Nov 16: Sen. Ruben Gallego's amendment to S. 4784 ([Congressional Record]")
+    no_name = amendment(2, 7021)
+    no_name["amendment"]["name"] = None                  # GovInfo gave no name: the surname as printed, in name case
+    assert "Sen. Gallego's amendment to S. 4784" in render.record_line(no_name, 2026)
+    assert "Senate Amendment 7021" in render.record_line(amendment(3, 7021, info=False), 2026)   # no bill found
+
+
+def test_real_amendment_text_gives_the_sponsor_and_the_bill():
+    from congress_ai import sources, week as wk_
+    g = {"title": "Text of Senate Amendment 7021", "granule_class": "SENATE",
+         "members": [{"parsed": "Mr. GALLEGO", "name": "Ruben Gallego", "bioguide": "G000574"}],
+         "text": ("\n  SA 7021. Mr. GALLEGO submitted an amendment intended to be proposed \nby him to the bill S. 4784, to "
+                  "authorize appropriations for fiscal year \n2027 for military activities of the Department of Defense; "
+                  "which was ordered to lie on the table; as follows:\n\n     SEC. 2873. PROHIBITION.\n")}
+    assert wk_.amendment_fields(g) == {"amendments_in": ["7021"], "amendment": {
+        "number": "7021", "chamber": "SENATE", "name": "Ruben Gallego", "surname": "GALLEGO", "bill": "S. 4784"}}
+    lee = ("  SA 7022. Mr. LEE (for himself, Mr. Heinrich, Mrs. Capito, and Mr. \nWhitehouse) submitted an amendment "
+           "intended to be proposed to amendment \nSA 6883 proposed by Mr. Thune (for Mrs. Capito (for herself, Mr. Lee, "
+           "\nMr. Whitehouse, and Mr. Heinrich)) to the bill H.R. 2347, to amend the \nInternal Revenue Code of 1986; "
+           "which was ordered to lie on the table; as follows:\n")
+    info = sources.amendment_info({"text": lee, "granule_class": "SENATE", "members": []}, "7022")
+    assert info["bill"] == "H.R. 2347" and info["surname"] == "LEE" and info["name"] is None
+    merkley = lee.replace("SA 7022. Mr. LEE (for himself, Mr. Heinrich, Mrs. Capito, and Mr. \nWhitehouse)",
+                          "SA 7023. Mr. MERKLEY")
+    assert sources.amendments_in({"text": "\n                TEXT OF AMENDMENTS\n\n" + lee + "\n" + merkley}) == ["7022", "7023"]
+
+
+def test_a_set_of_amendments_is_left_out_when_one_it_prints_is_shown_alone():
+    # permitting, Nov 17: "Amendments" (the TEXT OF AMENDMENTS set: SA 7022 and 7023) and SA 7022's own section both
+    # showed SA 7022
+    one = amendment(1, 7022, date="2026-11-17", summary="Requires any federal authorization or permit to be made public.")
+    s = on("2026-11-17", speech(2, title="TEXT OF AMENDMENTS", speaker=None, amendments_in=["7022", "7023"],
+               summary="Amendments requiring permits be made public and letting staff shortages excuse missed deadlines."))
+    other_day = on("2026-11-18", speech(3, title="TEXT OF AMENDMENTS", speaker=None, amendments_in=["7024"],
+                       summary="Amendment text limiting court remedies to remand without vacatur."))
+    wk = {"bills": [], "meetings": [], "record": [s, one, other_day]}
+    featured, _, list_only = render.select(wk)
+    assert [x["id"] for x in featured if x["kind"] == "record"] == ["CREC-1", "CREC-3"] and s in list_only
+    floor = render.body(START, wk).split("## On the floor")[1]
+    assert floor.count("[Congressional Record]") == 2 and "Sen. Ruben Gallego's amendment to S. 4784" in floor
+
+
+def test_on_the_floor_is_in_date_order():
+    # Nov 16 AI email: Nov 16, Nov 19, Nov 20, Nov 20, Nov 20, Nov 16, Nov 19, Nov 18, Nov 17, ...
+    xs = [on("2026-11-19", speech(1, title="CHIP EXPORTS", summary="Warns China wants U.S. advanced AI chips.")),
+          on("2026-11-16", speech(2, centrality="substantial part", title="DATA CENTERS",
+                 summary="Criticizes a permitting bill for easing data center construction.")),
+          on("2026-11-20", speech(3, title="AI CHIPS", summary="Criticizes AI chip sales to Chinese companies."))]
+    wk = {"bills": [bill(3741, actions=REPORTED, title="Biosecurity Act")], "meetings": [], "record": xs}
+    floor = render.body(START, wk).split("## On the floor")[1].split("##")[0]
+    days = re.findall(r"Senate floor, (Nov \d+)", floor)
+    assert days == ["Nov 16", "Nov 19", "Nov 20"]

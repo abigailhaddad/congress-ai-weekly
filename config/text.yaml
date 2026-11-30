@@ -50,6 +50,9 @@ lines:
   record_link: Congressional Record
   amendment: "{chamber} Amendment {number}"
   amendments: Amendments
+  amendment_by: "{member}'s amendment to {bill}"   # a Senate amendment whose text names who submitted it and the bill
+  amendment_member_senate: "Sen. {name}"
+  amendment_member_house: "Rep. {name}"
   published: "published {date}"             # a CRS report, or a CBO estimate
   updated: "updated {date}"                 # a CRS report's new version
   cbo: CBO cost estimate                    # link text for a bill's Congressional Budget Office estimate

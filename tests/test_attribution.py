@@ -114,3 +114,64 @@ def test_claude_is_told_when_several_members_speak():
         assert f'marked "{note}"' in classify.system_prompt()
     finally:
         topics.use("congress-ai")
+
+
+def _schumer_continued():
+    """Nov 20, 2026: S5829-2 opens "Mr. SCHUMER."; -3, -4 and -5 go on with no speaker tag. GovInfo lists Sen. Schumer
+    and Sen. Armstrong for -5 (Armstrong speaks after a quorum call at its end), so -5 had no name in the email."""
+    from congress_ai import sources
+    g4, g5 = granule("CREC-2026-11-20-pt1-PgS5829-4"), granule("CREC-2026-11-20-pt1-PgS5829-5")
+    sources.link_continuations([g5, g4])                    # any order: the Record's order comes from the page ids
+    return g4, g5
+
+
+def test_a_section_that_goes_on_from_the_one_before_credits_that_speaker():
+    from congress_ai import sources
+    g4, g5 = _schumer_continued()
+    assert g5["previous_speaker"]["bioguide"] == "S000148" and "previous_speaker" not in g4
+    topics.use("congress-transparency")
+    try:
+        x = item("CREC-2026-11-20-pt1-PgS5829-5", "congress-transparency",
+                 "Miller sold his connections to the President and to top administration officials as a registered "
+                 "foreign agent.", "Floor speech criticizing Jason Miller's foreign-agent lobbying and his return as a "
+                 "special government employee.")
+        x["granule"] = g5
+        run.attribute(x)
+        assert x["speaker"]["label"] == "Sen. Charles E. Schumer (D-NY)" and not x.get("speakers_mixed")
+        assert render.record_line(x, 2026).startswith("Sen. Charles E. Schumer (D-NY), Senate floor, Nov 20")
+        # Sen. Armstrong's remarks at the end are still his: a line drawing on them names no one
+        y = item("CREC-2026-11-20-pt1-PgS5829-5", "congress-transparency",
+                 "Miller sold his connections to the President and to top administration officials as a registered "
+                 "foreign agent.", "x")
+        y["granule"] = g5
+        i = y["source"].index("Mr. ARMSTRONG")
+        y["passages"].append({"start": i, "end": i + 120, "text": y["source"][i:i + 120], "groups": [], "hit": i})
+        run.attribute(y)
+        assert "speaker" not in y and y.get("speakers_mixed")
+        # the same section without the link (the old reading): no name
+        z = item("CREC-2026-11-20-pt1-PgS5829-5", "congress-transparency",
+                 "Miller sold his connections to the President and to top administration officials as a registered "
+                 "foreign agent.", "x")
+        run.attribute(z)
+        assert "speaker" not in z
+    finally:
+        topics.use("congress-ai")
+    assert sources.speaker_at(g5, len(g5["text"]))[0]["bioguide"] == "A000383"
+
+
+def test_a_section_that_opens_with_a_speaker_tag_is_not_a_continuation():
+    # Nov 16, 2026: "Energy" (S5676) follows Sen. Wicker's section but opens "Mr. MARKEY."; its heading is no one's
+    from congress_ai import sources
+    head = "[ www.gpo.gov ]\n\n                                Energy\n\n"
+    assert not sources.opens_untagged(head + "  Mr. MARKEY. Madam President, I rise.\n")
+    assert not sources.opens_untagged(head + "  The PRESIDING OFFICER. The Senator from Ohio.\n")
+    assert not sources.opens_untagged(head + "  The majority leader is recognized.\n")
+    assert sources.opens_untagged(head + "  Mr. President, on Trump adviser corruption, every day.\n")
+    prev = {"granule_id": "CREC-2026-11-16-pt1-PgS5675", "text": head + "  Mr. WICKER. Madam President, I yield.\n",
+            "members": [{"parsed": "Mr. WICKER", "bioguide": "W000437", "role": "SPEAKING"}]}
+    nxt = {"granule_id": "CREC-2026-11-16-pt1-PgS5676", "text": head + "  Mr. MARKEY. Madam President, I rise.\n",
+           "members": [{"parsed": "Mr. MARKEY", "bioguide": "M000133", "role": "SPEAKING"},
+                       {"parsed": "Mr. WICKER", "bioguide": "W000437", "role": "SPEAKING"}]}
+    sources.link_continuations([prev, nxt])
+    assert "previous_speaker" not in nxt
+    assert sources.speakers_between(nxt, 0, len(nxt["text"])) == {"M000133"}
