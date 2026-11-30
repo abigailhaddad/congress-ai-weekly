@@ -238,10 +238,12 @@ def test_unreviewed_crs_reports_never_add_the_unreviewed_note():
 def test_cbo_line_sits_under_the_bill_with_cbos_own_words():
     wk = week(bills=[moved_bill("119-s-4448", "S. 4448", 4448), moved_bill("119-hr-2347", "H.R. 2347", 2347)])
     body = render.body(WEEK, wk)
-    s4448 = ("[CBO estimate](https://www.cbo.gov/publication/62861) · published Oct 16 · As ordered reported by the "
-             "Senate Committee on Commerce, Science, and Transportation on July 22, 2026")
+    # 2026-11-30: the line says whose estimate it is and what version it covers, in plain words from CBO's line
+    s4448 = ("[CBO cost estimate](https://www.cbo.gov/publication/62861) for S. 4448, published Oct 16, covering the "
+             "version the Senate Committee on Commerce, Science, and Transportation approved on July 22, 2026")
     assert s4448 in body                                                   # CBO's version line is never cut
-    hr = re.search(r"\[CBO estimate\]\(https://www.cbo.gov/publication/62908\) · published Nov 13 · (.+)", body)
+    hr = re.search(r"\[CBO cost estimate\]\(https://www.cbo.gov/publication/62908\) for H\.R\. 2347, published Nov 13, "
+                   r"titled “(.+)”", body)
     assert hr and hr.group(1).startswith("Preliminary Estimate of the Budgetary Effects")   # a letter: its title
     assert "62383" not in body                                             # only the newest estimate
     assert not re.search(r"\$\s?\d", body)                                 # no cost figure: CBO's text can't be read
@@ -252,7 +254,7 @@ def test_links_stay_short_identifiers():
     wk = week(bills=[moved_bill("119-s-4448", "S. 4448", 4448)],
               crs=[crs_item(summary="Explains how circular financing among AI companies funds data centers.")])
     texts = re.findall(r"\[([^\]]+)\]\(", render.body(WEEK, wk))
-    assert texts and all(re.fullmatch(r"S\. \d+|IF\d+|CBO estimate|How this is made|Code", t) for t in texts), texts
+    assert texts and all(re.fullmatch(r"S\. \d+|IF\d+|CBO cost estimate|How this is made|Code", t) for t in texts), texts
 
 
 def test_crs_problems_never_hold_the_send(monkeypatch):
@@ -318,3 +320,16 @@ def test_a_report_whose_header_says_updated_is_labelled_updated():
          "publishDate": "2026-11-18T05:00:00Z"}
     assert crs.item(r, "Agentic Artificial Intelligence and Cyberattacks Updated November 18, 2026 (IF13151) ...")["updated"]
     assert not crs.item(r, "Agentic Artificial Intelligence and Cyberattacks November 18, 2026 (IF13151) ...")["updated"]
+
+
+
+def test_cbo_versions_in_plain_words():
+    from congress_ai import render as r
+    e = lambda d: {"description": d, "title": "H.R. 7934, Settlement Agreement Information Database Act of 2026"}
+    assert r.cbo_what(e("As ordered reported by the House Committee on Oversight and Government Reform on March 18, "
+                        "2026")) == ("covering the version the House Committee on Oversight and Government Reform "
+                                     "approved on March 18, 2026")
+    assert r.cbo_what(e("As passed by the Senate on November 19, 2026")) == ("covering the version the Senate passed on "
+                                                                            "November 19, 2026")
+    assert r.cbo_what(e("As introduced on May 2, 2026")) == "covering the bill as introduced on May 2, 2026"
+    assert r.cbo_what(e("As enacted in Public Law 119-60")) == "as enacted in Public Law 119-60"   # other forms: CBO's words

@@ -52,7 +52,15 @@ lines:
   amendments: Amendments
   published: "published {date}"             # a CRS report, or a CBO estimate
   updated: "updated {date}"                 # a CRS report's new version
-  cbo: CBO estimate                         # link text for a bill's Congressional Budget Office estimate
+  cbo: CBO cost estimate                    # link text for a bill's Congressional Budget Office estimate
+  # the line under a bill (2026-11-30: "CBO estimate · published May 19 · As ordered reported by ..." didn't say whose
+  # estimate it was or what it covered). No dollar figure: cbo.gov blocks scripts, so the amount can't be checked.
+  cbo_line: "{link} for {bill}, published {date}, {what}"
+  cbo_version: "covering the version {who} {verb} on {when}"   # from CBO's "As ordered reported by X on D" line
+  cbo_introduced: "covering the bill as introduced on {when}"
+  cbo_approved: approved                    # CBO's "As ordered reported by" / "As reported by" a committee
+  cbo_passed: passed                        # CBO's "As passed by" a chamber
+  cbo_title: "titled “{title}”"            # not a version line (a letter): CBO's own title
   posted: "posted {date}"                   # a GAO decision or an ethics committee release: the day it was posted
   ethics_house: House Ethics                # link text for a House Committee on Ethics release
   ethics_senate: Senate Ethics              # link text for a Senate Select Committee on Ethics release

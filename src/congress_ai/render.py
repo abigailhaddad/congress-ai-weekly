@@ -787,19 +787,37 @@ def cbo_for(b: dict, start: dt.date, end: dt.date) -> dict | None:
     return cbo.pick(b, start, end) if b.get("kind") == "bill" else None
 
 
-def cbo_line(e: dict, year: int) -> str:
-    """'[CBO estimate](...) · published Nov 13 · As ordered reported by ...': CBO's link, date and its own words on
-    what it scored. No cost figure (cbo.py says why)."""
-    what = cbo.about(e)
-    what = what if cbo.is_version_line(what) else truncate(what)   # CBO's version line is kept whole (its date)
-    return " · ".join([link(LINES["cbo"], e["url"]), LINES["published"].format(date=short_date(cbo.day(e), year))]
-                      + ([esc(what)] if what else []))
+_CBO_VERSION = re.compile(r"^As (ordered reported|reported|passed) by (.+?) on ([A-Z][a-z]+ \d{1,2}, \d{4})\.?$")
+_CBO_INTRODUCED = re.compile(r"^As introduced on ([A-Z][a-z]+ \d{1,2}, \d{4})\.?$")
+
+
+def cbo_what(e: dict) -> str:
+    """What the estimate covers, in plain words built from CBO's own line: 'As ordered reported by the House Committee
+    on X on March 18, 2026' -> 'covering the version the House Committee on X approved on March 18, 2026'. A line in
+    another form is kept in CBO's words; a letter is named by its title."""
+    what = " ".join(cbo.about(e).split())
+    m = _CBO_VERSION.match(what)
+    if m:
+        return LINES["cbo_version"].format(who=m.group(2), verb=LINES["cbo_passed"] if m.group(1) == "passed" else LINES["cbo_approved"], when=m.group(3))
+    m = _CBO_INTRODUCED.match(what)
+    if m:
+        return LINES["cbo_introduced"].format(when=m.group(1))
+    if cbo.is_version_line(what):
+        return what[0].lower() + what[1:]
+    return LINES["cbo_title"].format(title=truncate(what)) if what else ""
+
+
+def cbo_line(e: dict, year: int, bill: str) -> str:
+    """'[CBO cost estimate](...) for H.R. 7934, published May 19, covering the version the House Committee on ...
+    approved on March 18, 2026': whose estimate, when, and what it scored. No cost figure (cbo.py says why)."""
+    return esc(LINES["cbo_line"].format(link="\0LINK\0", bill=bill, date=short_date(cbo.day(e), year),
+                                        what=cbo_what(e)).rstrip(", ")).replace("\0LINK\0", link(LINES["cbo"], e["url"]))
 
 
 def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:
     """text, plus the bill's CBO line underneath when it has an estimate to show (cbo.pick)."""
     e = cbo_for(x, start, start + dt.timedelta(days=6))
-    return text + (f"  \n  {cbo_line(e, year)}" if e else "")
+    return text + (f"  \n  {cbo_line(e, year, x.get('label') or '')}" if e else "")
 
 
 def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False, skip=frozenset()) -> str:
