@@ -392,3 +392,25 @@ def test_every_prompt_asks_for_names_not_section_numbers_or_bare_offices():
                 assert words in p, (slug, words)
     finally:
         topics.use("congress-ai")
+
+
+def test_a_retry_that_only_runs_long_gets_one_more(monkeypatch):
+    # Nov 23 permitting dry run: CRS R49492's retry named the law and ran to 30 words, so the report lost its line
+    from types import SimpleNamespace as NS
+    q = "The Secretary of the Smithsonian Institution may appoint additional employees without regard to title 5."
+    item = {"id": "b1", "kind": "bill", "title": "Museum Act", "source": "Museum Act. Smithsonian Institution. " + q,
+            "passages": [{"text": q}]}
+    usage = NS(input_tokens=10, output_tokens=10, cache_read_input_tokens=0)
+    def answer(summary):
+        v = NS(id="b1", keep=True, centrality="main subject", quote=q, what_it_does=summary,
+               topics=[NS(label="AI and frontier models", confidence="low")])
+        return NS(stop_reason="end_turn", parsed_output=NS(verdicts=[v]), usage=usage)
+    long = "Lets the Smithsonian Secretary appoint " + " ".join(["additional"] * 22) + " employees."
+    prompts = []
+    replies = iter([answer("Lets the Secretary appoint staff."), answer(long),
+                    answer("Lets the Smithsonian Secretary appoint more employees.")])
+    monkeypatch.setattr(classify, "_call", lambda p: (prompts.append(p), next(replies))[1])
+    res = classify.classify([item], cap=1.0)
+    assert len(prompts) == 3 and "words, max 25" in prompts[2]
+    assert item["verdict"]["summary"] == "Lets the Smithsonian Secretary appoint more employees."
+    assert res["description_retry"] == {"retried": 1, "fixed": 1, "still_failed": 0, "retried_for_length": 1}

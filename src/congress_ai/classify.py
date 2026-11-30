@@ -250,11 +250,14 @@ def retry_item_prompt(x: dict) -> str:
             f"Previous attempt: {x['verdict'].get('summary_claude')!r}\n</item>")
 
 
-def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str]) -> dict:
+def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], again: bool = True) -> dict:
     """One retry for items whose description failed a check, telling Claude exactly what failed. Only the
-    description is taken from the retry; keep, labels and quote stay from the first answer. An item that
-    still fails keeps no description (one line under Also mentioned)."""
+    description is taken from the retry; keep, labels and quote stay from the first answer. A retry that fails
+    only on the word limit gets one more (again): asked to name a law, Claude often runs past 25 words (CRS R49492,
+    Nov 23, 2026: 30 words, and the report dropped out of the permitting email). An item that still fails keeps no
+    description (one line under Also mentioned)."""
     out = {"retried": len(failed), "fixed": 0, "still_failed": 0}
+    too_long = []
     batch = active().BATCH
     for i in range(0, len(failed), batch):
         chunk = failed[i:i + batch]
@@ -280,9 +283,18 @@ def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str]) 
             if ok_s:
                 x["verdict"]["summary"] = v.what_it_does.strip()
                 out["fixed"] += 1
+            elif again and v is not None and re.fullmatch(r"\d+ words, max \d+", why_s):
+                x["verdict"]["summary_problem"] = why_s       # asked once more, with the reason
+                x["verdict"]["summary_claude"] = v.what_it_does
+                too_long.append(x)
             else:
                 out["still_failed"] += 1
                 problems.append(f"{x['id']}: description dropped after retry ({first}; then {why_s})")
+    if too_long:
+        r = retry_descriptions(too_long, spend, problems, again=False)
+        out["fixed"] += r["fixed"]
+        out["still_failed"] += r["still_failed"]
+        out["retried_for_length"] = len(too_long)
     return out
 
 
