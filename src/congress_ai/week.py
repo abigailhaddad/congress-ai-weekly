@@ -286,6 +286,8 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
         docs[name], docs[f"{name}_info"] = [screen.screen_doc(r) for r in raw], info
         log(f"{name}: {len(raw)} items in the week, {sum(x['screen_hit'] for x in docs[name])} with a screen hit; "
             f"info: { {k: v for k, v in info.items() if k != 'errors'} }; errors: {info['errors']}")
+        for e in info["errors"]:   # visible in the Actions log; the send still goes on (never in fetch_errors)
+            print("::warning::" + " ".join(f"{name}: {e}".split()), flush=True)
 
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
             "upcoming": upcoming, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,

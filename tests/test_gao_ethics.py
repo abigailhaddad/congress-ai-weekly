@@ -323,3 +323,27 @@ def test_an_ethics_release_label_counts_the_committee_as_context():
         assert classify.label_context({"kind": "gao"}) == "" and classify.label_context({"kind": "bill"}) == ""
     finally:
         topics.use("congress-ai")
+
+
+def test_gao_and_ethics_failures_print_an_actions_warning_and_hold_nothing(monkeypatch, capsys):
+    from congress_ai import week
+    s = monkeypatch.setattr
+    s(week.sources, "published_versions", lambda lo, end, c: [])
+    s(week.sources, "updated_bills", lambda c, a, b: [])
+    s(week.sources, "meetings", lambda c, a, b: [])
+    s(week.sources, "record_days", lambda a, b: [])
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [])
+    s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}))
+
+    def boom(*a, **k):
+        raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403")
+    s(week.gao.http, "get", boom)
+    topics.use("congress-transparency")
+    try:
+        wk = week.collect(W16, dt.datetime(2026, 11, 24, 21, tzinfo=dt.timezone.utc), {"seen_versions": {"x": "2026-11-01"}})
+    finally:
+        topics.use("congress-ai")
+    out = capsys.readouterr().out
+    assert "::warning::gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403" in out
+    assert "::warning::ethics: ethics.house.gov" in out and "::warning::ethics: ethics.senate.gov" in out
+    assert wk["errors"] == [] and wk["gao"] == [] and wk["ethics"] == []
