@@ -23,6 +23,10 @@ def test_topic_name_is_only_in_its_config():
                 assert name not in text, f"{p.name} names the topic {name!r}; it belongs only in config/{slug}.yaml"
 
 
+# a tag only this email sends to can be the readable name itself ("Congressional capacity" is already about Congress)
+NAME_IS_TAG = {"congress-capacity"}
+
+
 def test_readers_see_the_name_and_buttondown_gets_the_tag():
     # the tag ("AI news") is for Buttondown and the hub's posts/ front matter; subject lines and headings
     # keep the readable name ("AI news in Congress")
@@ -32,9 +36,10 @@ def test_readers_see_the_name_and_buttondown_gets_the_tag():
     try:
         for slug in topics.MODULES:
             t = topics.use(slug)
-            assert t.NAME != t.TAG
             s = render.subject(start)
-            assert s.startswith(t.NAME + ": ") and not s.startswith(t.TAG + ": ")
+            assert s.startswith(t.NAME + ": ")
+            if slug not in NAME_IS_TAG:
+                assert t.NAME != t.TAG and not s.startswith(t.TAG + ": ")
             wk = {"bills": [], "meetings": [], "record": []}
             head = render.full_list(start, wk).splitlines()[0]
             assert head.startswith("# " + t.NAME + ": ")

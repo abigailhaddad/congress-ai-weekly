@@ -270,10 +270,70 @@ def test_nuclear_screen_skips_weapons_and_civil_rights_citations():
 
 
 def test_new_topics_have_their_own_config_and_never_lead_on_other():
-    for slug in ("congress-permitting", "congress-nuclear"):
+    for slug in ("congress-permitting", "congress-nuclear", "congress-transparency", "congress-capacity"):
         t = topics.get(slug)
         assert set(t.LABEL_PRIORITY) == set(t.LABELS) and set(t.GROUP_LABEL.values()) <= set(t.LABELS)
         assert not any(l.endswith(", other") for l in t.LEAD_LABELS)
         assert set(t.LEAD_SUBSTANTIAL_LABELS) <= set(t.LEAD_LABELS)
     assert "categorically excluded" in topics.get("congress-permitting").KEEP_RULE
     assert "medical isotopes" in topics.get("congress-nuclear").KEEP_RULE
+    assert "Privacy Act" in topics.get("congress-transparency").KEEP_RULE    # it has its own email
+    assert "routine procedure" in topics.get("congress-capacity").KEEP_RULE
+
+
+def test_transparency_screen_skips_words_every_bill_uses():
+    tr = topics.get("congress-transparency")
+    for s in (
+        "The Inspector General of the Department shall conduct an audit of the program",   # an IG told to audit
+        "ection 23 of the North American Industry Classification System.",                 # H.R. 11131, 2026-11-19
+        "assessments of carbon stocks and stock changes",                                    # H.R. 11089
+        "the servicer shall disclose to the borrower, clearly and conspicuously",            # S. 5767
+        "is much stronger than you are--which is a lot of lobbyists, special interest groups",   # a floor speech, 2026-11-18
+        "operational security of members of the Armed Forces",
+    ):
+        assert not tr.groups(s), s
+
+
+def test_transparency_screen_catches_known_items():
+    tr = topics.get("congress-transparency")
+    # all from the week of 2026-11-16
+    assert "ethics" in tr.groups("To amend chapter 131 of title 5 to require certain restrictions on stocks for Members of Congress")
+    assert "ethics" in tr.groups("a bill to ban congressional stock trading among Members of Congress")
+    assert "ig" in tr.groups("Mark Priebe, of Virginia, to be Inspector General, Department of Education")
+    assert "lobbying" in tr.groups("Miller sold his connections to the President and to top administration officials as a "
+                                   "registered foreign agent.")
+    assert "open_gov" in tr.groups("A person may not enter into a non-\ndisclosure agreement with any unit or agency of the "
+                                   "Federal Government")
+    assert "records" in tr.groups("He refused to schedule the Epstein Files\nTransparency Act")
+    assert "foia" in tr.groups("shall be exempt from disclosure under section 552(b)(3) of title 5, United States Code")
+    assert not tr.groups("section 552a of title 5")   # the Privacy Act has its own email
+
+
+def test_capacity_screen_skips_routine_procedure_and_tributes():
+    ca = topics.get("congress-capacity")
+    for s in (
+        "Pursuant to rule XXII, the Chair lays before the Senate the pending cloture motion",
+        "notwithstanding rule XXII, I ask unanimous consent that the Senate proceed to the immediate consideration",
+        "Pursuant to Rule XXVI, paragraph 5(a), of the Standing Rules of the Senate, the following committees are authorized to meet",
+        "which was referred to the Committee on House Administration",
+        "back to my personal office and to the Judiciary Committee staff, where he continues to serve today",
+        "worked with the Capitol Police during high profile hearings",
+        "[From the U.S. Government Publishing Office]",
+        "a project that impounds water to generate electricity",
+        "most Upper Basin compact apportionments are in terms of percentages",
+        "according to the Congressional Budget Office (CBO) baseline data",
+        "civil or criminal contempt-of-court procedures",
+    ):
+        assert not ca.groups(s), s
+
+
+def test_capacity_screen_catches_known_items():
+    ca = topics.get("congress-capacity")
+    assert "procedure" in ca.groups("restore the Senate's tradition of en bloc confirmations of largely uncontroversial nominees")
+    assert "procedure" in ca.groups("substantial reforms to the cloture rule were desperately needed")
+    assert "procedure" in ca.groups("That is why we have a discharge petition.")
+    assert "pay_staff" in ca.groups("Salaries of Members of Congress: Recent Actions and Historical Tables")
+    assert "purse" in ca.groups("the President's illegal impoundment of funds")
+    assert "purse" in ca.groups("The Constitution vests Congress with the power of the purse")
+    assert "leg_approps" in ca.groups("Making appropriations for the Legislative Branch for the fiscal year ending September 30, "
+                                      "2027 ... Legislative Branch Appropriations Act, 2027")

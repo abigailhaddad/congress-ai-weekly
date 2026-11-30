@@ -17,10 +17,11 @@ import yaml
 from pathlib import Path
 from types import ModuleType
 
-from . import ai, hiring, nuclear, permitting
+from . import ai, capacity, hiring, nuclear, permitting, transparency
 
-# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml.
-MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear)}
+# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml
+# (congress-transparency and congress-capacity are not on it yet).
+MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear, transparency, capacity)}
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one place the repo URL is written
 CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"

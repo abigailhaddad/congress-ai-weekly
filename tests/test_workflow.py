@@ -1,4 +1,4 @@
-"""The Tuesday schedule runs every topic, each in its own concurrency queue."""
+"""The Tuesday schedule runs every launched topic, each in its own concurrency queue; new topics run only by hand."""
 import json
 import re
 from pathlib import Path
@@ -8,6 +8,8 @@ import yaml
 from congress_ai import topics
 
 WF = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly.yml").read_text())
+# built but not launched: they run only from a manual dispatch until Abigail adds them to the schedule list
+NOT_SCHEDULED = ("congress-transparency", "congress-capacity")
 
 
 def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
@@ -16,7 +18,8 @@ def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
     job = WF["jobs"]["week"]
     matrix = job["strategy"]["matrix"]["topic"]
     schedule_list = re.search(r"== 'schedule' && '(\[[^']*\])'", matrix).group(1)
-    assert json.loads(schedule_list) == list(topics.MODULES)   # every topic the code can run is on the schedule
+    # every topic the code can run is on the schedule, except the ones not launched yet
+    assert json.loads(schedule_list) == [s for s in topics.MODULES if s not in NOT_SCHEDULED]
     assert "github.event_name == 'schedule'" in matrix
     assert job["strategy"]["fail-fast"] is False
     assert job["concurrency"]["group"] == "weekly-${{ matrix.topic }}"
@@ -79,3 +82,13 @@ def test_every_topic_can_be_run_by_hand():
     on = WF[True] if True in WF else WF["on"]
     options = on["workflow_dispatch"]["inputs"]["topic"]["options"]
     assert options == list(topics.MODULES)
+
+
+def test_new_topics_run_only_by_hand_until_added_to_the_schedule():
+    # SEND_ENABLED is one repository variable for every topic, so a slug in the schedule list would send
+    matrix = WF["jobs"]["week"]["strategy"]["matrix"]["topic"]
+    schedule_list = json.loads(re.search(r"== 'schedule' && '(\[[^']*\])'", matrix).group(1))
+    on = WF[True] if True in WF else WF["on"]
+    options = on["workflow_dispatch"]["inputs"]["topic"]["options"]
+    for slug in NOT_SCHEDULED:
+        assert slug in topics.MODULES and slug in options and slug not in schedule_list

@@ -22,7 +22,8 @@ def test_readme_has_no_dataset_link():
 
 def test_readme_links_the_topics_not_yet_sent():
     # not on the hub until launched: the README links their methods page, screen and settings in this repo
-    for slug, screen in (("congress-permitting", "permitting"), ("congress-nuclear", "nuclear")):
+    for slug, screen in (("congress-permitting", "permitting"), ("congress-nuclear", "nuclear"),
+                         ("congress-transparency", "transparency"), ("congress-capacity", "capacity")):
         assert f"/methods/{slug}.md" in README and f"/config/{slug}.yaml" in README
         assert f"/src/congress_ai/topics/{screen}.py" in README
         assert f"https://data-stories.abigailhaddad.com/{slug}/" not in README
