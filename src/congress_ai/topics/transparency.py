@@ -25,7 +25,7 @@ RECALL_PHRASES = ['"Freedom of Information Act"', '"Federal Records Act"', '"Pre
 GROUPS: dict[str, list[str]] = {
     # FOIA: the Act, its citation (not 552a, the Privacy Act) and exemptions written into other laws.
     "foia": [
-        r"Freedom of Information Act", r"(?-i:\bFOIA\b)", r"section 552(?![a-z])(?:\(\w\)(?:\(\d\))?)? of title 5",
+        r"Freedom of Information Act", r"(?-i:\bFOIA\b)", r"FOIA Clarification Act", r"section 552(?![a-z])(?:\(\w\)(?:\(\d\))?)? of title 5",
         r"\b5 U\.?\s?S\.?\s?C\.? 552(?![a-z\d])", r"Office of Government Information Services",
     ],
     # Open government and government data: the Sunshine and advisory-committee laws, open data and spending data.
@@ -45,6 +45,13 @@ GROUPS: dict[str, list[str]] = {
         r"overclassif\w*", r"over-classif\w*", r"(?<!Industry.)classification (?:system|reform|authority|guidance|decisions?)",
         r"Public Interest Declassification Board", r"Information Security Oversight Office",
         r"Executive Order 13526", r"Epstein Files Transparency Act", r"Epstein (?:files|records|documents)",
+    ],
+    # Transparency of Congress itself: publishing bill and amendment text, committee transcripts and votes, and
+    # access to congressional data.
+    "congress_open": [
+        r"(?:publish\w*|post\w*|make\w* (?:publicly )?available|release\w*)(?s:.{0,60}?)(?:amendment text|text of (?:each|every|all|any) (?:bills?|amendments?)|committee (?:transcripts|votes|roll call votes))",
+        r"committee (?:transcripts|votes|roll call votes)(?s:.{0,40}?)(?:online|public(?:ly)?|publish\w*|post\w*)",
+        r"(?:congressional|legislative) (?:data|transparency)", r"transparency (?:of|in) Congress",
     ],
     # Whistleblowers and the Office of Special Counsel.
     "whistleblower": [r"whistle-?blow\w*", r"Office of Special Counsel", r"Special Counsel (?:shall|may)"],
@@ -73,7 +80,7 @@ GROUPS: dict[str, list[str]] = {
         r"section 207 of title 18", r"\b18 U\.?\s?S\.?\s?C\.? 20[3-9]\b", r"Hatch Act", r"emoluments? clause", r"\bemoluments\b",
         r"(?:House|Senate) (?:Committee on )?Ethics Committee", r"Committee on Ethics", r"Select Committee on Ethics",
         r"Office of Congressional (?:Ethics|Conduct)", r"ethics (?:pledges?|waivers?|rules|reform|laws?|investigations?|violations?|complaints?|officials?)",
-        r"gift (?:ban|rules?)", r"conflicts? of interest(?s:.{0,60}?)(?:officials?|Members?|President|Vice President|employees?|appointees?)",
+        r"gift (?:ban|rules?)", r"letters? of reproval", r"reprov(?:al|ed)\b(?s:.{0,60}?)(?:Member|Representative|Senator|Ethics)", r"conflicts? of interest(?s:.{0,60}?)(?:officials?|Members?|President|Vice President|employees?|appointees?)",
     ],
     # Lobbying and foreign-agent disclosure.
     "lobbying": [
@@ -118,4 +125,5 @@ GROUPS = {g: [p.replace(" ", r"\s+") for p in ps] for g, ps in GROUPS.items()}
 GROUP_LABEL = {"foia": "FOIA", "open_gov": "Open government and government data",
                "records": "Records, archives and classification", "whistleblower": "Whistleblowers",
                "ig": "Inspectors general", "ethics": "Ethics, financial disclosure and stock trading",
-               "lobbying": "Lobbying and foreign agents", "campaign_finance": "Campaign-finance disclosure"}
+               "lobbying": "Lobbying and foreign agents", "campaign_finance": "Campaign-finance disclosure",
+               "congress_open": "Open government and government data"}

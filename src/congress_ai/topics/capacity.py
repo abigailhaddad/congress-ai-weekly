@@ -5,7 +5,10 @@ Congress's own ability to govern: legislative branch appropriations; member and 
 the support agencies (CRS, GAO, CBO, GPO, the Library of Congress); House and Senate rules and procedure (the
 filibuster, discharge petitions, rules changes); modernization of Congress; oversight tools (subpoenas, contempt);
 the power of the purse against the executive (impoundment, rescissions, the Impoundment Control Act); and the
-continuity and security of Congress.
+continuity and security of Congress. Added Nov 30, 2026: GAO's
+leadership (a Comptroller General nominee, the 31 U.S.C. 703 commission), rules reform packages and party conference
+rules, contempt and subpoena enforcement, member security programs and Speech or Debate, and Congress's own
+technology and legislative data.
 
 GROUPS is the keyword screen (case-insensitive regexes; (?-i) for case-sensitive). The support agencies' names
 are in hundreds of bills a week ("the Comptroller General shall submit a report", "as estimated by the
@@ -20,7 +23,8 @@ SLUG = "congress-capacity"
 RECALL_PHRASES = ['"Legislative Branch Appropriations"', '"Impoundment Control Act"', "impoundment", "filibuster",
                   '"discharge petition"', '"contempt of Congress"', '"congressional subpoena"', '"Congressional Research Service"',
                   '"Modernization of Congress"', '"continuity of Congress"', '"Capitol Police"', '"power of the purse"',
-                  '"Members\' Representational Allowance"', '"congressional staff"']
+                  '"Members\' Representational Allowance"', '"congressional staff"', '"Comptroller General"',
+                  '"Speech or Debate"']
 
 GROUPS: dict[str, list[str]] = {
     # Legislative branch appropriations and the offices they fund. The offices' names alone are in tributes ("worked with
@@ -49,6 +53,14 @@ GROUPS: dict[str, list[str]] = {
         r"(?:funding|budget|staffing|staff|cuts|independence|appropriations) (?:of|for|at) (?:the )?(?:Congressional Research Service|Government Accountability Office|Congressional Budget Office|Library of Congress|Government Publishing Office)",
         r"(?:Government Accountability Office|Comptroller General)(?s:.{0,60}?)(?:access to (?:agency )?records|independence|appointment of the Comptroller General)",
         r"Comptroller General of the United States(?s:.{0,40}?)(?:nominat\w*|vacanc\w*)",
+        # GAO's leadership: a Comptroller General nominee (Eric Ueland, Senate Homeland Security, Nov 19, 2026, listed
+        # among a dozen nominees) and the congressional commission that recommends candidates (31 U.S.C. 703(a)(2))
+        r"to be (?:the )?Comptroller General", r"Comptroller General (?:nominee|nomination|vacancy)",
+        r"nominat\w*(?s:.{0,40}?)(?:as|for|to be) (?:the )?Comptroller General",
+        r"\b31 U\.?\s?S\.?\s?C\.? 703\b", r"section 703 of title 31",
+        r"Government Accountability Office(?s:.{0,60}?)salaries and expenses",
+        # GAO's decisions that the executive broke the Impoundment Control Act or the Antideficiency Act
+        r"(?:GAO|Government Accountability Office)(?s:.{0,40}?)(?:decision|found|ruled|concluded|determined)(?s:.{0,80}?)(?:impound\w*|Antideficiency|withh(?:o|e)ld\w*)",
         r"\b31 U\.?\s?S\.?\s?C\.? 716\b", r"section 716 of title 31",
         r"Librarian of Congress", r"Register of Copyrights", r"Director of the Government Publishing Office",
         r"Director of the Congressional Budget Office", r"Office of Technology Assessment",
@@ -67,6 +79,12 @@ GROUPS: dict[str, list[str]] = {
         r"nominees in batches", r"nominees en bloc",
         r"motion to vacate", r"regular order", r"proxy voting", r"remote voting", r"Byrd rule",
         r"blanket holds?", r"holds? on (?:nominees|nominations)", r"en bloc (?:confirmations?|consideration of nominations)",
+        # rules reform packages (Merkley-Daines: cloture, post-cloture time, the intervening day) and party rules
+        # (not "all postcloture time expire", in the Senate's unanimous-consent orders every day)
+        r"(?:reduc\w*|reform\w*|limit\w*|cut\w*|chang\w*|shorten\w*)(?s:.{0,40}?)post-?cloture", r"post-?cloture (?:debate|time) (?:reform|limits?|rules?)",
+        r"intervening day", r"(?:Senate|House) rules reforms?",
+        r"reform\w*(?s:.{0,40}?)(?:the )?(?:cloture|filibuster) rules?",
+        r"(?:Republican|Democratic) (?:Conference|Caucus) rules?", r"rules of the (?:Republican|Democratic) (?:Conference|Caucus)",
     ],
     # Modernization of Congress and its operations, technology, continuity and security.
     "modernization": [
@@ -76,12 +94,30 @@ GROUPS: dict[str, list[str]] = {
         r"(?:security|protection|safety) of (?:Members of Congress|Senators|lawmakers|the Capitol)", r"(?:Member|congressional) security",
         r"threats against (?:Members of Congress|lawmakers|Senators)", r"vacanc\w* in the (?:House|Senate)",
         r"(?:Congress|this institution) (?:is|has been) broken", r"(?:functioning|dysfunctional|broken) Congress",
+        # member security as an institution (protection programs, not tributes to the Capitol Police), Speech or Debate,
+        # and surveillance of members' and staff's communications
+        r"Sergeant at Arms(?s:.{0,60}?)(?:security|protect\w*) (?:program|funding|allowance|detail)s?",
+        r"(?:residential|district office|home) security(?s:.{0,40}?)(?:Members|Senators|lawmakers)",
+        r"(?:Members|Senators|lawmakers)'?(?s:.{0,40}?)(?:residential|district office|home) security",
+        r"Capitol Police(?s:.{0,40}?)(?:protective (?:details?|services?|operations)|threat assessment)",
+        r"Speech or Debate", r"(?:surveil\w*|monitor\w*|spy\w*|wiretap\w*|subpoena\w*)(?s:.{0,60}?)(?:communications|emails?|phone records|data) of (?:Members|Senators|lawmakers|congressional staff)",
+        r"(?:Members|Senators|lawmakers|congressional staff)'? (?:communications|emails?|phone records)(?s:.{0,40}?)(?:surveil\w*|monitor\w*|spied|seized|obtained)",
+        # Congress's own technology and legislative data
+        r"Congress\.gov(?s:.{0,40}?)(?:moderniz\w*|API|data|website|platform|upgrade\w*)", r"legislative (?:branch )?data",
+        r"(?:bill|amendment) text(?s:.{0,40}?)(?:machine-readable|publish\w*|post\w* online|public(?:ly)? available)",
+        r"committee (?:transcripts|votes)(?s:.{0,40}?)(?:online|public(?:ly)?|publish\w*|post\w*)",
+        r"(?:publish\w*|post\w*|release\w*)(?s:.{0,40}?)committee (?:transcripts|votes)", r"Bulk Data Task Force",
+        r"Committee on House Administration(?s:.{0,60}?)(?:moderniz\w*|technolog\w*|digital)",
     ],
     # Oversight tools: subpoenas, contempt, executive privilege, access to information.
     "oversight": [
         r"congressional subpoenas?", r"subpoena\w*(?s:.{0,60}?)(?:Committee on|Congress|House|Senate)\b", r"(?:Committee|Congress|House|Senate)(?s:.{0,60}?)subpoena\w*",
         r"contempt of Congress", r"inherent contempt", r"held in contempt(?s:.{0,40}?)Congress", r"executive privilege",
         r"\b2 U\.?\s?S\.?\s?C\.? 19[2-4]\b", r"oversight (?:authority|power|responsibilit\w*) of (?:the )?Congress",
+        # contempt and subpoena enforcement, and the executive limiting testimony or contractors' answers to Congress
+        r"statutory contempt", r"criminal contempt(?s:.{0,40}?)(?:Congress|congressional)", r"enforce\w* (?:of )?(?:a |the |its |congressional )?subpoenas?",
+        r"(?:bar\w*|prohibit\w*|block\w*|restrict\w*|limit\w*|prevent\w*|forbid\w*)(?s:.{0,60}?)(?:testify\w*|testimony)(?s:.{0,40}?)(?:Congress|congressional|committees?)\b",
+        r"contractors?(?s:.{0,60}?)(?:respond\w*|answer\w*|comply\w*)(?s:.{0,30}?)(?:to |with )?(?:congressional|Congress'?s?) (?:oversight|requests?|inquir\w*)",
         r"(?:stonewall\w*|obstruct\w*|ignor\w*|defy\w*|defi\w*)(?s:.{0,40}?)(?:congressional|Congress'?s?) (?:oversight|requests?|subpoenas?)",
     ],
     # The power of the purse against the executive: impoundment, rescissions, apportionment, pocket rescissions.

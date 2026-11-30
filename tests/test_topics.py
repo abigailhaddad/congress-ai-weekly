@@ -337,3 +337,41 @@ def test_capacity_screen_catches_known_items():
     assert "purse" in ca.groups("The Constitution vests Congress with the power of the purse")
     assert "leg_approps" in ca.groups("Making appropriations for the Legislative Branch for the fiscal year ending September 30, "
                                       "2027 ... Legislative Branch Appropriations Act, 2027")
+
+
+def test_capacity_screen_catches_first_branch_forecast_areas():
+    # added Nov 30, 2026
+    ca = topics.get("congress-capacity")
+    assert "support" in ca.groups("Eric Matthew Ueland, of Virginia, to be Comptroller General of the United States, Michael "
+                                  "Chamberlain, of Virginia, to be Director")          # Senate Homeland Security, Nov 19
+    assert "support" in ca.groups("the commission established under 31 U.S.C. 703 to recommend individuals")
+    assert "support" in ca.groups("GAO concluded that the withholding of funds violated the Impoundment Control Act")
+    assert "procedure" in ca.groups("reduce post-cloture debate time on nominations")
+    assert "procedure" in ca.groups("eliminate the intervening day before a cloture vote")
+    assert "procedure" in ca.groups("the rules of the Republican Conference")
+    assert "oversight" in ca.groups("a civil action to enforce a congressional subpoena")
+    assert "oversight" in ca.groups("statutory contempt")
+    assert "oversight" in ca.groups("the order bars agency officials from testifying before congressional committees")
+    assert "modernization" in ca.groups("The Constitution's speech or debate clause safeguards legislative independence")
+    assert "modernization" in ca.groups("the Sergeant at Arms residential security program for Members")
+    assert "modernization" in ca.groups("make bill text available in machine-readable formats")
+    assert "modernization" in ca.groups("modernizing Congress.gov and its API")
+
+
+def test_capacity_screen_skips_routine_postcloture_orders_and_tributes():
+    ca = topics.get("congress-capacity")
+    for s in ("I ask unanimous consent that all postcloture time expire at 9:25.",       # Senate, Nov 19, 2026
+              "further, that all postcloture time expire on substitute amendment No. 6883 at 11:45 a.m.",
+              "We thank the Capitol Police for protecting us every day.",
+              "https://www.congress.gov/119/crec/2025/11/09/171/189/CREC-2025-11-09.pdf"):
+        assert not ca.groups(s), s
+
+
+def test_transparency_screen_catches_congress_own_transparency_and_ethics_actions():
+    tr = topics.get("congress-transparency")
+    assert "congress_open" in tr.groups("each committee shall make publicly available the transcripts and committee votes")
+    assert "congress_open" in tr.groups("requires the Secretary of the Senate to publish the text of each amendment")
+    assert "ethics" in tr.groups("the Committee on Ethics issued a letter of reproval")
+    assert "foia" in tr.groups("FOIA Clarification Act")
+    # a CRS report's footnote link to Congress.gov is not about Congress's transparency (R46234, Nov 2026)
+    assert not tr.groups("p. S8047, https://www.congress.gov/119/crec/2025/11/09/171/189/CREC-2025-11-09.pdf . Section")

@@ -11,7 +11,7 @@
  {
   "id": "119-s-515",
   "kind": "bill",
-  "title": "To repeal the Impoundment Control Act of 1974.",
+  "title": "A bill to repeal the Impoundment Control Act of 1974.",
   "text_file": "BILLS-119s515is.txt.gz",
   "why": "Power of the purse: repeal of the Impoundment Control Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/515",
@@ -20,7 +20,7 @@
  {
   "id": "119-s-5377",
   "kind": "bill",
-  "title": "To amend the Congressional Budget and Impoundment Control Act of 1974 to establish certain procedures for consideration of annual appropriation bills, and for other purposes.",
+  "title": "A bill to amend the Congressional Budget and Impoundment Control Act of 1974 to establish certain procedures for consideration of appropriation bills, and for other purposes.",
   "text_file": "BILLS-119s5377is.txt.gz",
   "why": "Power of the purse: procedures under the Congressional Budget and Impoundment Control Act",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5377",
@@ -63,6 +63,24 @@
   "expect": "positive"
  },
  {
+  "id": "119-hres-5",
+  "kind": "bill",
+  "title": "Adopting the Rules of the House of Representatives for the One Hundred Nineteenth Congress, and for other purposes.",
+  "text_file": "BILLS-119hres5eh.txt.gz",
+  "why": "Rules and procedure: the House rules package for the 119th Congress",
+  "url": "https://www.congress.gov/bill/119th-congress/house-resolution/5",
+  "expect": "positive"
+ },
+ {
+  "id": "119-hres-1543",
+  "kind": "bill",
+  "title": "Recommending that the House of Representatives find Leon D. Black in contempt of Congress for refusal to comply with subpoenas duly issued by the Committee on Oversight and Government Reform.",
+  "text_file": "BILLS-119hres1543eh.txt.gz",
+  "why": "Oversight tools: recommending that the House find a witness in contempt of Congress",
+  "url": "https://www.congress.gov/bill/119th-congress/house-resolution/1543",
+  "expect": "positive"
+ },
+ {
   "id": "119-hr-11049",
   "kind": "bill",
   "title": "Government by the People Act",
@@ -88,5 +106,14 @@
   "why": "NOT in scope: an expedited-procedure section that cites Rule XXII and each House's rulemaking power.",
   "url": "https://www.congress.gov/bill/119th-congress/house-bill/11124",
   "expect": "negative"
+ },
+ {
+  "id": "meeting-senate-338833",
+  "kind": "meeting",
+  "title": "Hearings to examine the nominations of Michael LoSapio, of New Jersey, to be Director of the Cybersecurity and Infrastructure Security Agency, Department of Homeland Security, Eric Matthew Ueland, of Virginia, to be Comptroller General of the United States, Michael Chamberlain, of Virginia, to be Director of the Office of Government Ethics, Robert Steffens, of Texas, to be a Governor of the United States Postal Service, Jeffrey Zisk, of Texas, to be a Commissioner of the Postal Regulatory Commission, Mark Priebe, of Virginia, to be Inspector General, Department of Education, Dennis Kirk, of Virginia, to be Inspector General, Department of the Interior, Maria D' Avanzo, of New York, to be Inspector General, General Services Administration, Robert Steinau, of Maryland, to be Inspector General, National Aeronautics and Space Administration, and Eric Sebastian Glover, Fernando Campoamor-Sanchez, Roman Marian Chaban, and Bernard Michael Desrosiers, all of the District of Columbia, each to be an Associate Judge of the Superior Court of the District of Columbia.",
+  "text_file": "meeting-senate-338833.txt.gz",
+  "why": "Support agencies: Eric Ueland's nomination to be Comptroller General, in a hearing on a dozen nominees",
+  "url": "https://www.congress.gov/event/119th-congress/senate-event/338833",
+  "expect": "positive"
  }
 ]

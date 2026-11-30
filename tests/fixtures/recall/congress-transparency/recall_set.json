@@ -20,7 +20,7 @@
  {
   "id": "119-s-1498",
   "kind": "bill",
-  "title": "S. 1498, Halting Ownership and Non-Ethical Stock Transactions Act (HONEST) Act",
+  "title": "Halting Ownership and Non-Ethical Stock Transactions (HONEST) Act",
   "text_file": "BILLS-119s1498rs.txt.gz",
   "why": "Ethics, financial disclosure and stock trading: HONEST Act, stock trading by members",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/1498",
@@ -106,5 +106,14 @@
   "why": "NOT in scope: student loan disclosures to borrowers.",
   "url": "https://www.congress.gov/bill/119th-congress/senate-bill/5767",
   "expect": "negative"
+ },
+ {
+  "id": "meeting-senate-338833",
+  "kind": "meeting",
+  "title": "Hearings to examine the nominations of Michael LoSapio, of New Jersey, to be Director of the Cybersecurity and Infrastructure Security Agency, Department of Homeland Security, Eric Matthew Ueland, of Virginia, to be Comptroller General of the United States, Michael Chamberlain, of Virginia, to be Director of the Office of Government Ethics, Robert Steffens, of Texas, to be a Governor of the United States Postal Service, Jeffrey Zisk, of Texas, to be a Commissioner of the Postal Regulatory Commission, Mark Priebe, of Virginia, to be Inspector General, Department of Education, Dennis Kirk, of Virginia, to be Inspector General, Department of the Interior, Maria D' Avanzo, of New York, to be Inspector General, General Services Administration, Robert Steinau, of Maryland, to be Inspector General, National Aeronautics and Space Administration, and Eric Sebastian Glover, Fernando Campoamor-Sanchez, Roman Marian Chaban, and Bernard Michael Desrosiers, all of the District of Columbia, each to be an Associate Judge of the Superior Court of the District of Columbia.",
+  "text_file": "meeting-senate-338833.txt.gz",
+  "why": "Ethics and inspectors general: the Office of Government Ethics director and four inspectors general",
+  "url": "https://www.congress.gov/event/119th-congress/senate-event/338833",
+  "expect": "positive"
  }
 ]
