@@ -112,3 +112,10 @@ def test_caps_are_well_above_observed_spend():
     for slug in topics.MODULES:
         assert topics.use(slug).CAP_USD >= 5.0
     topics.use("congress-ai")
+
+
+def test_opus_price_is_pinned():
+    # Claude Opus 5.5 list price, $4 input / $20 output per million tokens (claude-api pricing table, 2026-11-03);
+    # PRICES holds USD per token. Every topic's model must have a price.
+    assert classify.PRICES["claude-opus-5-5"] == pytest.approx((4.00 / 1e6, 20.00 / 1e6))
+    assert {topics.get(s).MODEL for s in topics.MODULES} <= set(classify.PRICES)
