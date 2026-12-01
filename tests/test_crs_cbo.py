@@ -385,17 +385,12 @@ def test_other_cbo_title_shapes():
         "November 19, 2026")
 
 
-def test_a_short_listing_answer_is_made_up_by_asking_twice():
-    # 2026-12-01: Congress.gov gave 45 products in one run and 61 in another, minutes apart, with nothing marking the
-    # short answer. The listing is asked for twice and every product either answer names is kept.
-    full = [report("IF13349", "The Role of Circular Finance in Funding AI Investment", "2026-11-16"),
-            report("R49492", "A report the short answer left out", "2026-11-17")]
-    answers = [full[:1], full]
+def test_listing_sends_no_end_time():
+    # 2026-12-01: Congress.gov's toDateTime dropped 16 of 61 products whose updateDate was inside the window
+    seen = []
 
-    def get(url, params=None, key=None):
-        if key == "congress":
-            return {"CRSReports": answers.pop(0)}
-        raise RuntimeError("timeout")
-    items, info = crs.collect(WEEK, END, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), get)
-    assert [x["label"] for x in items] == ["IF13349", "R49492"]
-    assert info["listed"] == 2 and info["listed_each_call"] == [1, 2]
+    def get(url, params, key=None):
+        seen.append(params)
+        return {"CRSReports": [], "pagination": {}}
+    crs.listed(WEEK, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), get)
+    assert seen and "toDateTime" not in seen[0] and seen[0]["fromDateTime"] == "2026-11-15T05:00:00Z"   # a day early

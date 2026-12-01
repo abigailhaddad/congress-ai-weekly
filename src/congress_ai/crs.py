@@ -41,14 +41,20 @@ def publish_date(r: dict) -> dt.date | None:
 
 
 def listed(start: dt.date, as_of: dt.datetime, get=None) -> list[dict]:
-    """CRS products whose Congress.gov record changed between the week's start and as_of. The list is newest change
+    """CRS products whose Congress.gov record changed since the week's start (as_of is not sent; see below). The list is newest change
     first; paging stops at the first record older than the start, so it ends even if the date filter is ignored."""
     get = get or http.get
     f = "%Y-%m-%dT%H:%M:%SZ"
-    since = dt.datetime.combine(start, dt.time(), EASTERN).astimezone(dt.timezone.utc)
+    # A day early: this endpoint's times look like US Eastern labelled as UTC (2026-12-01: products shown as updated
+    # 11:54Z were left out by toDateTime 16:50Z and kept by 16:55Z), so the margin covers the offset. in_week decides
+    # the week from each product's publish date, so the extra day only adds rows that are then dropped.
+    since = dt.datetime.combine(start - dt.timedelta(days=1), dt.time(), EASTERN).astimezone(dt.timezone.utc)
     out, offset = [], 0
     while True:
-        d = get(f"{API}/crsreport", {"fromDateTime": since.strftime(f), "toDateTime": as_of.astimezone(dt.timezone.utc).strftime(f),
+        # No toDateTime (2026-12-01): with it, Congress.gov left out 16 of the 61 products changed since the week
+        # began (45 at toDateTime 16:50 UTC, 61 at 16:55 or with none). in_week keeps only products published in the
+        # week, so an open end changes nothing else.
+        d = get(f"{API}/crsreport", {"fromDateTime": since.strftime(f),
                                      "limit": 250, "offset": offset, "format": "json"}, key="congress")
         rows = d.get("CRSReports") or []
         out += rows
@@ -98,16 +104,9 @@ def collect(start: dt.date, end: dt.date, as_of: dt.datetime, get=None) -> tuple
     info = {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}
     try:
         rows = listed(start, as_of, get)
-        # 2026-12-01: Congress.gov answered the same listing with 45 products in one run and 61 in another minutes
-        # earlier (and 61 on every later check), with nothing marking the short answer. Asking twice and keeping every
-        # product either answer names makes a one-off short answer harmless.
-        again = listed(start, as_of, get)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - SystemExit is a missing key: the section is left out, the email goes on
         info["errors"].append(f"CRS list: {type(exc).__name__}: {exc}")
         return [], info
-    seen = {(r.get("id"), r.get("version"), r.get("updateDate")) for r in rows}
-    rows += [r for r in again if (r.get("id"), r.get("version"), r.get("updateDate")) not in seen]
-    info["listed_each_call"] = [len(seen), len(again)]
     week = in_week(rows, start, end)
     info.update(listed=len(rows), in_week=len(week))
     out = []
