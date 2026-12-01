@@ -118,6 +118,10 @@ def collect(monkeypatch, bills, texts, start, floor=(), topic="congress-transpar
     s(week.sources, "record_days", lambda a, b: [])
     s(week.cbo, "collect", lambda bills: {"feed_items": 0, "added_from_feed": 0, "errors": []})
     s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "errors": []}))
+    # the transparency topic also reads GAO and ethics: faked empty, so no test reads the live feeds (a GAO feed that
+    # no longer reaches the week is an error that holds the send)
+    s(week.gao, "collect", lambda start, end: ([], {"feed_items": 25, "in_week": 0, "protests": [], "major_rules": [], "errors": []}))
+    s(week.ethics, "collect", lambda start, end: ([], {"house": 0, "senate": 0, "folded": [], "no_text": [], "errors": []}))
     real = week.screen.screen_item
     s(week.screen, "screen_item", lambda x: screened.append(dict(x)) or real(x))
     topics.use(topic)

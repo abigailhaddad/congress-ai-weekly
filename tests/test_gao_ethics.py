@@ -7,11 +7,10 @@ tests/fixtures/gao_ethics/:
   (web.archive.org/web/20261115161846id_/https://www.gao.gov/rss/reportslegal.xml);
 - house_press_releases_feed_2026-11-30.xml, house_feed_2026-11-30.xml: ethics.house.gov/press-releases/feed/ and
   ethics.house.gov/feed/, 2026-11-30;
-- senate_letterstomembers_2026-11-30.html.gz: ethics.senate.gov/public/index.cfm/letterstomembers, 2026-11-30;
+- senate_feed_2026-12-01.xml: ethics.senate.gov/feed/ (page 1, the newest 10 posts), 2026-12-01;
 - senate_press_release_2024-08-21.pdf: the PDF the Senate committee's Aug 21, 2024 press release links to.
 """
 import datetime as dt
-import gzip
 import json
 import re
 from pathlib import Path
@@ -26,7 +25,7 @@ GAO_NOW = (FIX / "gao_reportslegal_2026-11-30.xml").read_text()
 GAO_NOV15 = (FIX / "gao_reportslegal_2026-11-15_wayback.xml").read_text()
 HOUSE_PR = (FIX / "house_press_releases_feed_2026-11-30.xml").read_text()
 HOUSE_POSTS = (FIX / "house_feed_2026-11-30.xml").read_text()
-SENATE_LETTERS = gzip.decompress((FIX / "senate_letterstomembers_2026-11-30.html.gz").read_bytes()).decode("utf-8")
+SENATE_FEED = (FIX / "senate_feed_2026-12-01.xml").read_text()
 SENATE_PDF = (FIX / "senate_press_release_2024-08-21.pdf").read_bytes()
 W9, W16, W23 = dt.date(2026, 11, 9), dt.date(2026, 11, 16), dt.date(2026, 11, 23)
 END = lambda d: d + dt.timedelta(days=6)  # noqa: E731
@@ -108,8 +107,10 @@ def house_get(pages=None):
     calls = []
 
     def get(url, params=None, **k):
-        if url.startswith(ethics.SENATE):
-            return "<html>no rows</html>"
+        if url == ethics.SENATE_FEED:
+            return SENATE_FEED                 # page 1 reaches back to Feb 2025: no page 2 for the weeks tested
+        if url.startswith("https://www.ethics.senate.gov/wp-content/uploads/"):
+            return SENATE_PDF
         n = (params or {}).get("paged", 1)
         calls.append((url, n))
         if n > len(pages[url]):
@@ -168,13 +169,26 @@ def test_a_house_page_all_in_the_week_reads_the_next_page():
 
 # ---------------------------------------------------------------- Senate Ethics
 
-def test_senate_list_rows_and_dates():
-    rows = ethics.parse_list(SENATE_LETTERS, "letterstomembers")
-    assert rows[0]["date"] == dt.date(2026, 11, 10)
-    assert rows[0]["title"] == "Senator James C. Justice – Public Letter of Admonition"
-    assert rows[0]["link"].endswith("letterstomembers?ID=F1922CED-6852-4147-8A53-B24FC0DC2584")
-    dates = [r["date"] for r in rows]
-    assert len(rows) == 12 and dates == sorted(dates, reverse=True)       # the whole list, newest first
+def test_senate_feed_posts_dates_categories_and_pdfs():
+    rows = ethics.parse_senate_feed(SENATE_FEED)
+    r = rows[0]
+    assert r["title"] == "Senator James C. Justice – Public Letter of Admonition" and r["date"] == dt.date(2026, 11, 10)
+    assert r["link"] == "https://www.ethics.senate.gov/2026/11/10/senator-james-c-justice-public-letter-of-admonition-c0dc2584/"
+    assert r["categories"] == ["Public Letters to Members"]
+    assert r["pdfs"] == ["https://www.ethics.senate.gov/wp-content/uploads/2026/11/15357116-fc28-41a1-954d-a6e52167d7b8-"
+                         "senator-james-c-justice-public-letter-of-admonition.pdf"]
+    # carried over from the old site at midnight UTC: the date written (the old list's 6/16/26), not Jun 15 in Washington
+    jun = [x for x in rows if x["title"] == "Dear Colleague – Guidance on Member Protection Funds"][0]
+    assert jun["date"] == dt.date(2026, 6, 16) and jun["categories"] == ["Dear Colleague Letters"]
+    assert len(rows) == 10 and all(x["pdfs"] for x in rows)
+    assert not [x for x in rows if "appeared first on" in x["text"]]
+
+
+def test_senate_day():
+    utc = dt.timezone.utc
+    assert ethics.senate_day(dt.datetime(2026, 6, 16, tzinfo=utc)) == dt.date(2026, 6, 16)
+    assert ethics.senate_day(dt.datetime(2026, 11, 10, 5, tzinfo=utc)) == dt.date(2026, 11, 10)
+    assert ethics.senate_day(dt.datetime(2026, 12, 3, 2, 30, tzinfo=utc)) == dt.date(2026, 12, 2)   # 9:30 pm Eastern
 
 
 def test_senate_pdf_text():
@@ -182,19 +196,30 @@ def test_senate_pdf_text():
     assert "STATEMENT OF THE SELECT COMMITTEE ON ETHICS" in t and "Menendez" in t
 
 
-def test_senate_letter_in_its_week_with_text_and_failures_logged():
-    def get(url, params=None, binary=False, **k):
-        if url.startswith(ethics.SENATE) and "ID=" in url:
-            return SENATE_PDF
-        if url == ethics.SENATE + "letterstomembers":
-            return SENATE_LETTERS
-        if url.startswith(ethics.SENATE):
-            raise RuntimeError("HTTP 503")
-        return house_get()(url, params)
-    items, info = ethics.collect(W9, END(W9), get)
+def test_senate_letter_in_its_week_with_text_and_its_post_as_link():
+    items, info = ethics.collect(W9, END(W9), house_get())
     s = [x for x in items if x["chamber"] == "senate"]
     assert [x["title"] for x in s] == ["Senator James C. Justice – Public Letter of Admonition"] and s[0]["has_text"]
-    assert len([e for e in info["errors"] if "503" in e]) == 2 and info["senate"] == 1
+    assert s[0]["url"].startswith("https://www.ethics.senate.gov/2026/11/10/") and "index.cfm" not in s[0]["url"]
+    assert info["errors"] == [] and info["senate"] == 1
+
+
+def test_senate_notices_are_counted_not_kept():
+    # Mar 2, 2026: two copies of a training-deadline notice ("Notices", "Featured"), never on the old three lists
+    w = dt.date(2026, 3, 2)
+    items, info = ethics.collect(w, END(w), house_get())
+    assert [x for x in items if x["chamber"] == "senate"] == [] and len(info["senate_other"]) == 2
+
+
+def test_a_failed_senate_feed_read_is_an_error():
+    hg = house_get()
+
+    def get(url, params=None, **k):
+        if url == ethics.SENATE_FEED:
+            raise RuntimeError("HTTP 503")
+        return hg(url, params, **k)
+    items, info = ethics.collect(W9, END(W9), get)
+    assert info["errors"] == ["ethics.senate.gov feed: RuntimeError: HTTP 503"] and info["senate"] == 0
 
 
 # ---------------------------------------------------------------- screen, prompt, email
@@ -335,14 +360,6 @@ W26 = dt.date(2026, 10, 26)   # a quiet week: no GAO decision (6 protests and a 
 
 
 def senate_ok(url, params=None, binary=False, **k):
-    """Every Senate list reads: the letters list as recorded, the other two as that page with its one 2026 row moved
-    to 2016 (dated rows, none in the weeks tested)."""
-    if url.startswith(ethics.SENATE) and "ID=" in url:
-        return SENATE_PDF
-    if url == ethics.SENATE + "letterstomembers":
-        return SENATE_LETTERS
-    if url.startswith(ethics.SENATE):
-        return SENATE_LETTERS.replace("11/10/26", "11/10/16")
     return house_get()(url, params)
 
 
@@ -374,14 +391,19 @@ def transparency_week(monkeypatch, start, gao_get, ethics_get):
 def test_gao_and_ethics_failures_hold_the_send(monkeypatch, capsys):
     def boom(*a, **k):
         raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403")
-    wk = transparency_week(monkeypatch, W16, boom, house_get())   # house_get: the Senate lists have no rows
+    hg = house_get()
+
+    def senate_down(url, params=None, **k):
+        if url == ethics.SENATE_FEED:
+            raise RuntimeError("HTTP 503")
+        return hg(url, params, **k)
+    wk = transparency_week(monkeypatch, W16, boom, senate_down)
     out = capsys.readouterr().out
     assert "::error::gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403" in out
-    assert "::error::ethics: ethics.senate.gov" in out
-    assert wk["gao"] == [] and wk["errors"][0] == ("gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml "
-                                                   "failed: HTTP 403")
-    assert [e for e in wk["errors"][1:] if not e.startswith("ethics: ethics.senate.gov")] == []
-    assert len(wk["errors"]) == 1 + len(ethics.SENATE_LISTS)
+    assert "::error::ethics: ethics.senate.gov feed: RuntimeError: HTTP 503" in out
+    assert wk["gao"] == [] and wk["errors"] == [
+        "gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403",
+        "ethics: ethics.senate.gov feed: RuntimeError: HTTP 503"]
 
 
 def test_a_quiet_gao_and_ethics_week_holds_nothing(monkeypatch, capsys):
@@ -408,7 +430,7 @@ def test_an_ethics_house_feed_read_max_pages_deep_holds(monkeypatch):
     hg = house_get(pages)
 
     def get(url, params=None, binary=False, **k):
-        return senate_ok(url, params, binary) if url.startswith(ethics.SENATE) else hg(url, params)
+        return senate_ok(url, params, binary) if url.startswith("https://www.ethics.senate.gov/") else hg(url, params)
     wk = transparency_week(monkeypatch, W9, fake(GAO_NOV15), get)
     assert [e for e in wk["errors"] if e.startswith("ethics: ethics.house.gov statement feed") and "pages read" in e]
 
@@ -447,11 +469,10 @@ def test_scheduled_send_of_a_quiet_week_fails_only_when_a_source_failed(monkeypa
         assert code == 0 and meta["fetch_errors"] == [] and (tmp_path / "log.csv").exists()
 
 
-def test_a_senate_letter_whose_text_cant_be_read_holds(monkeypatch):
-    # Dec 1, 2026: every ethics.senate.gov/public/index.cfm/...?ID= link on the Senate lists is a 404 (the site moved to
-    # WordPress), so the Nov 10 letter to Senator Justice can be screened on its title only
+def test_a_senate_letter_whose_pdf_cant_be_read_holds(monkeypatch):
+    # the Nov 10 letter to Senator Justice with its PDF a 404: screened on its title only, and the send is held
     def get(url, params=None, binary=False, **k):
-        if url.startswith(ethics.SENATE) and "ID=" in url:
+        if "/wp-content/uploads/" in url:
             raise http.NotFound("404 " + url)
         return senate_ok(url, params, binary)
     wk = transparency_week(monkeypatch, W9, fake(GAO_NOV15), get)
