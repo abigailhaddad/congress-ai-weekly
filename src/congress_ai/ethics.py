@@ -75,6 +75,9 @@ def house_posts(url: str, start: dt.date, get) -> list[dict]:
         out += rows
         if not rows or min((r["date"] for r in rows if r["date"]), default=start) < start:
             break
+    else:
+        # MAX_PAGES read and still no post before the week: the rest of the week is on pages not read
+        raise RuntimeError(f"{url}: {MAX_PAGES} pages read without reaching {start}; posts from the week may be missing")
     return out
 
 

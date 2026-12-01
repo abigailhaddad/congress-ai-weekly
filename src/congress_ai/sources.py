@@ -68,23 +68,39 @@ def bill_text(package_id: str) -> str:
     return strip_html(raw if isinstance(raw, str) else str(raw))
 
 
-def published_versions(start: dt.date, end: dt.date, congress: int) -> list[dict]:
-    """Bill text versions GovInfo lists as issued between start and end (inclusive)."""
-    out, mark = [], "*"
+def published(collection: str, start: dt.date, end: dt.date, **params) -> list[dict]:
+    """Every package in a GovInfo collection with dateIssued from start through end (inclusive), all pages.
+
+    GovInfo's /published/{start}/{end} leaves out packages issued on the end date (2026-12-01: /published/2026-11-27/
+    2026-11-27 lists nothing, 2026-11-27/2026-11-28 lists CREC-2026-11-27). So the request runs to the day after end
+    and dateIssued is checked here. Raises if the rows received fall short of the count GovInfo reports."""
+    from urllib.parse import unquote
+    out, mark, count = [], "*", None
     while mark:
-        d = http.get(f"{GOVINFO}/published/{start}/{end}",
-                     {"collection": "BILLS", "congress": congress, "pageSize": 1000, "offsetMark": mark}, key="govinfo")
-        for p in d.get("packages") or []:
-            m = PKG.match(p.get("packageId") or "")
-            if m:
-                out.append({"package_id": p["packageId"], "date_issued": p.get("dateIssued"),
-                            "title": p.get("title"), "key": bill_key(m.group(1), m.group(2), m.group(3)),
-                            "version": m.group(4)})
+        d = http.get(f"{GOVINFO}/published/{start}/{end + dt.timedelta(days=1)}",
+                     {"collection": collection, **params, "pageSize": 1000, "offsetMark": mark}, key="govinfo")
+        if count is None:
+            count = d.get("count")
+        out += d.get("packages") or []
         nxt = d.get("nextPage")
         mark = re.search(r"offsetMark=([^&]+)", nxt).group(1) if nxt else None
         if mark:
-            from urllib.parse import unquote
             mark = unquote(mark)
+    if not isinstance(count, int) or len(out) < count:
+        raise RuntimeError(f"GovInfo {collection} published {start}..{end}: received {len(out)} packages, "
+                           f"GovInfo reports {count}")
+    return [p for p in out if start <= dt.date.fromisoformat(str(p.get("dateIssued"))[:10]) <= end]
+
+
+def published_versions(start: dt.date, end: dt.date, congress: int) -> list[dict]:
+    """Bill text versions GovInfo lists as issued between start and end (inclusive)."""
+    out = []
+    for p in published("BILLS", start, end, congress=congress):
+        m = PKG.match(p.get("packageId") or "")
+        if m:
+            out.append({"package_id": p["packageId"], "date_issued": p.get("dateIssued"),
+                        "title": p.get("title"), "key": bill_key(m.group(1), m.group(2), m.group(3)),
+                        "version": m.group(4)})
     return out
 
 
@@ -110,10 +126,9 @@ NS = {"m": "http://www.loc.gov/mods/v3"}
 
 
 def record_days(start: dt.date, end: dt.date) -> list[dt.date]:
-    """Dates between start and end that have a daily Congressional Record package on GovInfo."""
-    d = http.get(f"{GOVINFO}/published/{start}/{end}", {"collection": "CREC", "pageSize": 100, "offsetMark": "*"},
-                 key="govinfo")
-    return sorted({dt.date.fromisoformat(p["dateIssued"]) for p in d.get("packages") or []
+    """Dates from start through end that have a daily Congressional Record package on GovInfo (a Sunday session's
+    too: CREC-2026-03-22 is the last day of the week of Mar 16)."""
+    return sorted({dt.date.fromisoformat(p["dateIssued"]) for p in published("CREC", start, end)
                    if re.fullmatch(r"CREC-\d{4}-\d{2}-\d{2}", p.get("packageId") or "")})
 
 

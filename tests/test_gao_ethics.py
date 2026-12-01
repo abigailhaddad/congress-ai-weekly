@@ -393,3 +393,14 @@ def test_a_gao_decisions_title_counts_toward_its_label_check():
             assert classify.check_labels([label], "In May the agency acted.", title, ctx)[0] == [label], (title, label)
     finally:
         topics.use("congress-ai")
+
+
+def test_a_house_feed_that_never_reaches_the_week_is_an_error_not_a_short_list():
+    # every page all inside the week: after MAX_PAGES the rest of the week is unread, so the feed is reported as failed
+    only_week = re.sub(r"<item>(?:(?!</item>).)*?Aug 2026(?:(?!</item>).)*?</item>", "", HOUSE_PR, flags=re.S)
+    pages = {ethics.HOUSE_FEEDS["statement"]: [only_week] * (ethics.MAX_PAGES + 2), ethics.HOUSE_FEEDS["post"]: [HOUSE_POSTS]}
+    get = house_get(pages)
+    items, info = ethics.collect(W9, END(dt.date(2026, 11, 23)), get)
+    assert len([c for c in get.calls if c[0] == ethics.HOUSE_FEEDS["statement"]]) == ethics.MAX_PAGES
+    assert any("statement feed" in e and "pages read without reaching" in e for e in info["errors"])
+    assert not [x for x in items if x["chamber"] == "house" and x["url"] in {r["link"] for r in ethics.parse_feed(only_week)}]
