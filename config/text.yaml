@@ -65,7 +65,9 @@ lines:
   cbo_introduced: "covering the bill as introduced on {when}"
   cbo_approved: approved                    # CBO's "As ordered reported by" / "As reported by" a committee
   cbo_passed: passed                        # CBO's "As passed by" a chamber
-  cbo_title: "titled “{title}”"            # not a version line (a letter): CBO's own title
+  # not a version line (a letter, 2026-12-01): never its quoted title; only what the title says, else the bare line
+  cbo_preliminary: CBO preliminary estimate # link text when the title says "Preliminary Estimate"
+  cbo_amendment: "of an amendment to the bill"   # the title says "an Amendment (in the Nature of a Substitute) to <this bill>"
   posted: "posted {date}"                   # a GAO decision or an ethics committee release: the day it was posted
   ethics_house: House Ethics                # link text for a House Committee on Ethics release
   ethics_senate: Senate Ethics              # link text for a Senate Select Committee on Ethics release

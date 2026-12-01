@@ -13,7 +13,8 @@ even if it is older (a bill that passed the Senate this week is scored by the es
 which version that was and when CBO published it); for a new or late-found bill, only an estimate published this week.
 
 What the email says (render.py): the CBO link, CBO's publish date and CBO's own line on what it scored ("As ordered
-reported by ..."), or, when that line is something else (a letter), the estimate's title. No cost figure: cbo.gov
+reported by ..."), or, when that line is something else (a letter), only what the estimate's title says in a few words
+("preliminary", "an amendment to the bill"), never the quoted title. No cost figure: cbo.gov
 answers scripts with a bot check (pages and PDFs, Nov 2026), so CBO's text can't be read and checked, and a number
 that can't be checked against CBO's text is not printed.
 

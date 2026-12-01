@@ -851,33 +851,51 @@ _CBO_VERSION = re.compile(r"^As (ordered reported|reported|passed) by (.+?) on (
 _CBO_INTRODUCED = re.compile(r"^As introduced on ([A-Z][a-z]+ \d{1,2}, \d{4})\.?$")
 
 
-# A CBO letter's title is quoted whole: cut at TITLE_MAX, "Preliminary Estimate of the Budgetary Effects of the
-# Bipartisan American Affordability and Jobs Act of 2026…" (Nov 16, 2026) ended mid-thought, and a cut title in
-# quotation marks reads as CBO's own. The full title there is 192 characters.
-CBO_TITLE_MAX = 300
+# A CBO estimate whose line is not a version line (a letter) is not named by its quoted title (2026-12-01: "titled
+# “Preliminary Estimate of the Budgetary Effects of the Bipartisan American Affordability and Jobs Act of 2026, an
+# Amendment in the Nature of a Substitute to H.R. 2347, the Survivor Justice Tax Prevention Act”" was most of the email's
+# line). Only what the title itself says is kept: "Preliminary Estimate" -> the link reads "CBO preliminary estimate";
+# "an Amendment in the Nature of a Substitute to H.R. 2347" (or "Amendment ... to") naming this bill -> "of an amendment
+# to the bill". Any other title: the bare line, link, bill and date.
+_CBO_PRELIMINARY = re.compile(r"\bpreliminary estimate\b", re.I)
+_CBO_AMENDMENT = re.compile(r"(?i:\bamendment\b(?:\s+in\s+the\s+nature\s+of\s+a\s+substitute)?\s+to\s+)"
+                            r"(?P<bill>" + cbo.BILL.pattern + r")")      # the bill number in capitals, as cbo.BILL
 
 
-def cbo_what(e: dict) -> str:
-    """What the estimate covers, in plain words built from CBO's own line: 'As ordered reported by the House Committee
-    on X on March 18, 2026' -> 'covering the version the House Committee on X approved on March 18, 2026'. A line in
-    another form is kept in CBO's words; a letter is named by its title."""
+def cbo_parts(e: dict, bill: str = "") -> tuple[str, str]:
+    """(link text, what the estimate covers) in plain words built from CBO's own line: 'As ordered reported by the
+    House Committee on X on March 18, 2026' -> 'covering the version the House Committee on X approved on March 18,
+    2026'. A line in another 'As ...' form is kept in CBO's words. A letter (no version line) is never quoted: its title
+    gives at most 'preliminary' (link text) and 'of an amendment to the bill' (when the amendment is to ``bill``)."""
     what = " ".join(cbo.about(e).split())
     m = _CBO_VERSION.match(what)
     if m:
-        return LINES["cbo_version"].format(who=m.group(2), verb=LINES["cbo_passed"] if m.group(1) == "passed" else LINES["cbo_approved"], when=m.group(3))
+        return LINES["cbo"], LINES["cbo_version"].format(
+            who=m.group(2), verb=LINES["cbo_passed"] if m.group(1) == "passed" else LINES["cbo_approved"], when=m.group(3))
     m = _CBO_INTRODUCED.match(what)
     if m:
-        return LINES["cbo_introduced"].format(when=m.group(1))
+        return LINES["cbo"], LINES["cbo_introduced"].format(when=m.group(1))
     if cbo.is_version_line(what):
-        return what[0].lower() + what[1:]
-    return LINES["cbo_title"].format(title=truncate(what, CBO_TITLE_MAX)) if what else ""
+        return LINES["cbo"], what[0].lower() + what[1:]
+    text = LINES["cbo_preliminary"] if _CBO_PRELIMINARY.search(what) else LINES["cbo"]
+    am = _CBO_AMENDMENT.search(what)
+    to_this = bool(am and bill and cbo.named_bills(am.group("bill")) == {cbo.bill_token(bill)})
+    return text, LINES["cbo_amendment"] if to_this else ""
+
+
+def cbo_what(e: dict, bill: str = "") -> str:
+    """What the estimate covers (cbo_parts), or "" for the bare line."""
+    return cbo_parts(e, bill)[1]
 
 
 def cbo_line(e: dict, year: int, bill: str) -> str:
     """'[CBO cost estimate](...) for H.R. 7934, published May 19, covering the version the House Committee on ...
-    approved on March 18, 2026': whose estimate, when, and what it scored. No cost figure (cbo.py says why)."""
+    approved on March 18, 2026': whose estimate, when, and what it scored. A letter: '[CBO preliminary estimate](...)
+    for H.R. 2347, published Nov 13, of an amendment to the bill', or the bare '[CBO cost estimate](...) for H.R. X,
+    published DATE'. No cost figure (cbo.py says why)."""
+    text, what = cbo_parts(e, bill)
     return esc(LINES["cbo_line"].format(link="\0LINK\0", bill=bill, date=short_date(cbo.day(e), year),
-                                        what=cbo_what(e)).rstrip(", ")).replace("\0LINK\0", link(LINES["cbo"], e["url"]))
+                                        what=what).rstrip(", ")).replace("\0LINK\0", link(text, e["url"]))
 
 
 def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:

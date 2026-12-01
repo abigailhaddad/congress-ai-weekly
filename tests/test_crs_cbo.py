@@ -242,9 +242,11 @@ def test_cbo_line_sits_under_the_bill_with_cbos_own_words():
     s4448 = ("[CBO cost estimate](https://www.cbo.gov/publication/62861) for S. 4448, published Oct 16, covering the "
              "version the Senate Committee on Commerce, Science, and Transportation approved on July 22, 2026")
     assert s4448 in body                                                   # CBO's version line is never cut
-    hr = re.search(r"\[CBO cost estimate\]\(https://www.cbo.gov/publication/62908\) for H\.R\. 2347, published Nov 13, "
-                   r"titled “(.+)”", body)
-    assert hr and hr.group(1).startswith("Preliminary Estimate of the Budgetary Effects")   # a letter: its title
+    # a letter (2026-12-01): never its quoted title; "Preliminary" and "an Amendment ... to H.R. 2347" from the title
+    hr = ("[CBO preliminary estimate](https://www.cbo.gov/publication/62908) for H.R. 2347, published Nov 13, of an "
+          "amendment to the bill")
+    assert re.search(re.escape(hr) + r"(?:  )?\n", body)
+    assert "titled" not in body and "Survivor Justice" not in body
     assert "62383" not in body                                             # only the newest estimate
     assert not re.search(r"\$\s?\d", body)                                 # no cost figure: CBO's text can't be read
     assert s4448 in render.full_list(WEEK, wk)
@@ -254,7 +256,8 @@ def test_links_stay_short_identifiers():
     wk = week(bills=[moved_bill("119-s-4448", "S. 4448", 4448)],
               crs=[crs_item(summary="Explains how circular financing among AI companies funds data centers.")])
     texts = re.findall(r"\[([^\]]+)\]\(", render.body(WEEK, wk))
-    assert texts and all(re.fullmatch(r"S\. \d+|IF\d+|CBO cost estimate|How this is made|Code", t) for t in texts), texts
+    assert texts and all(re.fullmatch(r"S\. \d+|IF\d+|CBO (?:cost|preliminary) estimate|How this is made|Code", t)
+                         for t in texts), texts
 
 
 def test_crs_problems_never_hold_the_send(monkeypatch):
@@ -335,9 +338,44 @@ def test_cbo_versions_in_plain_words():
     assert r.cbo_what(e("As enacted in Public Law 119-60")) == "as enacted in Public Law 119-60"   # other forms: CBO's words
 
 
-def test_a_cbo_letter_title_is_quoted_whole():
+LETTER = ("Preliminary Estimate of the Budgetary Effects of the Bipartisan American Affordability and Jobs Act of 2026, "
+          "an Amendment in the Nature of a Substitute to H.R. 2347, the Survivor Justice Tax Prevention Act")
+
+
+def _line(title, bill="H.R. 2347", description="Letter to the Honorable Ron Johnson and the Honorable Jeff Merkley"):
     from congress_ai import render as r
-    t = ("Preliminary Estimate of the Budgetary Effects of the Bipartisan American Affordability and Jobs Act of 2026, "
-         "an Amendment in the Nature of a Substitute to H.R. 2347, the Survivor Justice Tax Prevention Act")
-    w = r.cbo_what({"description": t, "title": t})
-    assert w == f"titled “{t}”" and "…" not in w
+    return r.cbo_line({"title": title, "description": description, "url": "https://www.cbo.gov/publication/62908",
+                       "pubDate": "2026-11-13T14:40:00Z"}, 2026, bill)
+
+
+def test_a_cbo_letter_is_named_by_what_its_title_says_never_by_the_quoted_title():
+    """2026-12-01: the Nov 13 letter on H.R. 2347 (Congress.gov's cboCostEstimates, its line 'Letter to ...') had its
+    whole 192-character title quoted. Now: 'preliminary' and 'an amendment to the bill', each in the title; no
+    'Senate' (the title does not say whose amendment)."""
+    assert _line(LETTER) == ("[CBO preliminary estimate](https://www.cbo.gov/publication/62908) for H.R. 2347, "
+                             "published Nov 13, of an amendment to the bill")
+    assert "Senate" not in _line(LETTER)
+
+
+def test_other_cbo_title_shapes():
+    base = "https://www.cbo.gov/publication/62908"
+    # an amendment, not called preliminary
+    assert _line("Estimated Budgetary Effects of an Amendment in the Nature of a Substitute to H.R. 2347") == (
+        f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13, of an amendment to the bill")
+    # preliminary, no amendment
+    assert _line("Preliminary Estimate of the Budgetary Effects of H.R. 2347") == (
+        f"[CBO preliminary estimate]({base}) for H.R. 2347, published Nov 13")
+    # an amendment to another bill: not "to the bill"
+    assert _line("Estimate of an Amendment in the Nature of a Substitute to S. 12", bill="H.R. 2347") == (
+        f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13")
+    # anything else: the bare line, never a quoted title
+    for t in ("CBO's Estimates of the Budgetary Effects of Increasing Funding for the Health Care Fraud and Abuse "
+              "Control Account", "H.R. 2347, Survivor Justice Tax Prevention Act", ""):
+        assert _line(t) == f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13", t
+    # lower-case "s 12" in prose is not a bill number
+    assert _line("Estimate of an amendment to sections 12 and 13") == (
+        f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13")
+    # a version line still wins over the title
+    assert _line(LETTER, description="As passed by the Senate on November 19, 2026") == (
+        f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13, covering the version the Senate passed on "
+        "November 19, 2026")
