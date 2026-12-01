@@ -72,3 +72,9 @@ def test_edition_identity_does_not_depend_on_the_subject():
 
 def test_subject_call_has_a_reserve_inside_the_cap():
     assert 0 < run.SUBJECT_RESERVE_USD <= 0.05
+
+
+def test_fallback_has_no_ellipsis_and_ends_cleanly():
+    s, how = render.subject(START, week(), use_model=False)
+    assert s == "AI news in Congress: H.R. 3741 was approved by Senate Commerce with changes"
+    assert how["how"] == "fallback: the top item's own words" and "…" not in s
