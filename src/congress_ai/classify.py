@@ -109,6 +109,9 @@ def item_prompt(item: dict) -> str:
     lines = [f'<item id="{item["id"]}">', f"{head_}: {item.get('title') or ''}"]
     if item.get("several_speakers"):
         lines.append(active().SEVERAL_SPEAKERS_NOTE)    # run.mark_several_speakers
+    if item.get("renamed_on_floor"):
+        lines.append("Only this title, from the House floor schedule, is known: the bill number is being used for new "
+                     "text that is not given here. Judge from the title alone.")
     if item["kind"] == "meeting" and item.get("committees"):
         lines.append("Committee: " + "; ".join(item["committees"]))
     for i, p in enumerate(item.get("passages") or [], 1):

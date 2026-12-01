@@ -781,7 +781,9 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
     # a speech shows the heading only when it describes the speech
     shown = bool(am) or (not GENERIC_TITLE.match(title) and (not is_speech(s) or title_describes(s, bill_titles)))
     head = f": {esc(truncate(title))}" if shown else ""
-    return (f"{who}{LINES['floor'].format(chamber=esc(where))}, {short_date(s['date'], year)}{head} "
+    # Extensions of Remarks are printed, not spoken: "Extensions of Remarks floor" (Nov 24, 2026) said otherwise
+    place = LINES["extensions"] if s.get("chamber") == "EXTENSIONS" else LINES["floor"].format(chamber=esc(where))
+    return (f"{who}{place}, {short_date(s['date'], year)}{head} "
             f"({link(LINES['record_link'], s['url'])})")
 
 
@@ -934,6 +936,11 @@ def coming_up(wk: dict, shown: set | None = None) -> list[dict]:
         v = x.get("verdict") or {}
         if v.get("status") != "kept" or v.get("centrality") not in ("main subject", "substantial part"):
             continue
+        if x.get("renamed_on_floor"):
+            # judged on the floor title alone (week.collect_upcoming): no description, quote or labels to check;
+            # shown as the title with no description (upcoming.coming_up_block)
+            ok.append(x)
+            continue
         if not v.get("summary") or not v.get("topics") or v.get("quote_from") not in (None, "claude"):
             continue
         if list_only_rule(x):
@@ -1050,9 +1057,13 @@ def full_list(start: dt.date, wk: dict) -> str:
         in_email = {x["id"] for x in email_plan(wk)["coming_up"]}
         out += upcoming.record_header(wk.get("as_of"), wk.get("upcoming_rechecked_at"))
         for x in up:
+            renamed = x.get("renamed_on_floor")
             out.append(upcoming.record_line(x, x["id"] in in_email,
                                             f"*{esc(x['verdict'].get('centrality') or '')}*"
-                                            + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") else "")
+                                            + (" · " + esc(F["renamed_on_floor"].format(floor=x.get("title") or "",
+                                                                                      congress=x.get("congress_gov_title") or ""))
+                                               if renamed else "")
+                                            + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") and not renamed else "")
                                             + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""),
                                             in_scope_except()))
     if unrev:

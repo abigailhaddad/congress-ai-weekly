@@ -12,7 +12,7 @@ import re
 import sys
 from zoneinfo import ZoneInfo
 
-from congress_common import upcoming
+from congress_common import actions, upcoming
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
 from . import cbo, crs, ethics, gao, screen, sources
@@ -55,6 +55,15 @@ def dedupe_actions(actions: list[dict]) -> list[dict]:
     return out
 
 
+def shows(a: dict, key: str) -> bool:
+    """True when the email can say something about this action (render.plain_action): a plain-English line, or the
+    raw text of an action no rule covers. Bookkeeping that is never shown (congress_common.actions.dropped: a motion
+    to reconsider, "Held at the desk", a markup session with no vote) does not make a bill one that "moved": as a
+    week's only action it listed the bill with nothing under it."""
+    t = key.split("-")[1] if key.count("-") == 2 else ""
+    return bool(actions.plain(a, t)) or (not actions.dropped(a) and bool(actions.raw_line(a)))
+
+
 def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_run: bool,
                   errors: list, excluded: dict) -> bool:
     """Adds sponsor, dates, actions, section and links to a bill item. False if it has no place in the email."""
@@ -77,7 +86,7 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
                              "text": (d.get("latestAction") or {}).get("text")}
     if _in(item["introduced"], start, end):
         item["section"] = "new"
-    elif item["week_actions"]:
+    elif any(shows(a, k) for a in item["week_actions"]):
         item["section"] = "moved"
     elif k not in state.setdefault("reported", {}) and item.get("text_issued") and not first_run:
         item["section"] = "late"
@@ -114,6 +123,12 @@ def amendment_fields(g: dict) -> dict:
     return {"amendments_in": nums, **({"amendment": info} if info else {})}
 
 
+def congress_titles(key: str) -> list[str]:
+    """Every title Congress.gov lists for the bill (congress_common.congress.bill_titles)."""
+    from congress_common import congress as cc
+    return cc.bill_titles(key)
+
+
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
                      errors: list, excluded: dict) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
@@ -130,25 +145,43 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
             out.append(item)
     for f in upcoming.floor_entries(as_of, congress, errors):
         try:
-            pkg = sources.latest_text_package(f["key"])
-            text = sources.bill_text(pkg) if pkg else ""
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"text {f['key']}: {exc}")
-            text = ""
-        item = screen.screen_item({"id": f"floor-{f['key']}", "kind": "bill", "title": f["floor_text"],
-                                   "source": f["floor_text"] + "\n\n" + text, "has_text": bool(text)})
-        if item is None:
-            continue
-        try:
             d = sources.bill_detail(f["key"])
+            titles = [d.get("title")] + congress_titles(f["key"])
         except Exception as exc:  # noqa: BLE001
             errors.append(f"bill {f['key']}: {exc}")
             continue
-        item.update({"title": d.get("title") or f["floor_text"], "label": sources.bill_label(f["key"]),
+        floor_title = f.get("floor_title") or f["floor_text"]
+        renamed = upcoming.renamed_on_floor(floor_title, titles)
+        if renamed:
+            # a vehicle: the floor schedule's title is not one Congress.gov lists for the bill (H.R. 185, Nov 30, 2026:
+            # "Epstein Files Transparency Act II" in place of the "Responsible Legislating Act"). The stored text is
+            # not what the House votes on, so the item is screened and judged on the floor title alone and shown
+            # under that title with no description (render.coming_up, upcoming.coming_up_block).
+            text = ""
+        else:
+            try:
+                pkg = sources.latest_text_package(f["key"])
+                text = sources.bill_text(pkg) if pkg else ""
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"text {f['key']}: {exc}")
+                text = ""
+            if upcoming.text_lacks_floor_title(floor_title, text):
+                # Congress.gov may list the new title before the passed text reaches GovInfo: the stored text is
+                # still the old bill (upcoming.text_lacks_floor_title)
+                renamed, text = True, ""
+        item = screen.screen_item({"id": f"floor-{f['key']}", "kind": "bill", "title": floor_title if renamed else f["floor_text"],
+                                   "source": (floor_title if renamed else f["floor_text"] + "\n\n" + text),
+                                   "has_text": bool(text)})
+        if item is None:
+            continue
+        item.update({"title": floor_title if renamed else (d.get("title") or f["floor_text"]),
+                     "label": sources.bill_label(f["key"]),
                      "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
                      "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
                      "floor_week": f["week"], "senate_changes": f.get("senate_changes", False), "upcoming": True,
                      "week_actions": []})
+        if renamed:
+            item.update({"renamed_on_floor": True, "congress_gov_title": d.get("title"), "floor_files": f.get("files", [])})
         out.append(item)
     log(f"coming up: {len(out)} items pass the screen (meetings and House floor)")
     return out

@@ -48,6 +48,7 @@ lines:
   printed_in_record: " (printed in the Record)"
   several_speakers: Several members         # a Record section whose line draws on more than one member's remarks
   floor: "{chamber} floor"
+  extensions: Extensions of Remarks         # remarks printed in the Record's Extensions section, never given on the floor
   record_link: Congressional Record
   amendment: "{chamber} Amendment {number}"
   amendments: Amendments
@@ -81,3 +82,5 @@ full_list:
   outside_search: " · *found outside the usual search*"
   unreviewed: "## Passed the keyword screen, not reviewed"
   item: item                                # link text for an item with no label
+  # a bill the floor schedule names by a title Congress.gov doesn't list (week.collect_upcoming): judged on that title alone
+  renamed_on_floor: "on the floor schedule as “{floor}”; Congress.gov's title: “{congress}”; judged on the floor title alone, not described"

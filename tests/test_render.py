@@ -137,7 +137,7 @@ def test_actions_in_plain_english():
     assert p("Ordered to be Reported by Unanimous Consent.", committee="Natural Resources Committee", committee_code="hsii00") == \
         "Approved by House Natural Resources"
     assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote"
-    assert p("Message on Senate action sent to the House.") is None
+    assert p("Message on Senate action sent to the House.") == "Senate formally notified the House of its action on the bill"
     assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
     assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action"
 
@@ -293,6 +293,9 @@ def test_record_heading_shown_only_when_it_describes_the_speech():
     assert ": Bipartisan American Affordability and Jobs Act of 2026 (" in line(lee, baaja)
     assert "Bipartisan" not in line(lee_cont, baaja)              # 'continued': the debate under it ranges widely
     assert line(meetings).startswith("Senate floor, Nov 20: Senate committee meetings (")   # no speaker: its own heading
+    # Extensions of Remarks are printed, not given on the floor ("Extensions of Remarks floor", Nov 24, 2026)
+    ext = {**ricketts, "chamber": "EXTENSIONS", "speaker": {"label": "Rep. Jodey C. Arrington (R-TX)", "inserted": True}}
+    assert line(ext).startswith("Rep. Jodey C. Arrington (R-TX) (printed in the Record), Extensions of Remarks, Nov 20 (")
     # the email and the full list both follow the rule
     b = bill(2347, title=baaja[0])
     wk = {"bills": [b], "meetings": [], "record": [whitehouse, lee]}
@@ -624,6 +627,38 @@ def test_coming_up_floor_bill_already_shown_above_keeps_its_line_without_the_des
     cu = render.body(START, wk).split("## Coming up")[1].split("Written with Claude")[0]
     assert cu.strip() == "- Week of Nov 30 · House floor · [S. 3741](https://www.congress.gov/bill/119th-congress/senate-bill/3741) Workers Act"
     wk["upcoming"][0]["bill_key"] = "119-s-1"       # not above: its own verdict decides, as before
+    assert "Coming up" not in render.body(START, wk)
+
+
+def test_a_moved_bill_whose_only_action_is_the_senate_message_gets_a_line():
+    # H.R. 2347, week of Nov 23, 2026: its only action was "Message on Senate action sent to the House." (Nov 24), and the
+    # AI, permitting and nuclear emails listed it under Bills that moved with no line under it
+    b = bill(2347, actions=[{"date": "2026-11-24", "text": "Message on Senate action sent to the House."}], title="Jobs Act")
+    body = render.body(START, {"bills": [b], "meetings": [], "record": []})
+    assert "Nov 24: Senate formally notified the House of its action on the bill" in body
+    # with a real action the same week, the message is left out
+    b = bill(2347, actions=PASSED + [{"date": "2026-11-20", "text": "Message on Senate action sent to the House."}])
+    assert [render.plain_action(a) for a in render.top_actions(b)] == [
+        "Senate voted 65–31 to end debate", "Passed the Senate with changes, 62–33"]
+
+
+def test_a_bill_renamed_on_the_floor_has_its_floor_title_and_no_description():
+    # H.R. 185, week of Nov 30, 2026: on the House schedule as "Epstein Files Transparency Act II, as amended"; on
+    # Congress.gov it is still McGovern's 2025 "Responsible Legislating Act", whose text the emails described.
+    # Judged on the floor title alone (week.collect_upcoming), it is kept without a summary, quote or label.
+    x = upcoming_floor(185)
+    x.update({"id": "floor-119-hr-185", "bill_key": "119-hr-185", "label": "H.R. 185", "title": "Epstein Files Transparency Act II",
+              "url": "https://www.congress.gov/bill/119th-congress/house-bill/185", "renamed_on_floor": True,
+              "congress_gov_title": "Responsible Legislating Act"})
+    x["verdict"].update({"summary": "Amends the House Code of Official Conduct to bar disclosing whistleblowers' identities.",
+                         "topics": [], "quote_from": "screen"})
+    wk = {**week(), "upcoming": [x], "as_of": AS_OF}
+    cu = render.body(START, wk).split("## Coming up")[1].split("Written with Claude")[0]
+    assert cu.strip() == ("- Week of Nov 30 · House floor · [H.R. 185](https://www.congress.gov/bill/119th-congress/house-bill/185) "
+                          "Epstein Files Transparency Act II")
+    full = render.full_list(START, wk).split("## Coming up")[1]
+    assert "Congress.gov's title: “Responsible Legislating Act”" in full and "Code of Official Conduct" not in full
+    x["verdict"]["centrality"] = "passing mention"
     assert "Coming up" not in render.body(START, wk)
 
 
