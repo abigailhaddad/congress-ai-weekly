@@ -383,3 +383,19 @@ def test_other_cbo_title_shapes():
     assert _line(LETTER, description="As passed by the Senate on November 19, 2026") == (
         f"[CBO cost estimate]({base}) for H.R. 2347, published Nov 13, covering the version the Senate passed on "
         "November 19, 2026")
+
+
+def test_a_short_listing_answer_is_made_up_by_asking_twice():
+    # 2026-12-01: Congress.gov gave 45 products in one run and 61 in another, minutes apart, with nothing marking the
+    # short answer. The listing is asked for twice and every product either answer names is kept.
+    full = [report("IF13349", "The Role of Circular Finance in Funding AI Investment", "2026-11-16"),
+            report("R49492", "A report the short answer left out", "2026-11-17")]
+    answers = [full[:1], full]
+
+    def get(url, params=None, key=None):
+        if key == "congress":
+            return {"CRSReports": answers.pop(0)}
+        raise RuntimeError("timeout")
+    items, info = crs.collect(WEEK, END, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), get)
+    assert [x["label"] for x in items] == ["IF13349", "R49492"]
+    assert info["listed"] == 2 and info["listed_each_call"] == [1, 2]

@@ -98,9 +98,16 @@ def collect(start: dt.date, end: dt.date, as_of: dt.datetime, get=None) -> tuple
     info = {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}
     try:
         rows = listed(start, as_of, get)
+        # 2026-12-01: Congress.gov answered the same listing with 45 products in one run and 61 in another minutes
+        # earlier (and 61 on every later check), with nothing marking the short answer. Asking twice and keeping every
+        # product either answer names makes a one-off short answer harmless.
+        again = listed(start, as_of, get)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - SystemExit is a missing key: the section is left out, the email goes on
         info["errors"].append(f"CRS list: {type(exc).__name__}: {exc}")
         return [], info
+    seen = {(r.get("id"), r.get("version"), r.get("updateDate")) for r in rows}
+    rows += [r for r in again if (r.get("id"), r.get("version"), r.get("updateDate")) not in seen]
+    info["listed_each_call"] = [len(seen), len(again)]
     week = in_week(rows, start, end)
     info.update(listed=len(rows), in_week=len(week))
     out = []
