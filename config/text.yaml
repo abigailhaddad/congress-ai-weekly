@@ -38,6 +38,11 @@ lead:
   saw_action: saw action
   was: "was "                               # before an action such as "approved by Senate Commerce"
   saw_action_colon: "saw action: "
+  # a bill in the email that leads because it is on the House floor schedule (render.floor_lead), when nothing from
+  # the week can lead. The schedule lists it under "Items that may be considered"; "a vote on the Senate's changes"
+  # is Coming up's wording for its "Senate amendment to H.R. 2347" (congress-common upcoming.senate_changes).
+  floor_senate_changes: "Coming up: the House floor schedule for the week of {date} lists a vote on the Senate's changes to {name}. {summary}"
+  floor_bill: "Coming up: the House floor schedule for the week of {date} lists {name}. {summary}"
 
 # Item lines.
 lines:

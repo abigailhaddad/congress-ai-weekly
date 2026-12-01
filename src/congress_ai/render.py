@@ -22,6 +22,8 @@ Readability rules (from Abigail's review of the first test copies):
 - a topic may send some substantial parts to the full list only (list_only: transparency's FOIA exemptions written
   into bills about something else);
 - a topic may let only main-subject items lead and fall back to a floor item or CRS report (lead_fallback);
+- when nothing from the week can lead, a bill already in the email that is on the House floor schedule leads, its
+  line saying so in the schedule's words, with its own checked description (floor_lead);
 - GAO legal decisions and ethics committee releases (for the topics that read them) get their own sections under the
   same rules (docs_shown): the B-number or the committee is the link text.
 """
@@ -512,16 +514,18 @@ def action_phrase(b: dict) -> str:
     return L["saw_action"]
 
 
-def can_lead(x: dict) -> bool:
+def can_lead(x: dict, on_floor: bool = False) -> bool:
     """The lead is the most significant item whose main subject is in scope (or, for hiring, a substantial
     part whose first label is in LEAD_SUBSTANTIAL_LABELS) and whose week had real news: a floor or committee
-    action, a hearing, or a new bill. Being received in the Senate or placed on a calendar is not news."""
+    action, a hearing, or a new bill. Being received in the Senate or placed on a calendar is not news.
+    on_floor: the bill is on the House floor schedule (floor_lead), which is the news, so its week's action is not
+    weighed; every other rule holds."""
     if x.get("explored_in_email") or x["kind"] == "record":
         return False
     ts = x["verdict"]["topics"]
     if active().LEAD_LABELS is not None and not (ts and ts[0] in active().LEAD_LABELS):
         return False
-    if x["kind"] == "bill" and x.get("section") != "new" and bill_rank(x) < 50:
+    if x["kind"] == "bill" and x.get("section") != "new" and bill_rank(x) < 50 and not on_floor:
         return False
     if not x["verdict"].get("summary"):
         return False                                    # the lead must say what the item does
@@ -540,10 +544,27 @@ def can_lead_fallback(x: dict) -> bool:
     return active().LEAD_LABELS is None or bool(ts and ts[0] in active().LEAD_LABELS)
 
 
-def lead_item(featured: list[dict], crs: list[dict] = ()) -> dict | None:
+def floor_lead(featured: list[dict], floor: list[dict] = ()) -> tuple[dict, dict] | None:
+    """(bill, its House floor schedule entry) for the last-resort lead, or None. A bill the email already shows in a
+    section (featured) whose House floor schedule entry is in Coming up (floor: the week's upcoming floor items),
+    and that would lead on its own verdict (can_lead with on_floor: lead labels, centrality, a checked
+    description); the strongest by lead_key. A bill renamed on the floor is never one: its stored description is not
+    what the House votes on. 2026-12-01: permitting and nuclear had no top item although H.R. 2347, in both
+    emails, was on the House schedule for the week of Nov 30 for a vote on the Senate's changes."""
+    on_sched = {}
+    for f in floor:
+        if f.get("floor_week") and f.get("bill_key") and not f.get("renamed_on_floor"):
+            on_sched.setdefault(f["bill_key"], f)
+    bills = [b for b in featured if b["kind"] == "bill" and b["id"] in on_sched and can_lead(b, on_floor=True)]
+    b = next(iter(sorted(bills, key=lead_key)), None)
+    return (b, on_sched[b["id"]]) if b is not None else None
+
+
+def lead_item(featured: list[dict], crs: list[dict] = (), floor: list[dict] = ()) -> dict | None:
     """The item the opening line is about (see can_lead), or None. When no bill or meeting can lead, a topic with
     lead_fallback (config/<slug>.yaml) tries those kinds in its order: "record" (the strongest floor item in the
-    sections' own order) and "crs" (the strongest CRS report shown)."""
+    sections' own order) and "crs" (the strongest CRS report shown). When nothing from the week can lead, a bill in
+    the email that is on the House floor schedule (floor_lead) leads, its line saying so."""
     x = next((x for x in sorted(featured, key=lead_key) if can_lead(x)), None)
     if x is not None:
         return x
@@ -552,7 +573,8 @@ def lead_item(featured: list[dict], crs: list[dict] = ()) -> dict | None:
         x = next((y for y in sorted(pools[kind], key=order_key) if can_lead_fallback(y)), None)
         if x is not None:
             return x
-    return None
+    fl = floor_lead(featured, floor)
+    return fl[0] if fl else None
 
 
 def _action_clause(p: str) -> str:
@@ -565,13 +587,25 @@ def _action_clause(p: str) -> str:
     return L["saw_action_colon"] + lower_first(p)
 
 
-def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bills_by_label: dict | None = None) -> str:
+def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bills_by_label: dict | None = None,
+         floor: list[dict] = ()) -> str:
     """The opening line, written by code: the most significant item, with its link, sponsor, plain-English action
     and description. That item does not appear again in the sections below. A floor item or CRS report that leads
-    (lead_fallback) is shown as its own section would show it, line and description."""
-    x = lead_item(featured, crs)
+    (lead_fallback) is shown as its own section would show it, line and description. A bill that leads because it
+    is on the House floor schedule (floor_lead) is introduced by the schedule entry, in Coming up's words, then its
+    description as the email shows it."""
+    x = lead_item(featured, crs, floor)
     if x is None:
         return ""
+    fl = floor_lead(featured, floor)
+    if fl and fl[0] is x and not can_lead(x):
+        f = fl[1]
+        st = short_title(x)
+        who = L["sponsor"].format(sponsor=esc(x["sponsor"])) if x.get("sponsor") else ""
+        name = link(x["label"], x["url"]) + (f", {esc(st)}{who}" if st else who)
+        w = dt.date.fromisoformat(f["floor_week"])
+        return L["floor_senate_changes" if f.get("senate_changes") else "floor_bill"].format(
+            date=f"{w:%b} {w.day}", name=name, summary=esc(x["verdict"]["summary"]))
     if x["kind"] == "crs":
         return crs_block(x, year)[0][2:]
     if x["kind"] == "record":
@@ -985,6 +1019,13 @@ def _bills_by_label(wk: dict) -> dict:
             and b["verdict"].get("centrality") in ("main subject", "substantial part")}
 
 
+def floor_items(wk: dict) -> list[dict]:
+    """The House floor schedule entries the email's Coming up would show for a bill in it (coming_up, every bill
+    shown: a floor bill already in the email gets its line whatever its own verdict): floor_lead's candidates."""
+    featured, _, _ = select(wk)
+    return [x for x in coming_up(wk, {x.get("bill_key") or x["id"] for x in featured}) if x.get("floor_week")]
+
+
 def email_plan(wk: dict) -> dict:
     """What the email shows, in its order: the lead, each section's items, CRS reports and Coming up, with each
     meeting's nominee_view applied in that order (a nominee is named on the first line that lists them). The email
@@ -992,7 +1033,7 @@ def email_plan(wk: dict) -> dict:
     featured, _, _ = select(wk)
     bl = _bills_by_label(wk)
     crs_xs = crs_shown(wk)
-    top = lead_item(featured, crs_xs)
+    top = lead_item(featured, crs_xs, floor_items(wk))
     seen, skip = set(), {}
     if top is not None and top["kind"] == "meeting":
         seen |= names_in(top, meeting_desc(top))
@@ -1012,6 +1053,8 @@ def email_plan(wk: dict) -> dict:
     # Passing mentions and items without a checked description are only in the full list (Abigail: "Not helpful").
     cu = []
     for x in coming_up(wk, {x.get("bill_key") or x["id"] for x in featured}):
+        if top is not None and not can_lead(top) and x.get("floor_week") and x.get("bill_key") == top["id"]:
+            continue                                    # the top item is this floor entry (floor_lead): said once
         if x["kind"] == "meeting":
             keep, skip[x["id"]] = nominee_view(x, None, seen)
             if not keep:
@@ -1027,7 +1070,7 @@ def body(start: dt.date, wk: dict) -> str:
     plan = email_plan(wk)
     featured, bl, top, skip = plan["featured"], plan["bl"], plan["top"], plan["skip"]
     out = []
-    ld = lead(featured, year, crs_shown(wk), bl)
+    ld = lead(featured, year, crs_shown(wk), bl, floor_items(wk))
     if ld:
         out += [f"## {_S['top']}", "", with_cbo(ld, top, start, year), ""]
     for head, xs in plan["sections"]:
@@ -1095,7 +1138,7 @@ def top_text(start: dt.date, wk: dict) -> str | None:
     leads. The subject line is written from this and checked against it."""
     year = (start + dt.timedelta(days=6)).year
     plan = email_plan(wk)
-    return subject_line.plain(lead(plan["featured"], year, crs_shown(wk), plan["bl"])) or None
+    return subject_line.plain(lead(plan["featured"], year, crs_shown(wk), plan["bl"], floor_items(wk))) or None
 
 
 def subject(start: dt.date, wk: dict, use_model: bool = True, ask_fn=None) -> tuple[str, dict]:

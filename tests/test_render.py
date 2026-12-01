@@ -3,7 +3,7 @@ import re
 
 from topic_mail import checks, how_url
 
-from congress_ai import classify, render
+from congress_ai import classify, render, topics
 
 START = dt.date(2026, 11, 16)
 QUOTE = "an entity in a critical infrastructure sector shall report covered cyber incidents to the Agency"
@@ -890,3 +890,92 @@ def test_on_the_floor_is_in_date_order():
     floor = render.body(START, wk).split("## On the floor")[1].split("##")[0]
     days = re.findall(r"Senate floor, (Nov \d+)", floor)
     assert days == ["Nov 16", "Nov 19", "Nov 20"]
+
+
+# The top item from a House floor vote (2026-12-01): permitting and nuclear, week of Nov 23, had no top item although
+# H.R. 2347, in both emails, was on the House schedule for the week of Nov 30 ("Senate amendment to H.R. 2347").
+
+MESSAGE = [{"date": "2026-11-24", "text": "Message on Senate action sent to the House."}]
+BAAJA_DESC = ("Overhauls federal permitting, covering programmatic environmental documents, shared categorical exclusions, "
+              "judicial review, limits on claims for FAST-41 projects, Clean Water Act and transmission permitting.")
+
+
+def baaja(**kw):
+    kw.setdefault("summary", BAAJA_DESC)
+    b = bill(2347, actions=MESSAGE, title="Bipartisan American Affordability and Jobs Act of 2026", **kw)
+    b["sponsor"] = "Rep. Lloyd Smucker (R-PA)"
+    return b
+
+
+def baaja_floor(senate_changes=True, **kw):
+    x = upcoming_floor(2347)
+    x.update({"id": "floor-119-hr-2347", "bill_key": "119-hr-2347", "label": "H.R. 2347",
+              "title": "Bipartisan American Affordability and Jobs Act of 2026",
+              "url": "https://www.congress.gov/bill/119th-congress/house-bill/2347", "senate_changes": senate_changes, **kw})
+    x["verdict"]["summary"] = "A different floor-item description that must not be used."
+    return x
+
+
+FLOOR_TOP = ("Coming up: the House floor schedule for the week of Nov 30 lists a vote on the Senate's changes to "
+             "[H.R. 2347](https://www.congress.gov/bill/119th-congress/house-bill/2347), Bipartisan American Affordability "
+             "and Jobs Act of 2026 from Rep. Lloyd Smucker (R-PA). " + BAAJA_DESC)
+
+
+def test_a_bill_on_the_house_floor_schedule_leads_when_nothing_from_the_week_can():
+    wk = {"bills": [baaja()], "meetings": [], "record": [], "upcoming": [baaja_floor()], "as_of": AS_OF}
+    body = render.body(START, wk)
+    assert "## Top item\n\n" + FLOOR_TOP in body                 # the bill's own checked description, not the floor item's
+    assert "different floor-item description" not in body
+    assert "## Bills that moved" not in body                      # the lead is not repeated below
+    assert "## Coming up" not in body                             # nor its floor line: the top item says it
+    assert render.top_text(START, wk).startswith("Coming up: the House floor schedule for the week of Nov 30 lists a vote "
+                                                 "on the Senate's changes to H.R. 2347, Bipartisan")
+    # without the floor entry there is no top item, as before
+    assert "## Top item" not in render.body(START, {**wk, "upcoming": []})
+
+
+def test_a_floor_bill_never_displaces_a_real_top_item():
+    wk = {"bills": [baaja(), bill(3741, actions=REPORTED, title="Biosecurity Act")], "meetings": [], "record": [],
+          "upcoming": [baaja_floor()], "as_of": AS_OF}
+    body = render.body(START, wk)
+    assert body.split("## Top item\n\n")[1].startswith("[H.R. 3741]")
+    assert "## Bills that moved" in body and "[H.R. 2347]" in body.split("## Bills that moved")[1]
+    cu = body.split("## Coming up")[1]
+    assert "Vote on the Senate's changes to [H.R. 2347]" in cu      # its Coming up line stays
+    # a new bill this week leads too (AI, workforce and transparency kept theirs)
+    wk["bills"][1] = bill(11157, section="new", title="RSI Safety Act of 2026")
+    assert render.body(START, wk).split("## Top item\n\n")[1].startswith("New this week: [H.R. 11157]")
+
+
+def test_floor_lead_needs_a_bill_in_the_email_that_could_lead_on_its_own_verdict():
+    up = [baaja_floor()]
+    # the floor entry alone, its bill not in the email: no top item
+    assert "## Top item" not in render.body(START, {"bills": [], "meetings": [], "record": [], "upcoming": up, "as_of": AS_OF})
+    # a passing mention is not in the email's sections and cannot lead
+    wk = {"bills": [baaja(centrality="passing mention")], "meetings": [], "record": [], "upcoming": up, "as_of": AS_OF}
+    assert "## Top item" not in render.body(START, wk)
+    # no checked description: cannot lead
+    b = baaja()
+    b["verdict"]["summary"] = None
+    b["title"] = "Bipartisan American Affordability and Jobs Act of 2026"
+    assert render.floor_lead([b], up) is None
+    # renamed on the floor: its stored description is not what the House votes on
+    assert render.floor_lead([baaja()], [baaja_floor(renamed_on_floor=True)]) is None
+
+
+def test_floor_lead_keeps_the_topics_lead_labels():
+    topics.use("congress-nuclear")
+    try:
+        ok = baaja(centrality="substantial part", topics=("Reactor licensing and the NRC",),
+                   summary="Amends Atomic Energy Act hearing requirements for Nuclear Regulatory Commission proceedings.")
+        assert render.floor_lead([ok], [baaja_floor()])[0] is ok
+        other = baaja(centrality="substantial part", topics=("Nuclear, other",))
+        assert render.floor_lead([other], [baaja_floor()]) is None   # a label that may not lead still may not
+    finally:
+        topics.use("congress-ai")
+
+
+def test_floor_lead_for_a_bill_not_from_the_senate():
+    wk = {"bills": [baaja()], "meetings": [], "record": [], "upcoming": [baaja_floor(senate_changes=False)], "as_of": AS_OF}
+    assert render.body(START, wk).split("## Top item\n\n")[1].startswith(
+        "Coming up: the House floor schedule for the week of Nov 30 lists [H.R. 2347](")
