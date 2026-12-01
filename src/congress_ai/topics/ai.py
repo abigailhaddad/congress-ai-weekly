@@ -1,4 +1,4 @@
-"""Topic: AI (slug congress-ai; its name and Buttondown tag are in config). Tuesday email.
+"""Topic: AI (slug congress-ai; its name and Buttondown tag are in config). Wednesday email.
 
 Everything specific to this topic lives here: the keyword screen (GROUPS), the looser exploration terms
 (BROAD), the closed label set with definitions and the regex each label's quote must match (LABELS), and

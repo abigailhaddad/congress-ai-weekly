@@ -1,4 +1,4 @@
-Each Tuesday, what Congress did the previous week that changes how federal environmental review and permitting work (NEPA, the Permitting Council, deadlines, lawsuits over permits and the reviews beside them): bills, hearings and floor remarks.
+Each Wednesday, what Congress did the previous week that changes how federal environmental review and permitting work (NEPA, the Permitting Council, deadlines, lawsuits over permits and the reviews beside them): bills, hearings and floor remarks.
 
 - Data: [Congress.gov](https://api.congress.gov) for bills, actions and hearings; [GovInfo](https://www.govinfo.gov) for bill text and the Congressional Record.
 - Keyword screen: [screen file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/permitting.py), plus a small random sample from outside it.

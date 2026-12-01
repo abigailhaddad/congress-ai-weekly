@@ -1,4 +1,4 @@
-"""Topic: the federal workforce (slug congress-workforce; its name and Buttondown tag are in config). Tuesday email.
+"""Topic: the federal workforce (slug congress-workforce; its name and Buttondown tag are in config). Wednesday email.
 
 Changes to how the federal government hires and manages its civilian workforce: hiring authorities (direct
 hire, excepted service, Pathways, term and temporary appointments, agency-specific authorities in big bills),

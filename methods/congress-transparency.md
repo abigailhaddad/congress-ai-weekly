@@ -1,4 +1,4 @@
-Each Tuesday, what Congress did last week about government transparency and ethics (FOIA, records, whistleblowers, inspectors general, ethics, lobbying) and its own capacity (funding, staff, support agencies, rules, oversight): bills, hearings and floor remarks, plus GAO decisions and ethics committee releases.
+Each Wednesday, what Congress did last week about government transparency and ethics (FOIA, records, whistleblowers, inspectors general, ethics, lobbying) and its own capacity (funding, staff, support agencies, rules, oversight): bills, hearings and floor remarks, plus GAO decisions and ethics committee releases.
 
 - Data: [Congress.gov](https://api.congress.gov) for bills, actions and hearings; [GovInfo](https://www.govinfo.gov) for bill text and the Congressional Record.
 - Keyword screen: [screen file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/transparency.py), plus a small random sample from outside it; some committees' meetings always pass.

@@ -11,7 +11,7 @@ slug: congress-workforce
 name: Federal workforce in Congress
 tag: Federal workforce
 former_tags: ['Federal workforce: Congress', Federal workforce in Congress]
-schedule: Tuesdays 21:00 UTC
+schedule: Wednesdays 7:00 am Eastern
 model: claude-opus-5-5
 effort: low
 cap_usd_per_week: 3.0

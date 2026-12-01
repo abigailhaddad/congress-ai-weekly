@@ -1,4 +1,4 @@
-Each Tuesday, what Congress did the previous week on civilian nuclear energy (reactor licensing and the NRC, advanced reactors, uranium and fuel, spent fuel, fusion): bills, hearings and floor remarks.
+Each Wednesday, what Congress did the previous week on civilian nuclear energy (reactor licensing and the NRC, advanced reactors, uranium and fuel, spent fuel, fusion): bills, hearings and floor remarks.
 
 - Data: [Congress.gov](https://api.congress.gov) for bills, actions and hearings; [GovInfo](https://www.govinfo.gov) for bill text and the Congressional Record.
 - Keyword screen: [screen file](https://github.com/abigailhaddad/congress-ai-weekly/blob/main/src/congress_ai/topics/nuclear.py), plus a small random sample from outside it.

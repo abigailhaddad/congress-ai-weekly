@@ -1,4 +1,4 @@
-"""The Tuesday schedule runs every launched topic, each in its own concurrency queue; new topics run only by hand."""
+"""The Wednesday scheduled run (the Worker's dispatch) does every launched topic, each in its own concurrency queue; new topics run only by hand."""
 import json
 import re
 from pathlib import Path
@@ -12,9 +12,10 @@ WF = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github" / "workflow
 NOT_SCHEDULED = ()
 
 
-def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
+def test_the_scheduled_run_does_every_topic_in_separate_queues():
     on = WF[True] if True in WF else WF["on"]              # pyyaml reads the key 'on' as True
-    assert [c["cron"] for c in on["schedule"]] == ["0 21 * * 2"]
+    # no schedule: trigger; the newsletter-cron Worker dispatches with scheduled: true, Wednesdays 7:00 am Eastern
+    assert list(on) == ["workflow_dispatch"]
     job = WF["jobs"]["week"]
     matrix = job["strategy"]["matrix"]["topic"]
     schedule_list = re.search(r"\|\| inputs.scheduled\) && '(\[[^']*\])'", matrix).group(1)
@@ -95,7 +96,7 @@ def test_new_topics_run_only_by_hand_until_added_to_the_schedule():
 
 
 def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
-    # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the Tuesday run with a dispatch,
+    # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the Wednesday run with a dispatch,
     # scheduled: true, because GitHub's schedule fired hours late or not at all. It must run every topic, send and
     # save state like the scheduled run (send-mode), propose screen additions, and notify like a real run.
     on = WF[True] if True in WF else WF["on"]

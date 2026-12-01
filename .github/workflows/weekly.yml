@@ -1,4 +1,4 @@
-# Builds the weekly Congress emails for the Federal Data Stories newsletter. The Tuesday schedule runs five topics,
+# Builds the weekly Congress emails for the Federal Data Stories newsletter. The Wednesday scheduled run does five topics,
 # congress-ai, congress-workforce, congress-permitting, congress-nuclear and congress-transparency (names and tags in
 # config/<slug>.yaml), as separate matrix jobs, each with its own concurrency queue. A manual dispatch runs the one
 # topic chosen. congress-transparency also covers Congress's own capacity (the congress-capacity topic was folded into
@@ -12,13 +12,13 @@
 # with Claude's verdict; all are uploaded as a run artifact.
 name: Weekly Congress topics
 
-# For the previous Monday–Sunday: by Tuesday evening the Record for the week is on GovInfo and Congress.gov has
-# Monday's committee actions. The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run on
-# time with a dispatch, scheduled: true, which acts exactly as the scheduled run (every topic). A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
-# otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead, and that run fails.
+# For the previous Monday–Sunday, Wednesdays 7:00 am Eastern (from 2026-12-02; it ran Tuesdays 21:00 UTC before): by
+# then the Record for the week is on GovInfo and Congress.gov has Monday's committee actions. There is no schedule:
+# trigger (GitHub started scheduled runs hours late or not at all). The newsletter-cron Worker (abigailhaddad/topic-mail
+# cron-trigger/) starts the run at 7:00 am Eastern with a dispatch, scheduled: true, which is the scheduled run: every
+# topic in the list below. That run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves
+# a draft. Fetch errors or unreviewed items also save a draft instead, and that run fails.
 on:
-  schedule:
-    - cron: "0 21 * * 2"   # every topic in the schedule list below
   workflow_dispatch:
     inputs:
       topic:

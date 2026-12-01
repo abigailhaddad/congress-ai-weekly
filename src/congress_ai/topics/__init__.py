@@ -21,7 +21,7 @@ from types import ModuleType
 
 from . import ai, hiring, nuclear, permitting, transparency
 
-# Every topic the code can run. Which ones the Tuesday schedule runs is set in .github/workflows/weekly.yml.
+# Every topic the code can run. Which ones the Wednesday scheduled run runs is set in .github/workflows/weekly.yml.
 MODULES: dict[str, ModuleType] = {m.SLUG: m for m in (ai, hiring, permitting, nuclear, transparency)}
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one place the repo URL is written

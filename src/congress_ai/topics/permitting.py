@@ -1,4 +1,4 @@
-"""Topic: permitting reform (slug congress-permitting; its name and Buttondown tag are in config). Tuesday
+"""Topic: permitting reform (slug congress-permitting; its name and Buttondown tag are in config). Wednesday
 email.
 
 How federal environmental review and permitting work: the National Environmental Policy Act (NEPA), FAST-41 and
