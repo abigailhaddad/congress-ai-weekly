@@ -10,7 +10,7 @@ dependencies = [
     "requests>=2.31",
     "pypdf>=4",
     "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@403906c",
-    "congress-common @ git+https://github.com/abigailhaddad/congress-common@8d77556a4bbb4cec74a48d63cc6e981a050abe14",   # renamed-moved branch: re-bump after it is merged to main
+    "congress-common @ git+https://github.com/abigailhaddad/congress-common@acc8011fffc684955fa3035648dee9229e63b616",
 ]
 
 [project.optional-dependencies]

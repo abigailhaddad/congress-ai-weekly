@@ -284,7 +284,10 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
                                    "has_text": bool(text)})
         if item is None:
             continue
-        item.update({"title": floor_title if renamed else (d.get("title") or f["floor_text"]),
+        # not renamed: the schedule's own title when it differs from Congress.gov's display title, which can lag
+        # (H.R. 5334 stayed "SEED Act" Aug 7 - Sep 19, 2026); upcoming.floor_line_title
+        item.update({"title": floor_title if renamed else (upcoming.floor_line_title(d.get("title"), floor_title)
+                                                           or f["floor_text"]),
                      "label": sources.bill_label(f["key"]),
                      "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
                      "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
