@@ -112,3 +112,26 @@ def test_only_a_house_resolution_providing_for_consideration_is_a_rule():
     assert week.is_rule({"key": "119-hres-1679", "floor_text": "Providing for consideration of the bill (H.R. 11142)"})
     assert not week.is_rule({"key": "119-hres-1672", "floor_text": "Condemning the attack on ..."})
     assert not week.is_rule({"key": "119-hr-2347", "floor_text": "Providing for consideration of nothing in particular"})
+
+
+def test_a_stale_display_title_gives_way_to_the_floor_schedules_title(monkeypatch):
+    # Congress.gov's display title can lag: H.R. 5334's stayed "SEED Act" (Aug 7 - Sep 19, 2026) though its text had
+    # changed. The schedule entry here is made up to play that window: the floor title is one Congress.gov lists for
+    # the bill (so not renamed on the floor) and the stored text names it, but the display title is the old one.
+    new = "Lindsey O. Graham Sanctioning Russia and Iran Act of 2026"
+    s = monkeypatch.setattr
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [
+        {"key": "119-hr-5334", "floor_text": new, "floor_title": new, "week": "2026-11-30", "category": "suspension",
+         "senate_changes": False},
+        {"key": "119-s-921", "floor_text": "Tyler’s Law, as amended", "floor_title": "Tyler’s Law", "week": "2026-11-30",
+         "category": "suspension", "senate_changes": False}])
+    s(week.sources, "latest_text_package", lambda key: "BILLS-x")
+    s(week.sources, "bill_text", lambda pkg: f"This Act may be cited as the {new}. Tyler's Law.")
+    s(week.sources, "bill_detail", lambda key: {"title": {"119-hr-5334": "SEED Act", "119-s-921": "Tyler's Law"}[key],
+                                                "sponsors": []})
+    s(week, "congress_titles", lambda key: {"119-hr-5334": ["SEED Act", new], "119-s-921": ["Tyler's Law"]}[key])
+    s(week.screen, "screen_item", lambda x: dict(x))
+    out = week.collect_upcoming([], dt.datetime(2026, 11, 29, 12, tzinfo=dt.timezone.utc), 119, {}, False, [], {})
+    got = {x["bill_key"]: x for x in out}
+    assert got["119-hr-5334"]["title"] == new and not got["119-hr-5334"].get("renamed_on_floor")
+    assert got["119-s-921"]["title"] == "Tyler's Law"        # same title (title_key): Congress.gov's display title kept
