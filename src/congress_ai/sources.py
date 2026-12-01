@@ -11,8 +11,8 @@ import zipfile
 
 from congress_common import http
 from congress_common.congress import (API, FLOOR_URL, LEGIS, LEGIS_TYPE, TYPE_LABEL, TYPE_URL, _paged,  # noqa: F401
-                                      bill_key, bill_label, bill_url, congress_for, house_floor_week, meeting_detail_fresh,
-                                      meeting_url, meetings)
+                                      bill_key, bill_label, bill_title_rows, bill_url, congress_for, house_floor_week,
+                                      meeting_detail_fresh, meeting_url, meetings)
 
 GOVINFO = "https://api.govinfo.gov"
 
@@ -49,10 +49,20 @@ def bill_actions(key: str) -> list[dict]:
     return _paged(f"{API}/bill/{c}/{t}/{n}/actions", {}, "actions")
 
 
+def _text_listing(key: str) -> dict:
+    c, t, n = key.split("-")
+    return http.get(f"{API}/bill/{c}/{t}/{n}/text", {"format": "json"}, key="congress", cache=True)
+
+
+def text_versions(key: str) -> dict[str, str]:
+    """{version code: date} of the text versions Congress.gov lists (congress_common.congress.text_versions)."""
+    from congress_common import congress as cc
+    return cc.text_versions(_text_listing(key))
+
+
 def latest_text_package(key: str) -> str | None:
     """GovInfo package id of the newest text version Congress.gov lists, if any."""
-    c, t, n = key.split("-")
-    d = http.get(f"{API}/bill/{c}/{t}/{n}/text", {"format": "json"}, key="congress", cache=True)
+    d = _text_listing(key)
     best = None
     for v in d.get("textVersions") or []:
         for f in v.get("formats") or []:

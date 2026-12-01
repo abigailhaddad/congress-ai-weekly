@@ -13,6 +13,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from congress_common import actions, upcoming
+from congress_common import congress as cc
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
 from . import cbo, crs, ethics, gao, screen, sources
@@ -64,6 +65,18 @@ def shows(a: dict, key: str) -> bool:
     return bool(actions.plain(a, t)) or (not actions.dropped(a) and bool(actions.raw_line(a)))
 
 
+def bill_raw(k: str, check: dict | None, title: str, text: str, pkg: str | None, tv: dict | None) -> dict:
+    """A bill as screened: its title and stored text, or, renamed since that text (rename_check), its current title
+    alone (the text is not what the bill now is)."""
+    if check and check["renamed"]:
+        return {"id": k, "kind": "bill", "title": check["title"], "source": check["title"], "text_package": pkg,
+                "text_issued": tv and tv["date_issued"], "has_text": False, "rename_checked": True,
+                **renamed_fields(check, title, pkg)}
+    shown = (check or {}).get("title") or title
+    return {"id": k, "kind": "bill", "title": shown, "source": shown + "\n\n" + (text or ""), "text_package": pkg,
+            "text_issued": tv and tv["date_issued"], "has_text": bool(text), "rename_checked": check is not None}
+
+
 def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_run: bool,
                   errors: list, excluded: dict) -> bool:
     """Adds sponsor, dates, actions, section and links to a bill item. False if it has no place in the email."""
@@ -74,7 +87,8 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     except Exception as exc:  # noqa: BLE001
         errors.append(f"bill {k}: {exc}")
         return False
-    item["title"] = d.get("title") or item["title"]
+    if not item.get("rename_checked"):                  # else the title rename_check chose (bill_raw) stays
+        item["title"] = d.get("title") or item["title"]
     item["introduced"] = d.get("introducedDate")
     item["sponsor"] = sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None
     item["cbo_estimates"] = cbo.from_detail(d)           # CBO estimates Congress.gov links to the bill (cbo.py)
@@ -136,6 +150,74 @@ _RULE = re.compile(r"^\s*providing for (?:the )?consideration of\b", re.I)
 def is_rule(f: dict) -> bool:
     """A House resolution on the floor schedule that only provides for considering other bills (a rule)."""
     return f["key"].split("-")[1] == "hres" and bool(_RULE.match(f.get("floor_text") or ""))
+
+
+# A latest action that can come with a new text version (reported, passed, amended, sent between the chambers,
+# enrolled): such a bill's titles are checked before the screen (rename_check), so a bill whose old text misses the
+# screen but whose new name would pass is still screened, on that name
+VERSION_ACTION = re.compile(r"(?i)\b(?:reported|passed|agreed to|amendments?|concur\w*|message|received|held at the desk"
+                            r"|calendar|resolving differences|presented|signed|became (?:public|private) law|enrolled)\b")
+
+
+def rename_check(k: str, pkg: str | None, text: str, display: str, floor_entry: dict | None = None) -> dict:
+    """Whether a bill that moved has been renamed since the text it would be described from (pkg), and the title to
+    show: {"renamed": bool, "title": str, "why": "floor" | "titles" | "", "old": the stored text's own title}.
+
+    - floor_entry (the bill on the House floor schedule for the email's week): renamed when the schedule's title is
+      none Congress.gov lists, or the text lacks it (congress_common.upcoming.renamed_on_floor,
+      text_lacks_floor_title): what Coming up does for the same bill before the vote. H.R. 185, scheduled the week of
+      Nov 30, 2026 as the "Epstein Files Transparency Act II" in place of the 2025 Responsible Legislating Act, is
+      caught here in the days before Congress.gov lists its passed title.
+    - Congress.gov's titles (congress_common.upcoming.renamed_since_text): a version listed after pkg whose titles
+      match none of the old ones, its text not yet held (H.R. 2347 between its Senate passage on Nov 19, 2026 and the
+      Senate text; S. 1318, S. 1383, H.R. 5334 in 2026).
+    - Otherwise not renamed; the title is the one for pkg's text (congress_common.upcoming.title_for_text): S. 1383's
+      Congress.gov display title stayed the Veterans Accessibility Advisory Committee Act after its newest text
+      became the SAVE America Act."""
+    rows = sources.bill_title_rows(k)
+    versions = sources.text_versions(k) if pkg else {}
+    titles = [display] + [r["title"] for r in rows]
+    # the stored text's own title: the newest title of its version or an earlier one (Congress.gov lists newest first)
+    held = cc.version_code(pkg)
+    hd = versions.get(held or "", "")
+    mine = [r for r in rows if r["version"] and (r["version"] == held or "" < versions.get(r["version"], "") <= hd)]
+    old = next((r["title"] for r in mine if "short" in r["type"].lower()), mine[0]["title"] if mine else display)
+    if floor_entry:
+        ft = floor_entry.get("floor_title") or floor_entry.get("floor_text") or ""
+        if upcoming.renamed_on_floor(ft, titles) or upcoming.text_lacks_floor_title(ft, text or ""):
+            return {"renamed": True, "title": ft, "why": "floor", "old": old}
+    t = upcoming.renamed_since_text(rows, versions, pkg, text or None)
+    if t:
+        return {"renamed": True, "title": t, "why": "titles", "old": old}
+    return {"renamed": False, "title": upcoming.title_for_text(display, rows, pkg), "why": "", "old": old}
+
+
+def renamed_fields(check: dict, display: str, pkg: str | None) -> dict:
+    """What a renamed bill carries: shown under its current title with no description (render), judged on that title
+    alone (classify.item_prompt)."""
+    return {"renamed": True, "renamed_why": check["why"], "stale_text_title": check.get("old") or display,
+            "stale_text_package": pkg}
+
+
+def check_explored_bill(x: dict, errors: list) -> bool:
+    """An explored bill (explore.sample, after complete_bill) whose titles were not checked before the screen:
+    rename_check on its stored text. False (not explored) when it was renamed since that text: a sample is judged on
+    its text, and that text is not the bill. Otherwise its title is the one for that text."""
+    if x.get("rename_checked") or x.get("section") == "new":
+        return True
+    title = x.get("title") or ""
+    src = x.get("source") or ""
+    text = src.split("\n\n", 1)[1] if "\n\n" in src else ""     # bill_raw: the title, a blank line, the text
+    try:
+        check = rename_check(x["id"], x.get("text_package"), text, title)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"titles {x['id']}: {exc}")
+        return False
+    x["rename_checked"] = True
+    if check["renamed"]:
+        return False
+    x["title"] = check["title"]
+    return True
 
 
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
@@ -249,8 +331,17 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             acting[k] = b
     log(f"bills updated since {start - dt.timedelta(days=1)}: {len(upd)}; latest action on/after {start}: {len(acting)}")
 
+    # ---- the House floor schedule for the week: a bill the House took up under a new name (rename_check)
+    try:
+        floor_week = {f["key"]: f for f in sources.house_floor_week(
+            start, as_of.astimezone(EASTERN).replace(tzinfo=None), congress)}
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"house floor {start}: {exc}")
+        floor_week = {}
+
     bills = []
     misses = {"bills": [], "meetings": [], "record": []}   # items the screen passed over, for explore.py
+    n_checked = n_renamed = 0
     for k in sorted(set(acting) | set(text_by_key)):
         b = acting.get(k)
         tv = text_by_key.get(k)
@@ -264,8 +355,18 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"text {k}: {exc}")
                 text = ""
-        raw = {"id": k, "kind": "bill", "title": title, "source": title + "\n\n" + (text or ""), "text_package": pkg,
-               "text_issued": tv and tv["date_issued"], "has_text": bool(text)}
+        # A bill renamed since its stored text is screened and judged on its current title alone and shown with no
+        # description (rename_check). Checked before the screen when the bill is on the week's floor schedule or its
+        # latest action can come with a new version; otherwise after the screen, for a bill that is not new.
+        check = None
+        if k in floor_week or VERSION_ACTION.search(((b or {}).get("latestAction") or {}).get("text") or ""):
+            try:
+                check = rename_check(k, pkg, text, title, floor_week.get(k))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"titles {k}: {exc}")
+                continue
+            n_checked += 1
+        raw = bill_raw(k, check, title, text, pkg, tv)
         item = screen.screen_item(raw)
         if item is None:
             if k in acting:
@@ -273,8 +374,29 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             continue
         if not complete_bill(item, start, end, state, first_run, errors, excluded):
             continue
+        display = item["title"]                         # Congress.gov's display title (complete_bill)
+        if check is None and item["section"] != "new":
+            try:
+                check = rename_check(k, pkg, text, display, floor_week.get(k))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"titles {k}: {exc}")
+                continue
+            n_checked += 1
+            item["rename_checked"] = True
+            if check["renamed"]:
+                # its old text passed the screen; its current title is screened alone
+                again = screen.screen_item(bill_raw(k, check, display, text, pkg, tv))
+                if again is None:
+                    why = "bill renamed since its stored text: its current title does not pass the screen"
+                    excluded[why] = excluded.get(why, 0) + 1
+                    continue
+                item.update({f: v for f, v in again.items() if f not in ("id", "kind", "text_issued")})
+        if check is not None:
+            item["title"] = check["title"]
+            n_renamed += check["renamed"]
         bills.append(item)
-    log(f"bills passing the screen: {len(bills)}")
+    log(f"bills passing the screen: {len(bills)}; titles checked for a rename: {n_checked}; renamed since their "
+        f"stored text: {n_renamed}")
     # ---- CBO estimates from CBO's feed that name a listed bill (Congress.gov's are already on each bill); never fails the run
     cbo_info = cbo.collect(bills)
     log(f"CBO feed: {cbo_info['feed_items']} items, {cbo_info['added_from_feed']} estimates added; errors: {cbo_info['errors']}")

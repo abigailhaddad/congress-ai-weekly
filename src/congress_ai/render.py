@@ -336,7 +336,10 @@ def _words(t: str) -> set[str]:
 
 
 def same_description(s: dict, b: dict) -> bool:
-    """The two checked descriptions share most of their words (the shorter's words, half or more)."""
+    """The two checked descriptions share most of their words (the shorter's words, half or more). A bill renamed
+    since its stored text (week.rename_check) has no description in the email to share."""
+    if s.get("renamed") or b.get("renamed"):
+        return False
     a, c = _words(s["verdict"].get("summary")), _words(b["verdict"].get("summary"))
     return bool(a and c) and len(a & c) >= 0.5 * min(len(a), len(c))
 
@@ -424,7 +427,7 @@ def purpose_description(title: str | None) -> str | None:
 def fill_missing_descriptions(items: list[dict]) -> None:
     for x in items:
         v = x["verdict"]
-        if x["kind"] == "bill" and not v.get("summary") and v.get("status") == "kept":
+        if x["kind"] == "bill" and not v.get("summary") and v.get("status") == "kept" and not x.get("renamed"):
             d = purpose_description(x.get("title"))
             if d:
                 v["summary"], v["summary_from"] = d, "official title"
@@ -459,6 +462,11 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
         shown_alone = {amendment_number(f) for f in featured if f["kind"] == "record" and f.get("date") == x.get("date")}
         if x in sets and shown_alone & set(x.get("amendments_in") or ()):
             list_only.append(x)                         # its amendments that matter are shown one by one
+        elif x.get("renamed"):
+            # renamed since its stored text (week.rename_check): judged on its current title alone, so there is no
+            # description, quote or label to check; shown by that title with its week's actions and no description
+            # (featured_block), like a bill renamed on the floor in Coming up
+            (featured if x["verdict"].get("centrality") in ("main subject", "substantial part") else also).append(x)
         elif x["verdict"].get("quote_from") not in (None, "claude"):
             list_only.append(x)                         # Claude's quote failed the word-for-word check: not in the email
         elif not x["verdict"]["topics"]:
@@ -520,8 +528,8 @@ def can_lead(x: dict, on_floor: bool = False) -> bool:
     action, a hearing, or a new bill. Being received in the Senate or placed on a calendar is not news.
     on_floor: the bill is on the House floor schedule (floor_lead), which is the news, so its week's action is not
     weighed; every other rule holds."""
-    if x.get("explored_in_email") or x["kind"] == "record":
-        return False
+    if x.get("explored_in_email") or x["kind"] == "record" or x.get("renamed"):
+        return False                                    # a renamed bill (week.rename_check) has no description
     ts = x["verdict"]["topics"]
     if active().LEAD_LABELS is not None and not (ts and ts[0] in active().LEAD_LABELS):
         return False
@@ -539,7 +547,8 @@ def can_lead_fallback(x: dict) -> bool:
     """A floor item or CRS report may lead (lead_fallback) only when the topic is its main subject and its first label
     is a lead label; it already passed the rules for a line of its own (featurable, crs_shown)."""
     ts = x["verdict"]["topics"]
-    if x.get("explored_in_email") or x["verdict"].get("centrality") != "main subject" or not x["verdict"].get("summary"):
+    if (x.get("explored_in_email") or x.get("renamed") or x["verdict"].get("centrality") != "main subject"
+            or not x["verdict"].get("summary")):
         return False
     return active().LEAD_LABELS is None or bool(ts and ts[0] in active().LEAD_LABELS)
 
@@ -707,7 +716,7 @@ def nominee_view(m: dict, bills_by_label: dict | None, seen: set) -> tuple[bool,
 def bill_line(b: dict, year: int, actions: bool = True) -> str:
     st = short_title(b)
     bits = [link(b["label"], b["url"]) + (f" {esc(st)}" if st else "")]
-    if b.get("sponsor"):
+    if b.get("sponsor") and not b.get("renamed"):      # a renamed bill's sponsor introduced the earlier bill
         bits.append(esc(b["sponsor"]))
     if b.get("section") == "new":
         bits.append(LINES["introduced"].format(date=short_date(b.get("introduced"), year)))
@@ -944,7 +953,10 @@ def cbo_line(e: dict, year: int, bill: str) -> str:
 
 
 def with_cbo(text: str, x: dict, start: dt.date, year: int) -> str:
-    """text, plus the bill's CBO line underneath when it has an estimate to show (cbo.pick)."""
+    """text, plus the bill's CBO line underneath when it has an estimate to show (cbo.pick). Not under a bill renamed
+    since its stored text (week.rename_check): the estimate is of the earlier bill."""
+    if x.get("renamed"):
+        return text
     e = cbo_for(x, start, start + dt.timedelta(days=6))
     return text + (f"  \n  {cbo_line(e, year, x.get('label') or '')}" if e else "")
 
@@ -964,6 +976,8 @@ def line_for(x: dict, year: int, bills_by_label: dict, full_names: bool = False,
 def featured_block(x: dict, year: int, bills_by_label: dict, skip=frozenset()) -> list[str]:
     w = why(x)
     line = f"- {line_for(x, year, bills_by_label, skip=skip)}"
+    if x.get("renamed"):
+        return [line]                                   # renamed since its stored text: no description from it
     if x["kind"] == "meeting" and not adds_to(x["verdict"]["summary"], meeting_desc(x, bills_by_label, skip)):
         return [line + (f"  \n  {w}" if w else "")]      # the description only restated the meeting's title
     return [f"{line}  \n  {esc(x['verdict']['summary'])}" + (f" {w}" if w else "")]
@@ -1142,8 +1156,10 @@ def full_list(start: dt.date, wk: dict) -> str:
     for x in kept:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
-        summ = x["verdict"].get("summary")
-        out.append(with_cbo(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*"
+        summ = None if x.get("renamed") else x["verdict"].get("summary")
+        ren = (" · " + esc(F["renamed"].format(title=x.get("title") or "", old=x.get("stale_text_title") or "",
+                                                  package=x.get("stale_text_package") or ""))) if x.get("renamed") else ""
+        out.append(with_cbo(f"- {line_for(x, year, bl, full_names=True)}" + (f"  \n  {esc(summ)}" if summ else "") + f"  \n  *{esc(x['verdict'].get('centrality') or '')}*" + ren
                             + (F["outside_search"] if x.get("pool") else "")
                             + (f" · *({esc(ls)})*" if ls else "") + (f" · “{esc(q)}”" if q else ""), x, start, year))
     up = [x for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"]
