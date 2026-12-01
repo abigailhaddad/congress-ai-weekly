@@ -37,11 +37,11 @@ def test_readers_see_the_name_and_buttondown_gets_the_tag():
     try:
         for slug in topics.MODULES:
             t = topics.use(slug)
-            s = render.subject(start)
-            assert s.startswith(t.NAME + ": ")
-            if slug not in NAME_IS_TAG:
-                assert t.NAME != t.TAG and not s.startswith(t.TAG + ": ")
             wk = {"bills": [], "meetings": [], "record": []}
+            s, how = render.subject(start, wk, use_model=False)
+            assert s == t.NAME and how["top"] is None          # no top item: the readable name alone
+            if slug not in NAME_IS_TAG:
+                assert t.NAME != t.TAG
             head = render.full_list(start, wk).splitlines()[0]
             assert head.startswith("# " + t.NAME + ": ")
     finally:

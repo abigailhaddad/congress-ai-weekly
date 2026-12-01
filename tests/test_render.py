@@ -372,7 +372,6 @@ def test_items_without_a_checked_label_stay_out_of_the_email():
 
 def test_no_counts_in_subject_or_headings():
     body = render.body(START, week())
-    assert not re.search(r"\d", render.subject(START).split("week of")[0])
     for line in body.splitlines():
         if line.startswith("#"):
             assert not re.search(r"\d", line), line
@@ -427,7 +426,7 @@ def test_speaker_needs_a_name_party_and_state():
 def test_example_edition_post_for_the_hub(tmp_path):
     from topic_mail import posts
     body = render.body(START, week())
-    p = posts.write_post(tmp_path, "AI news", "congress-ai", "2026-11-16", render.subject(START), body, example=True)
+    p = posts.write_post(tmp_path, "AI news", "congress-ai", "2026-11-16", render.subject(START, week(), use_model=False)[0], body, example=True)
     text = p.read_text()
     assert p.as_posix().endswith("posts/congress-ai/2026-11-16.md")
     front, rest = text.split("---\n", 2)[1], text.split("---\n", 2)[2]

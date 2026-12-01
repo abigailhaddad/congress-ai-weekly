@@ -53,7 +53,7 @@ def load_config(slug: str) -> dict:
             "SOURCES": tuple(c.get("sources") or ())}     # extra sources for this topic only: gao (gao.py), ethics (ethics.py)
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"
-# The words both emails share (section headings, the lead, the subject line, the full list): config/text.yaml.
+# The words both emails share (section headings, the lead, the full list): config/text.yaml. The subject line: congress_common.subject.
 TEXT = yaml.safe_load((CONFIG_DIR / "text.yaml").read_text(encoding="utf-8"))
 
 

@@ -34,6 +34,8 @@ from . import classify, explore, render, screen, sources, topics, week
 http.UA = {"User-Agent": "congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"}
 
 KEEP_SEEN_DAYS = 90
+# the subject's one call costs well under a cent (congress_common/subject.yaml); below this much cap left, no call
+SUBJECT_RESERVE_USD = 0.01
 
 
 def find_raw(quote: str, text: str) -> int:
@@ -207,7 +209,11 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
                       "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
                                      for c in classify.CENTRALITY}},
             "quotes_from_screen": sum(1 for x in items if x["verdict"].get("quote_from") == "screen")}
-    subject = render.subject(start) if kept else None
+    subject = None
+    if kept:
+        # one cheap call for the subject (congress_common.subject), inside the week's cap
+        spent = sum(float(((r or {}).get("spend") or {}).get("usd") or 0) for r in (res, res_x))
+        subject, meta["subject"] = render.subject(start, wk, use_model=use_llm and cap - spent >= SUBJECT_RESERVE_USD)
     body = render.body(start, wk) if kept else None
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 

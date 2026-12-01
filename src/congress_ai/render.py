@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 
 from topic_mail import footer, how_url
 
+from congress_common import subject as subject_line
 from congress_common import upcoming
 from congress_common import actions
 from congress_common.actions import rank as action_rank
@@ -1060,5 +1061,15 @@ def full_list(start: dt.date, wk: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def subject(start: dt.date) -> str:
-    return TEXT["subject"].format(name=active().NAME, week=week_label(start))
+def top_text(start: dt.date, wk: dict) -> str | None:
+    """The top item as the reader sees it, in plain text (the opening line under "Top item"), or None when no item
+    leads. The subject line is written from this and checked against it."""
+    year = (start + dt.timedelta(days=6)).year
+    plan = email_plan(wk)
+    return subject_line.plain(lead(plan["featured"], year, crs_shown(wk), plan["bl"])) or None
+
+
+def subject(start: dt.date, wk: dict, use_model: bool = True, ask_fn=None) -> tuple[str, dict]:
+    """(the subject, how it was written) by congress_common.subject: the topic's readable name and a short, checked
+    version of the top item; the name alone when no item leads. No date (2026-12-01)."""
+    return subject_line.write(active().NAME, top_text(start, wk), use_model=use_model, ask_fn=ask_fn)
