@@ -1,6 +1,6 @@
-"""When a cap leaves qualifying items out of the email, the email says how many (Abigail, Dec 1, 2026): the weekly
-spending cap (items never reviewed) and explore.MAX_IN_EMAIL (explored items beyond the ones shown). Nothing is
-said when everything fits."""
+"""When a cap leaves qualifying items out of the email, the email says how many (Abigail, Dec 1, 2026):
+explore.MAX_IN_EMAIL (explored items beyond the ones shown). Nothing is said when everything fits. Items Claude never
+reviewed are not a cut: they hold the send (render.unreviewed)."""
 import datetime as dt
 import re
 
@@ -32,23 +32,6 @@ def test_nothing_cut_no_note():
     assert render.cut_notes(wk) == []
     body = render.body(WEEK, wk)
     assert "not reviewed" not in body and "not shown" not in body
-
-
-def test_spending_cap_note_gives_count_and_total():
-    cap = "weekly cap $1.00 reached"
-    wk = week(bills=[bill(1, "dropped"), bill(2, "dropped"), bill(3, "unreviewed", cap)],
-              gao=[{"id": "g", "kind": "gao", "title": "x", "url": "u", "verdict": v("unreviewed", cap)}],
-              ethics=[{"id": "e", "kind": "ethics", "title": "y", "url": "u", "verdict": v("unreviewed", cap)}])
-    notes = render.cut_notes(wk)
-    assert notes == ["3 of the 5 items that passed the keyword screen were not reviewed by Claude this week "
-                     "(the weekly spending cap was reached), so they are not in this email."]
-    assert notes[0] in render.body(WEEK, wk)
-
-
-def test_unreviewed_for_another_reason_does_not_blame_the_cap():
-    wk = week(bills=[bill(1, "unreviewed", "model call failed"), bill(2, "dropped")])
-    (note,) = render.cut_notes(wk)
-    assert numbers(note) == [1, 2] and "spending cap" not in note
 
 
 def explored(n_eligible, n_shown):
@@ -87,9 +70,7 @@ def test_pick_for_email_and_note_agree():
 
 def test_capped_list_without_a_note_fails():
     # guard: if the note's wording loses its numbers, this fails
-    for key in ("unreviewed", "explore_cut"):
-        assert "{n}" in topics.TEXT[key]
-    assert "{total}" in topics.TEXT["unreviewed"] and "{max}" in topics.TEXT["explore_cut"]
+    assert "{n}" in topics.TEXT["explore_cut"] and "{max}" in topics.TEXT["explore_cut"]
 
 
 def test_action_lines_cap_says_how_many_more():
@@ -103,3 +84,15 @@ def test_action_lines_cap_says_how_many_more():
     assert render.actions_cut(b, render.ACTION_LINES) == 1
     b2 = bill(2, actions=REPORTED)                    # one action shown, nothing cut: no note
     assert "this week not listed" not in render.body(START, {"bills": [b2], "meetings": [], "record": []})
+
+
+def test_any_unreviewed_item_of_any_kind_is_counted_for_the_hold():
+    # Abigail, Dec 1, 2026: an error does not send. CRS, GAO, ethics and Coming up used to go out without them.
+    un = lambda i: {"id": f"x{i}", "verdict": v("unreviewed", "model error")}  # noqa: E731
+    assert render.unreviewed(week(bills=[bill(1, "dropped")])) == 0
+    for k in ("bills", "meetings", "record", "upcoming", "crs", *render.DOC_KINDS, "explored"):
+        assert render.unreviewed(week(**{k: [un(1)]})) == 1, k
+    x = un(2)
+    assert render.unreviewed(week(bills=[x], explored=[x])) == 1          # the same item in two lists counts once
+    body = render.body(WEEK, week(bills=[bill(1, "dropped"), bill(3, "unreviewed", "model error")]))
+    assert "not reviewed" not in body

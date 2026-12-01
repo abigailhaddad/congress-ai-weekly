@@ -1079,18 +1079,17 @@ def email_plan(wk: dict) -> dict:
 REVIEW_KINDS = ("bills", "meetings", "upcoming", "record", "crs", *DOC_KINDS)   # every list sent to Claude (run.build)
 
 
+def unreviewed(wk: dict) -> int:
+    """Items sent for review that Claude never judged, of every kind, explored samples included. Any at all holds a
+    scheduled send (run.main; Abigail, 2026-12-01: a run with an error does not send, it does not explain itself)."""
+    return len({id(x) for k in (*REVIEW_KINDS, "explored") for x in wk.get(k, [])
+                if (x.get("verdict") or {}).get("status") == "unreviewed"})
+
+
 def cut_notes(wk: dict) -> list[str]:
-    """What a cap left out of the email, with numbers; empty when nothing was cut.
-    - the weekly spending cap (classify.classify): items that passed the screen but were never sent to Claude, of
-      every kind (an unreviewed CRS report, GAO decision or ethics release never holds a send, so before this the
-      email said nothing about them);
-    - explore.MAX_IN_EMAIL: explored items that qualified beyond the ones shown."""
+    """What a cap left out of the email, with numbers; empty when nothing was cut: explore.MAX_IN_EMAIL, explored
+    items that qualified beyond the ones shown. (Items Claude never reviewed hold the send instead: unreviewed.)"""
     out = []
-    screened = [x for k in REVIEW_KINDS for x in wk.get(k, []) if not x.get("explored_in_email")]
-    unrev = [x for x in screened if (x.get("verdict") or {}).get("status") == "unreviewed"]
-    if unrev:
-        cap = all("cap" in str(x["verdict"].get("why") or "") for x in unrev)
-        out.append(TEXT["unreviewed"].format(n=len(unrev), total=len(screened), why=TEXT["unreviewed_cap"] if cap else ""))
     xs = wk.get("explored", [])
     left = len(explore.eligible(xs)) - sum(bool(x.get("explored_in_email")) for x in xs)
     if left > 0:

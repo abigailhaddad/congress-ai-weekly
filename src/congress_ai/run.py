@@ -322,8 +322,8 @@ def main(argv=None) -> int:
         why = []
         if e["meta"]["fetch_errors"]:
             why.append(f"{len(e['meta']['fetch_errors'])} fetch errors")
-        if not use_llm or any(s["unreviewed"] for s in e["meta"]["screen"].values()):
-            why.append("some items were not reviewed by Claude")
+        if not use_llm or render.unreviewed(e["week"]):
+            why.append(f"{render.unreviewed(e['week'])} items were not reviewed by Claude")
         if why:
             print("NOT SENDING, saving a draft instead: " + "; ".join(why), file=sys.stderr)
             mode = "draft"
