@@ -294,7 +294,7 @@ def test_collect_carries_crs_reports_and_cbo_estimates_and_keeps_their_errors_ap
                                               "cboCostEstimates": ESTIMATES["119-hr-2347"]})
     s(week.sources, "bill_actions", lambda k: [{"actionDate": "2026-11-19", "text": "Passed Senate with an amendment."}])
     s(week.sources, "meetings", lambda c, a, b: [])
-    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [])
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])
     s(week.sources, "record_days", lambda a, b: [])
     s(week.cbo.http, "get", lambda url, *a, **k: (_ for _ in ()).throw(RuntimeError("HTTP 403")))   # no network
 

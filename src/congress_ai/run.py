@@ -204,7 +204,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     meta = {"topic": topics.active().TAG, "slug": topics.active().SLUG, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
-            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta, **docs_meta,
+            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta, "floor_votes": wk.get("floor_votes", {}), **docs_meta,
             "email": {"featured": [x["id"] for x in featured], "also": [x["id"] for x in also], "list_only": len(rest),
                       "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
                                      for c in classify.CENTRALITY}},

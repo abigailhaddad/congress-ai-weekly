@@ -911,7 +911,8 @@ def baaja_floor(senate_changes=True, **kw):
     x = upcoming_floor(2347)
     x.update({"id": "floor-119-hr-2347", "bill_key": "119-hr-2347", "label": "H.R. 2347",
               "title": "Bipartisan American Affordability and Jobs Act of 2026",
-              "url": "https://www.congress.gov/bill/119th-congress/house-bill/2347", "senate_changes": senate_changes, **kw})
+              "url": "https://www.congress.gov/bill/119th-congress/house-bill/2347", "senate_changes": senate_changes,
+              "votes_checked": True, **kw})
     x["verdict"]["summary"] = "A different floor-item description that must not be used."
     return x
 
@@ -979,3 +980,41 @@ def test_floor_lead_for_a_bill_not_from_the_senate():
     wk = {"bills": [baaja()], "meetings": [], "record": [], "upcoming": [baaja_floor(senate_changes=False)], "as_of": AS_OF}
     assert render.body(START, wk).split("## Top item\n\n")[1].startswith(
         "Coming up: the House floor schedule for the week of Nov 30 lists [H.R. 2347](")
+
+
+def test_no_floor_top_item_when_the_clerk_could_not_be_read():
+    # congress-common votes.py could not read the Clerk's roll calls: the Coming-up line stays, no top item from it
+    wk = {"bills": [baaja()], "meetings": [], "record": [], "upcoming": [baaja_floor(votes_checked=False)], "as_of": AS_OF}
+    body = render.body(START, wk)
+    assert "## Top item" not in body and "## Bills that moved" in body
+    assert "Vote on the Senate's changes to [H.R. 2347]" in body.split("## Coming up")[1]
+    assert render.subject(START, wk, use_model=False)[0] == topics.active().NAME
+
+
+def test_floor_top_item_subject_is_fixed_wording_without_a_model_call():
+    wk = {"bills": [baaja()], "meetings": [], "record": [], "upcoming": [baaja_floor()], "as_of": AS_OF}
+    def no_call(*a):
+        raise AssertionError("the model must not be asked")
+    subj, rec = render.subject(START, wk, use_model=True, ask_fn=no_call)
+    # "... vote on Senate changes to H.R. 2347" is 62 characters, past subject.yaml's 60: the shorter form
+    assert subj == "AI news in Congress: House floor schedule lists vote on H.R. 2347"
+    assert rec["usd"] == 0.0 and rec["turned_down"] == [] and "no model call" in rec["how"]
+    written = subj.split(": ", 1)[1]
+    assert len(written) <= 60 and not re.search(r"\b(?:set|will|to vote|scheduled)\b", written)
+    # a longer bill number: the shorter form; a bill not from the Senate: 'lists H.R. X'
+    assert render.floor_subject({"label": "S. 12"}, {"senate_changes": True}) == \
+        "House floor schedule lists vote on Senate changes to S. 12"
+    assert render.floor_subject({"label": "H.R. 2347"}, {}) == "House floor schedule lists H.R. 2347"
+    wk["upcoming"] = [baaja_floor(senate_changes=False)]
+    assert render.subject(START, wk, ask_fn=no_call)[0] == "AI news in Congress: House floor schedule lists H.R. 2347"
+
+
+def test_a_real_top_item_still_gets_the_model_subject():
+    wk = {"bills": [baaja(), bill(3741, actions=REPORTED, title="Biosecurity Act")], "meetings": [], "record": [],
+          "upcoming": [baaja_floor()], "as_of": AS_OF}
+    seen = []
+    def ask(name, top, m):
+        seen.append(top)
+        return ["Biosecurity Act reported"], 0.001
+    subj, rec = render.subject(START, wk, ask_fn=ask)
+    assert seen and seen[0].startswith("H.R. 3741") and rec["how"] == "model option, checked"

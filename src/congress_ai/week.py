@@ -130,7 +130,7 @@ def congress_titles(key: str) -> list[str]:
 
 
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
-                     errors: list, excluded: dict) -> list[dict]:
+                     errors: list, excluded: dict, votes: dict | None = None) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
     on the House floor schedule for the send's week and the next, as published by as_of. Screened like any item.
     The Senate has no machine-readable floor schedule, so Senate floor items are not included."""
@@ -143,7 +143,9 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
         if item:
             item["upcoming"] = True
             out.append(item)
-    for f in upcoming.floor_entries(as_of, congress, errors):
+    # a bill the House already voted on or took up since its floor week's Monday is left out (congress-common votes.py);
+    # votes gets what was found, and whether the Clerk's roll calls could be read (votes_checked on each entry)
+    for f in upcoming.floor_entries(as_of, congress, errors, votes):
         try:
             d = sources.bill_detail(f["key"])
             titles = [d.get("title")] + congress_titles(f["key"])
@@ -179,6 +181,7 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
                      "url": sources.bill_url(f["key"]), "bill_key": f["key"], "section": "upcoming",
                      "sponsor": sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None,
                      "floor_week": f["week"], "senate_changes": f.get("senate_changes", False), "upcoming": True,
+                     "votes_checked": bool(f.get("votes_checked")),
                      "week_actions": []})
         if renamed:
             item.update({"renamed_on_floor": True, "congress_gov_title": d.get("title"), "floor_files": f.get("files", [])})
@@ -288,7 +291,10 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
                      "related_bills": related, "url": sources.meeting_url(m)})
     log(f"committee meetings checked: {len(ms)}; in the week and passing the screen: {len(meetings)}")
 
-    upcoming = collect_upcoming(ms, as_of, congress, state, first_run, errors, excluded)
+    floor_votes: dict = {}
+    upcoming = collect_upcoming(ms, as_of, congress, state, first_run, errors, excluded, floor_votes)
+    log(f"House floor votes already taken: dropped {floor_votes.get('dropped')}; Clerk read: {floor_votes.get('checked')}"
+        + (f"; ERROR {floor_votes['error']}: no top item from the floor schedule this run" if floor_votes.get("error") else ""))
 
     # ---- Congressional Record, each day of the week
     record = []
@@ -341,7 +347,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             print("::warning::" + " ".join(f"{name}: {e}".split()), flush=True)
 
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
-            "upcoming": upcoming, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
+            "upcoming": upcoming, "floor_votes": floor_votes, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
             "record": record, "misses": misses, "record_days": [str(d) for d in days], "versions": versions, "first_run": first_run, "excluded": excluded,
             "errors": errors, "counts": {"versions_new": len(versions), "bills_updated": len(upd),
                                          "bills_acting": len(acting), "meetings_checked": len(ms),

@@ -553,7 +553,9 @@ def floor_lead(featured: list[dict], floor: list[dict] = ()) -> tuple[dict, dict
     emails, was on the House schedule for the week of Nov 30 for a vote on the Senate's changes."""
     on_sched = {}
     for f in floor:
-        if f.get("floor_week") and f.get("bill_key") and not f.get("renamed_on_floor"):
+        # votes_checked: the House Clerk's roll calls were read and show no vote on it since its week's Monday
+        # (week.collect_upcoming, congress-common votes.py); unread, no top item is built on the schedule that run
+        if f.get("floor_week") and f.get("bill_key") and not f.get("renamed_on_floor") and f.get("votes_checked"):
             on_sched.setdefault(f["bill_key"], f)
     bills = [b for b in featured if b["kind"] == "bill" and b["id"] in on_sched and can_lead(b, on_floor=True)]
     b = next(iter(sorted(bills, key=lead_key)), None)
@@ -1141,7 +1143,46 @@ def top_text(start: dt.date, wk: dict) -> str | None:
     return subject_line.plain(lead(plan["featured"], year, crs_shown(wk), plan["bl"], floor_items(wk))) or None
 
 
+def floor_top(wk: dict) -> tuple[dict, dict] | None:
+    """(bill, floor entry) when the top item is a bill on the House floor schedule (floor_lead), else None."""
+    plan = email_plan(wk)
+    top = plan["top"]
+    if top is None or top["kind"] != "bill" or can_lead(top):
+        return None
+    fl = floor_lead(plan["featured"], floor_items(wk))
+    return fl if fl and fl[0] is top else None
+
+
+def floor_subject(x: dict, f: dict, max_chars: int = subject_line.MAX_CHARS) -> str:
+    """The written part of the subject for a floor_lead top item, without a model call and no stronger than the
+    schedule, which lists the bill as one that "may be considered": 'House floor schedule lists vote on Senate changes
+    to H.R. 2347', or, when that is too long, 'House floor schedule lists vote on H.R. 2347' (Haiku's 'House vote set
+    on ...' and 'House to vote on ...', Dec 1, 2026, said more than the schedule)."""
+    S = TEXT["subject_floor"]
+    forms = [S["senate_changes"], S["short"]] if f.get("senate_changes") else [S["bill"]]
+    for form in forms:
+        t = form.format(bill=x["label"])
+        if len(t) <= max_chars:
+            return t
+    return forms[-1].format(bill=x["label"])
+
+
 def subject(start: dt.date, wk: dict, use_model: bool = True, ask_fn=None) -> tuple[str, dict]:
     """(the subject, how it was written) by congress_common.subject: the topic's readable name and a short, checked
-    version of the top item; the name alone when no item leads. No date (2026-12-01)."""
-    return subject_line.write(active().NAME, top_text(start, wk), use_model=use_model, ask_fn=ask_fn)
+    version of the top item; the name alone when no item leads. No date (2026-12-01). A top item from the House floor
+    schedule (floor_lead) gets fixed wording (floor_subject), no model call, checked against the top item like any
+    option; if the check found a problem, the top item's own words (subject.fallback)."""
+    ft = floor_top(wk)
+    if ft is None:
+        return subject_line.write(active().NAME, top_text(start, wk), use_model=use_model, ask_fn=ask_fn)
+    top = top_text(start, wk)
+    written = floor_subject(*ft)
+    problems = subject_line.check(written, top)
+    rec = {"top": subject_line.norm(top), "how": "House floor schedule top item: fixed wording, no model call",
+           "options": [written], "turned_down": [], "usd": 0.0}
+    if problems:
+        rec["turned_down"] = [{"value": written, "reason": "; ".join(problems)}]
+        written = subject_line.fallback(top)
+        rec["how"] = "fallback: the top item's own words"
+    rec["written"] = written
+    return subject_line.compose(active().NAME, written), rec

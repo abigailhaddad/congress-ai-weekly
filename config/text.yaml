@@ -8,6 +8,13 @@
 # subject.yaml): the topic's name and a short, checked version of the top item, or the name alone.
 example_prefix: "[Example] "               # test copies and example drafts
 
+# The subject's written part when the top item is a bill on the House floor schedule (render.floor_subject): fixed
+# wording, no stronger than the schedule ("Items that may be considered"); the first that fits subject.yaml max_chars.
+subject_floor:
+  senate_changes: "House floor schedule lists vote on Senate changes to {bill}"
+  short: "House floor schedule lists vote on {bill}"
+  bill: "House floor schedule lists {bill}"
+
 # Section headings, in the order the email shows them.
 sections:
   top: Top item                             # heading over the opening item

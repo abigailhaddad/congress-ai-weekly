@@ -7,7 +7,7 @@ from congress_ai import week
 def test_a_senate_amendment_entry_is_marked_on_its_item(monkeypatch):
     # week of Nov 30, 2026: "Senate amendment to H.R. 2347" (congress-common reads it; it used to be skipped)
     s = monkeypatch.setattr
-    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [
         {"key": "119-hr-2347", "floor_text": "Bipartisan American Affordability and Jobs Act of 2026", "week": "2026-11-30",
          "category": "rule", "senate_changes": True},
         {"key": "119-s-3296", "floor_text": "Workers Act", "week": "2026-11-30", "category": "suspension",
@@ -26,7 +26,7 @@ def test_a_bill_renamed_on_the_floor_is_judged_on_its_floor_title_only(monkeypat
     # Congress.gov it is McGovern's 2025 "Responsible Legislating Act" (257k characters of text). The old text must not
     # be read: it is not what the House votes on.
     s = monkeypatch.setattr
-    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [
         {"key": "119-hr-185", "floor_text": "Epstein Files Transparency Act II, as amended",
          "floor_title": "Epstein Files Transparency Act II", "week": "2026-11-30", "category": "suspension",
          "senate_changes": False, "files": ["http://docs.house.gov/billsthisweek/20261130/H185_SUS_xml (1).pdf"]}])
@@ -69,7 +69,7 @@ def test_a_new_title_on_congress_gov_with_the_old_text_still_stored_is_judged_on
     # after the House passes H.R. 185, Congress.gov adds "Epstein Files Transparency Act II" within a day; GovInfo's
     # newest text can stay the 2025 introduced bill for days
     s = monkeypatch.setattr
-    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [
         {"key": "119-hr-185", "floor_text": "Epstein Files Transparency Act II, as amended",
          "floor_title": "Epstein Files Transparency Act II", "week": "2026-12-07", "category": "suspension",
          "senate_changes": False, "files": []}])

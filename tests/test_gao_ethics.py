@@ -338,7 +338,7 @@ def test_gao_and_ethics_failures_print_an_actions_warning_and_hold_nothing(monke
     s(week.sources, "updated_bills", lambda c, a, b: [])
     s(week.sources, "meetings", lambda c, a, b: [])
     s(week.sources, "record_days", lambda a, b: [])
-    s(week.upcoming, "floor_entries", lambda as_of, c, errors: [])
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])
     s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}))
 
     def boom(*a, **k):
