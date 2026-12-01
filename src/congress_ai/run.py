@@ -164,6 +164,8 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     for x in explore.sample(wk["misses"], str(start)):
         if x["kind"] == "bill" and not week.complete_bill(x, start, wk["end"], state, wk["first_run"], wk["errors"], {}):
             continue   # no action this week to show it under
+        if x["kind"] == "bill" and not week.check_explored_bill(x, wk["errors"]):
+            continue   # renamed since its stored text (week.rename_check): that text is not the bill
         explored.append(screen.explore_passages(x))
 
     mark_several_speakers(items + explored)

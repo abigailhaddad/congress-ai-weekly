@@ -79,6 +79,7 @@ def collect(monkeypatch, slug):
     s(week.sources, "updated_bills", lambda c, a, b: [])
     s(week.sources, "meetings", lambda c, a, b: [AOC, FUNDING, AG, RULES_NEXT])
     s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])
+    s(week.sources, "house_floor_week", lambda monday, as_of_et, c: [])
     s(week.sources, "record_days", lambda a, b: [])
     s(week.cbo, "collect", lambda bills: {"feed_items": 0, "added_from_feed": 0, "errors": []})
     s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "errors": []}))

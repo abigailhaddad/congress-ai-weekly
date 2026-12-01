@@ -114,6 +114,9 @@ def item_prompt(item: dict) -> str:
     if item.get("renamed_on_floor"):
         lines.append("Only this title, from the House floor schedule, is known: the bill number is being used for new "
                      "text that is not given here. Judge from the title alone.")
+    elif item.get("renamed"):
+        lines.append("Only this title, from Congress.gov, is known: the bill number now carries new text that is not "
+                     "given here. Judge from the title alone.")
     if item["kind"] == "meeting" and item.get("committees"):
         lines.append("Committee: " + "; ".join(item["committees"]))
     for i, p in enumerate(item.get("passages") or [], 1):
