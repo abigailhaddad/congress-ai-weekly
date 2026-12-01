@@ -45,7 +45,7 @@ from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate,
 from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
                                       meeting_link_text)
 
-from . import cbo, classify
+from . import cbo, classify, explore
 from .topics import TEXT, active
 
 _EASTERN = ZoneInfo("America/New_York")
@@ -1067,6 +1067,29 @@ def email_plan(wk: dict) -> dict:
             "coming_up": cu, "skip": skip}
 
 
+REVIEW_KINDS = ("bills", "meetings", "upcoming", "record", "crs", *DOC_KINDS)   # every list sent to Claude (run.build)
+
+
+def cut_notes(wk: dict) -> list[str]:
+    """What a cap left out of the email, with numbers; empty when nothing was cut.
+    - the weekly spending cap (classify.classify): items that passed the screen but were never sent to Claude, of
+      every kind (an unreviewed CRS report, GAO decision or ethics release never holds a send, so before this the
+      email said nothing about them);
+    - explore.MAX_IN_EMAIL: explored items that qualified beyond the ones shown."""
+    out = []
+    screened = [x for k in REVIEW_KINDS for x in wk.get(k, []) if not x.get("explored_in_email")]
+    unrev = [x for x in screened if (x.get("verdict") or {}).get("status") == "unreviewed"]
+    if unrev:
+        cap = all("cap" in str(x["verdict"].get("why") or "") for x in unrev)
+        out.append(TEXT["unreviewed"].format(n=len(unrev), total=len(screened), why=TEXT["unreviewed_cap"] if cap else ""))
+    xs = wk.get("explored", [])
+    left = len(explore.eligible(xs)) - sum(bool(x.get("explored_in_email")) for x in xs)
+    if left > 0:
+        out.append(TEXT["explore_cut"].format(n=left, items="item" if left == 1 else "items",
+                                              were="was" if left == 1 else "were", max=explore.MAX_IN_EMAIL))
+    return out
+
+
 def body(start: dt.date, wk: dict) -> str:
     year = (start + dt.timedelta(days=6)).year
     plan = email_plan(wk)
@@ -1088,9 +1111,9 @@ def body(start: dt.date, wk: dict) -> str:
     cu = plan["coming_up"]
     if cu:
         out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
-    unrev = [x for k in ("bills", "meetings", "record") for x in wk[k] if x["verdict"]["status"] == "unreviewed"]
-    if unrev:
-        out += [TEXT["unreviewed"], ""]
+    notes = cut_notes(wk)
+    if notes:
+        out += [" ".join(notes), ""]
     from .topics import REPO_URL
     out += [footer(how_url(active().SLUG), REPO_URL)]   # one line (topic_mail.footer)
     return "\n".join(out)
@@ -1103,8 +1126,8 @@ def full_list(start: dt.date, wk: dict) -> str:
     kept = sorted([x for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
                    if x["verdict"]["status"] == "kept"],
                   key=order_key)
-    unrev = [x for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
-             if x["verdict"]["status"] == "unreviewed"]
+    unrev = [x for k in REVIEW_KINDS for x in wk.get(k, [])
+             if (x.get("verdict") or {}).get("status") == "unreviewed"]
     F = TEXT["full_list"]
     out = [F["title"].format(name=active().NAME, week=week_label(start), year=year), "",
            F["intro"].format(how=active().site + "#how"), ""]

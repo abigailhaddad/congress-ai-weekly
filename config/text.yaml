@@ -26,7 +26,10 @@ sections:
   crs: CRS reports                          # Congressional Research Service reports published in the week
   gao: GAO legal decisions                  # topics with `sources: [gao]` in their yaml (gao.py)
   ethics: Ethics committees                 # topics with `sources: [ethics]` (ethics.py)
-unreviewed: Some items that passed the keyword screen were not reviewed this week.
+# Said when something that qualified is left out of the email (render.cut_notes); nothing when all fit.
+unreviewed: "{n} of the {total} items that passed the keyword screen were not reviewed by Claude this week{why}, so they are not in this email."
+unreviewed_cap: " (the weekly spending cap was reached)"   # added when every unreviewed item hit the cap
+explore_cut: "{n} more {items} found outside the usual keyword search {were} judged in scope but not shown: the email shows at most {max} a week."
 
 # The opening line.
 lead:

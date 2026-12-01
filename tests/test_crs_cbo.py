@@ -229,10 +229,14 @@ def test_an_updated_report_says_updated():
     assert "· updated Nov 16" in render.body(WEEK, week(crs=[x]))
 
 
-def test_unreviewed_crs_reports_never_add_the_unreviewed_note():
+def test_unreviewed_crs_reports_are_counted_in_the_email():
+    # They never hold a send, so the email has to say they were left out (Abigail, Dec 1, 2026: say when a cap cuts).
     x = crs_item()
-    x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None}
-    assert topics.TEXT["unreviewed"] not in render.body(WEEK, week(crs=[x]))
+    x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
+                    "why": "weekly cap $1.00 reached"}
+    body = render.body(WEEK, week(crs=[x, crs_item("IF13354")]))
+    assert "1 of the 2 items that passed the keyword screen were not reviewed by Claude this week " \
+           "(the weekly spending cap was reached)" in body
 
 
 def test_cbo_line_sits_under_the_bill_with_cbos_own_words():
