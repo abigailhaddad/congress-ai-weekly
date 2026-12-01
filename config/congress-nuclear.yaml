@@ -14,7 +14,12 @@ former_tags: ['Nuclear energy: Congress']
 schedule: Wednesdays 7:00 am Eastern
 model: claude-opus-5-5
 effort: low
-cap_usd_per_week: 3.0
+# cap_usd_per_week: most Claude may cost in one run (classification + exploration), USD. Reaching it fails the run
+#   and nothing is sent (classify.SpendCapReached). Set 2026-12-01 well above real spend so it is hit only when
+#   something is wrong. Evidence: the "spend" + "spend_explore" usd in the Actions logs of every non-cancelled
+#   Weekly Congress topics run, Nov 28-29, 2026 (55 builds, all of the week of Nov 16; no other week has run yet).
+#   max $0.22; 22x. Was 3.0.
+cap_usd_per_week: 5.0
 batch_size: 8
 scope: a weekly email for readers who follow nuclear energy, on what Congress did about civilian nuclear power (reactor licensing and the Nuclear Regulatory Commission, advanced and small modular reactors, uranium, enrichment and fuel, spent fuel and waste, fusion energy, and the Department of Energy's nuclear energy programs)
 keep_rule: 'keep: true only if the item changes, proposes to change, funds, or substantively discusses civilian nuclear energy: power reactors and their licensing, the Nuclear Regulatory Commission, nuclear fuel and enrichment for power reactors, spent fuel and waste, fusion energy, or the Department of Energy''s nuclear energy programs. Do not keep items only about nuclear weapons, the stockpile, the National Nuclear Security Administration''s weapons work, naval reactors, nonproliferation or arms control, medical isotopes or radiation medicine, nuclear testing, or cleanup of old weapons sites; or items that name nuclear only in a list of energy sources (a passing mention at most). A bill on uranium or enrichment counts when it is about fuel for power reactors.'

@@ -5,8 +5,10 @@ Claude writes no prose that reaches the email: only a keep/drop decision, topic 
 list, and a quote, which code checks appears word for word in the item's source before it is used.
 
 Spend is capped per run (cap_usd_per_week in config/<slug>.yaml, override with --cap). Before each call the cost is estimated from
-the prompt length; once the cap would be passed, the remaining items are not sent and are listed in
-the email as not reviewed.
+the prompt length, and after it the real cost is added up. If the next call would pass the cap, or the calls so far
+have passed it, SpendCapReached is raised: the run stops before anything is drafted or sent and fails, so the
+workflow's failure alert fires (Abigail, Dec 1, 2026: no partial email when the cap is hit). The caps are set
+well above any week's real spend, so hitting one means something is wrong.
 """
 from __future__ import annotations
 
@@ -120,6 +122,10 @@ def item_prompt(item: dict) -> str:
     return "\n".join(lines)
 
 
+class SpendCapReached(RuntimeError):
+    """The run's Claude spend cap (cap_usd_per_week or --cap) was reached or would be passed by the next call."""
+
+
 class Spend:
     def __init__(self, cap: float):
         self.cap, self.usd, self.calls, self.tokens_in, self.tokens_out = cap, 0.0, 0, 0, 0
@@ -134,6 +140,17 @@ class Spend:
         self.tokens_out += usage.output_tokens
         pin, pout = PRICES[active().MODEL]
         self.usd += usage.input_tokens * pin + usage.output_tokens * pout
+        if self.usd > self.cap:
+            raise SpendCapReached(f"Claude spend ${self.usd:.2f} passed the run's cap ${self.cap:.2f} "
+                                  f"after {self.calls} calls")
+
+    def check(self, prompt: str) -> None:
+        """Raise SpendCapReached if the call for this prompt could take the run past its cap (the estimate refuses
+        up front; add() checks the running tally)."""
+        est = self.estimate(prompt)
+        if self.usd + est > self.cap:
+            raise SpendCapReached(f"the next call (estimated ${est:.2f}) would take Claude spend from ${self.usd:.2f} "
+                                  f"past the run's cap ${self.cap:.2f}")
 
     def as_dict(self) -> dict:
         return {"model": active().MODEL, "calls": self.calls, "input_tokens": self.tokens_in, "output_tokens": self.tokens_out,
@@ -168,11 +185,7 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
 
     def run(chunk: list[dict]) -> None:
         prompt = "\n\n".join(item_prompt(x) for x in chunk)
-        if spend.usd + spend.estimate(prompt) > cap:
-            for x in chunk:
-                x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
-                                "why": f"weekly cap ${cap:.2f} reached"}
-            return
+        spend.check(prompt)
         try:
             r = _call(prompt)
         except Exception as exc:  # noqa: BLE001 - recorded; the items show as not reviewed
@@ -267,14 +280,15 @@ def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], 
         prompt = ("These items were classified already. Return a verdict for each with a corrected what_it_does; "
                   "the other fields may repeat your earlier answer.\n\n" + "\n\n".join(retry_item_prompt(x) for x in chunk))
         got = {}
-        if spend.usd + spend.estimate(prompt) <= spend.cap:
-            try:
-                r = _call(prompt)
-                spend.add(r.usage)
-                if r.stop_reason != "refusal" and r.parsed_output is not None:
-                    got = {v.id: v for v in r.parsed_output.verdicts}
-            except Exception as exc:  # noqa: BLE001
-                problems.append(f"description retry failed: {type(exc).__name__}: {exc}")
+        spend.check(prompt)
+        try:
+            r = _call(prompt)
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"description retry failed: {type(exc).__name__}: {exc}")
+        else:
+            spend.add(r.usage)
+            if r.stop_reason != "refusal" and r.parsed_output is not None:
+                got = {v.id: v for v in r.parsed_output.verdicts}
         for x in chunk:
             v = got.get(x["id"])
             first = x["verdict"].pop("summary_problem")

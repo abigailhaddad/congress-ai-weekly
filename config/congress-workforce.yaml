@@ -14,7 +14,12 @@ former_tags: ['Federal workforce: Congress', Federal workforce in Congress]
 schedule: Wednesdays 7:00 am Eastern
 model: claude-opus-5-5
 effort: low
-cap_usd_per_week: 3.0
+# cap_usd_per_week: most Claude may cost in one run (classification + exploration), USD. Reaching it fails the run
+#   and nothing is sent (classify.SpendCapReached). Set 2026-12-01 well above real spend so it is hit only when
+#   something is wrong. Evidence: the "spend" + "spend_explore" usd in the Actions logs of every non-cancelled
+#   Weekly Congress topics run, Nov 28-29, 2026 (55 builds, all of the week of Nov 16; no other week has run yet).
+#   max $0.53 (as congress-workforce; $0.46 as congress-hiring); 9x. Was 3.0.
+cap_usd_per_week: 5.0
 batch_size: 8
 scope: a weekly email for readers who know the federal workforce well, on what Congress did that changes the federal civilian workforce (hiring, pay, benefits, telework, layoffs and RIFs, probation, Schedule F and the rules that govern federal employees)
 keep_rule: 'keep: true only if the item changes, proposes to change, or substantively discusses federal civilian hiring or workforce rules (an agency''s authority to appoint, pay, remove or lay off its employees counts, even inside a large bill). Do not keep items that only mention federal employees in passing, such as a penalty that applies to "officers and employees of the United States", a reporting requirement on an agency, military personnel rules for service members, contractor staffing, or state and private-sector jobs. A provision that only sets or funds a number of positions ("the Attorney General may hire 650 investigators") is staffing, not a hiring authority: it is at most a passing mention.'

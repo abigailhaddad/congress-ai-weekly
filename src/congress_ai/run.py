@@ -34,8 +34,11 @@ from . import classify, explore, render, screen, sources, topics, week
 http.UA = {"User-Agent": "congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"}
 
 KEEP_SEEN_DAYS = 90
-# the subject's one call costs well under a cent (congress_common/subject.yaml); below this much cap left, no call
+# the subject's one call costs well under a cent (congress_common/subject.yaml); with less than this much of the cap
+# left, the run has reached its cap (classify.SpendCapReached)
 SUBJECT_RESERVE_USD = 0.01
+# exit code when the Claude spend cap is reached: not 3 (a held send, which saves a draft), so the step and the run fail
+CAP_EXIT = 4
 
 
 def find_raw(quote: str, text: str) -> int:
@@ -151,8 +154,8 @@ def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: d
 
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
-    # Record, then CRS reports, GAO decisions and ethics releases, last: if the cap binds, it binds there (none of the
-    # last three ever holds a send)
+    # Record, then CRS reports, GAO decisions and ethics releases, last. If the spend cap is reached anywhere,
+    # classify.SpendCapReached stops the run before anything is drafted or sent (main).
     items = (wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"] + wk.get("crs", [])
              + [x for k in render.DOC_KINDS for x in wk.get(k, [])])
 
@@ -213,7 +216,10 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     if kept:
         # one cheap call for the subject (congress_common.subject), inside the week's cap
         spent = sum(float(((r or {}).get("spend") or {}).get("usd") or 0) for r in (res, res_x))
-        subject, meta["subject"] = render.subject(start, wk, use_model=use_llm and cap - spent >= SUBJECT_RESERVE_USD)
+        if use_llm and cap - spent < SUBJECT_RESERVE_USD:
+            raise classify.SpendCapReached(f"Claude spend ${spent:.2f} leaves less than ${SUBJECT_RESERVE_USD:.2f} of the "
+                                           f"run's cap ${cap:.2f} for the subject line")
+        subject, meta["subject"] = render.subject(start, wk, use_model=use_llm)
     body = render.body(start, wk) if kept else None
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 
@@ -271,7 +277,14 @@ def main(argv=None) -> int:
     a.state = a.state or t.state_path
     a.lists = a.lists or t.lists_dir
     state = load_state(a.state)
-    e = build(start, as_of, state, use_llm, a.cap if a.cap is not None else t.CAP_USD)
+    try:
+        e = build(start, as_of, state, use_llm, a.cap if a.cap is not None else t.CAP_USD)
+    except classify.SpendCapReached as exc:
+        # nothing drafted, sent or saved (state/ untouched, so a rerun finds the same items); the run fails
+        print(f"::error::SPEND CAP REACHED, nothing sent: {exc}. The caps are set well above real spend "
+              f"(config/{t.SLUG}.yaml cap_usd_per_week), so find out why the run cost that much before rerunning "
+              f"(--cap raises it for one run).", file=sys.stderr)
+        return CAP_EXIT
     a.out.mkdir(parents=True, exist_ok=True)
     a.out = a.out / t.SLUG
     a.out.mkdir(parents=True, exist_ok=True)
