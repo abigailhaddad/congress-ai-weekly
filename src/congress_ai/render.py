@@ -715,8 +715,17 @@ def bill_line(b: dict, year: int, actions: bool = True) -> str:
         bits.append(LINES["text_published"].format(date=short_date(b.get("text_issued"), year)))
     line = " · ".join(bits)
     if actions and b.get("section") == "moved":
-        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in top_actions(b))
+        shown = top_actions(b)
+        line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in shown)
+        more = actions_cut(b, len(shown))
+        if more:
+            line += f"  \n  {esc(LINES['more_actions'].format(n=more, actions='action' if more == 1 else 'actions'))}"
     return line
+
+
+def actions_cut(b: dict, shown: int) -> int:
+    """How many of the week's actions top_actions would list but ACTION_LINES left out (0 when all fit)."""
+    return max(0, len(top_actions(b, n=10**6)) - shown)
 
 
 def committees_shown(names: list[str]) -> str:

@@ -90,3 +90,16 @@ def test_capped_list_without_a_note_fails():
     for key in ("unreviewed", "explore_cut"):
         assert "{n}" in topics.TEXT[key]
     assert "{total}" in topics.TEXT["unreviewed"] and "{max}" in topics.TEXT["explore_cut"]
+
+
+def test_action_lines_cap_says_how_many_more():
+    from test_render import PASSED, REPORTED, START, bill
+    b = bill(1, actions=PASSED)                       # three kinds of action; ACTION_LINES shows two
+    assert len(render.top_actions(b)) == render.ACTION_LINES
+    lead = bill(9, actions=[{"date": "2026-11-20", "text": "Became Public Law No: 119-99."}])   # takes the top item
+    body = render.body(START, {"bills": [lead, b], "meetings": [], "record": []})
+    block = body.split("[H.R. 1]")[1].split("\n- ")[0]
+    assert "Passed the Senate with changes, 62–33  \n  1 more action this week not listed" in block
+    assert render.actions_cut(b, render.ACTION_LINES) == 1
+    b2 = bill(2, actions=REPORTED)                    # one action shown, nothing cut: no note
+    assert "this week not listed" not in render.body(START, {"bills": [b2], "meetings": [], "record": []})
