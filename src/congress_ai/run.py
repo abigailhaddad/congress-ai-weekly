@@ -300,6 +300,12 @@ def main(argv=None) -> int:
                       "explore": e["meta"]["explore"], "spend": (e["meta"]["llm"] or {}).get("spend"),
                       "spend_explore": (e["meta"]["llm_explore"] or {}).get("spend")}))
     if e["meta"]["quiet"]:
+        if a.mode == "send" and e["meta"]["fetch_errors"]:
+            # nothing to draft, but a source that couldn't be read may be why the week looks quiet: the run fails
+            # (exit 3, as a held send) and state is not saved, so a rerun reads the week again
+            print(f"HELD: a quiet week with {len(e['meta']['fetch_errors'])} fetch errors; nothing drafted or sent, "
+                  "state not saved", file=sys.stderr)
+            return 3
         if a.save_state:
             record_week(a.state, state, e, start, as_of, xrows)
         return 0

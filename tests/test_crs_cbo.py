@@ -67,7 +67,30 @@ def test_html_copy_urls():
     assert crs.READER_URL.format(id="R48123") == "https://www.congress.gov/crs-product/R48123"
 
 
-# ---------------------------------------------------------------- CRS: never stops an email
+def test_old_numbered_reports_are_read_from_their_series():
+    # week of Nov 16, 2026: 97-1011 and 97-615 were republished; their HTML copies are under RS/ and RL/ (checked
+    # 2026-12-01), and the old URL (crs_external_products/97-1011/HTML/...) was a 404 that, now, would hold the send
+    from congress_common import http
+    assert crs.html_urls("97-1011") == ["https://www.congress.gov/crs_external_products/RL/HTML/97-1011.html",
+                                        "https://www.congress.gov/crs_external_products/RS/HTML/97-1011.html"]
+    tried = []
+
+    def get(url, params=None, **k):
+        tried.append(url.split("/")[4])
+        if "/RS/" in url:
+            return "<html><body>Salaries of Members of Congress: Recent Actions and Historical Tables</body></html>"
+        raise http.NotFound("404 " + url)
+    assert crs.text("97-1011", get).strip().startswith("Salaries of Members") and tried == ["RL", "RS"]
+
+    def none(url, params=None, **k):
+        raise http.NotFound("404 " + url)
+    with pytest.raises(http.NotFound):
+        crs.text("97-9999", none)
+    tried.clear()
+    assert crs.text("IF13349", lambda url, *a, **k: tried.append(url) or "<p>x</p>").strip() == "x" and len(tried) == 1
+
+
+# ---------------------------------------------------------------- CRS: failures are logged (week.py holds the send on them)
 
 def test_a_failed_list_call_leaves_the_section_out():
     def boom(*a, **k):
@@ -264,27 +287,26 @@ def test_links_stay_short_identifiers():
                          for t in texts), texts
 
 
-def test_crs_problems_never_hold_the_send(monkeypatch):
-    """CRS items are counted in meta['crs'], not meta['screen'] (which the send gate reads), and CRS failures in
-    meta['crs']['errors'], not fetch_errors."""
+def test_crs_and_cbo_failures_reach_fetch_errors(monkeypatch):
+    """CRS items are counted in meta['crs'], not meta['screen']; CRS and CBO failures are in meta['crs']['errors'] and
+    meta['cbo']['errors'], and (copied there by week.collect) in fetch_errors, which hold a scheduled send."""
     x = crs_item()
     del x["verdict"]
     wk = {**week(crs=[x]), "start": WEEK, "end": END, "congress": 119, "misses": {"bills": [], "meetings": [], "record": []},
-          "record_days": [], "versions": [], "first_run": False, "excluded": {}, "errors": [], "counts": {},
+          "record_days": [], "versions": [], "first_run": False, "excluded": {},
+          "errors": ["crs: CRS text IF1: timeout", "cbo: CBO feed: HTTP 403"], "counts": {},
           "crs_info": {"listed": 1, "in_week": 1, "no_text": 0, "errors": ["CRS text IF1: timeout"], "screened": 1},
           "cbo_info": {"feed_items": 0, "added_from_feed": 0, "errors": ["CBO feed: HTTP 403"]}}
     monkeypatch.setattr(run.week, "collect", lambda start, as_of, state: wk)
     monkeypatch.setattr(run.explore, "sample", lambda misses, seed: [])
     e = run.build(WEEK, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), {}, use_llm=False, cap=1.0)
     m = e["meta"]
-    assert "crs" not in m["screen"] and m["fetch_errors"] == []
+    assert "crs" not in m["screen"] and m["fetch_errors"] == ["crs: CRS text IF1: timeout", "cbo: CBO feed: HTTP 403"]
     assert m["crs"]["unreviewed"] == 1 and m["crs"]["errors"] == ["CRS text IF1: timeout"]
     assert m["cbo"]["errors"] == ["CBO feed: HTTP 403"]
 
 
-def test_collect_carries_crs_reports_and_cbo_estimates_and_keeps_their_errors_apart(monkeypatch):
-    """week.collect end to end with every source faked: Congress.gov's CBO links reach the bill, the feed is read, CRS
-    reports are screened, and neither source's failures land in errors (fetch_errors, which hold a send)."""
+def collect_with_crs_and_cbo(monkeypatch, cbo_get, crs_get=None):
     from congress_ai import week
     s = monkeypatch.setattr
     s(week.sources, "published_versions", lambda lo, end, c: [])
@@ -303,24 +325,60 @@ def test_collect_carries_crs_reports_and_cbo_estimates_and_keeps_their_errors_ap
     s(week.sources, "bill_title_rows", lambda k: [])
     s(week.sources, "text_versions", lambda k: {"EAS": "2026-11-19"})
     s(week.sources, "record_days", lambda a, b: [])
-    s(week.cbo.http, "get", lambda url, *a, **k: (_ for _ in ()).throw(RuntimeError("HTTP 403")))   # no network
+    s(week.cbo.http, "get", cbo_get)
 
-    def crs_get(url, params=None, key=None):
+    def two_reports(url, params=None, key=None):
         if key == "congress":
             return {"CRSReports": [report("IF13349", "The Role of Circular Finance in Funding AI Investment", "2026-11-16"),
                                    report("LSB11500", "Federal District Court Holds That 18 U.S.C. § 611 ...", "2026-11-18")]}
         return html(url.rsplit("/", 1)[1][:-5])
     real = week.crs.collect
-    s(week.crs, "collect", lambda start, end, as_of: real(start, end, as_of, crs_get))
+    s(week.crs, "collect", lambda start, end, as_of: real(start, end, as_of, crs_get or two_reports))
     topics.use("congress-ai")
-    wk = week.collect(WEEK, dt.datetime(2026, 11, 24, 21, tzinfo=dt.timezone.utc), {"seen_versions": {"x": "2026-11-01"}})
+    return week.collect(WEEK, dt.datetime(2026, 11, 24, 21, tzinfo=dt.timezone.utc), {"seen_versions": {"x": "2026-11-01"}})
+
+
+def test_collect_carries_crs_reports_and_cbo_estimates_and_a_cbo_failure_holds(monkeypatch, capsys):
+    """week.collect end to end with every source faked: Congress.gov's CBO links reach the bill, CRS reports are
+    screened, and a failed CBO feed read lands in errors (fetch_errors, which hold a send)."""
+    wk = collect_with_crs_and_cbo(monkeypatch, lambda url, *a, **k: (_ for _ in ()).throw(RuntimeError("HTTP 403")))
     assert [b["id"] for b in wk["bills"]] == ["119-hr-2347"]
     assert [e["url"] for e in wk["bills"][0]["cbo_estimates"]] == ["https://www.cbo.gov/publication/62383",
                                                                    "https://www.cbo.gov/publication/62908"]
     # the AI screen is broad on purpose: the legal sidebar passes on "preemption"; Claude, not the screen, drops it
     assert [x["label"] for x in wk["crs"]] == ["IF13349", "LSB11500"]
     assert wk["crs_info"]["in_week"] == 2 and wk["crs_info"]["screened"] == 2
-    assert wk["cbo_info"]["errors"] == ["CBO feed: RuntimeError: HTTP 403"] and wk["errors"] == []
+    assert wk["cbo_info"]["errors"] == ["CBO feed: RuntimeError: HTTP 403"]
+    assert wk["errors"] == ["cbo: CBO feed: RuntimeError: HTTP 403"]
+    assert "::error::cbo: CBO feed: RuntimeError: HTTP 403" in capsys.readouterr().out
+
+
+def test_collect_with_cbo_and_crs_read_has_no_errors(monkeypatch):
+    wk = collect_with_crs_and_cbo(monkeypatch, lambda url, *a, **k: FEED)
+    assert wk["cbo_info"]["errors"] == [] and wk["crs_info"]["errors"] == [] and wk["errors"] == []
+    assert wk["cbo_info"]["feed_items"] > 0
+
+
+def test_a_week_with_no_crs_reports_is_not_an_error(monkeypatch):
+    wk = collect_with_crs_and_cbo(monkeypatch, lambda url, *a, **k: FEED, crs_get=lambda url, params=None, key=None:
+                                  {"CRSReports": []})
+    assert wk["crs"] == [] and wk["crs_info"]["in_week"] == 0 and wk["errors"] == []
+
+
+def test_a_failed_crs_list_holds(monkeypatch):
+    def list_fails(url, params=None, key=None):
+        raise RuntimeError("GET https://api.congress.gov/v3/crsreport failed: HTTP 503")
+    wk = collect_with_crs_and_cbo(monkeypatch, lambda url, *a, **k: FEED, crs_get=list_fails)
+    assert wk["errors"] == ["crs: CRS list: RuntimeError: GET https://api.congress.gov/v3/crsreport failed: HTTP 503"]
+
+
+def test_a_crs_report_whose_text_cant_be_read_holds(monkeypatch):
+    def text_fails(url, params=None, key=None):
+        if key == "congress":
+            return {"CRSReports": [report("IF13349", "The Role of Circular Finance in Funding AI Investment", "2026-11-16")]}
+        raise RuntimeError("timeout")
+    wk = collect_with_crs_and_cbo(monkeypatch, lambda url, *a, **k: FEED, crs_get=text_fails)
+    assert wk["crs_info"]["no_text"] == 1 and wk["errors"] == ["crs: CRS text IF13349: RuntimeError: timeout"]
 
 
 def test_a_report_whose_header_says_updated_is_labelled_updated():

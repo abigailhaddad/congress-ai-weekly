@@ -164,7 +164,7 @@ jobs:
       - name: Fail the run if the send was held
         if: steps.build.outputs.held == 'true'
         run: |
-          echo "::error::The email was not sent (held and saved as a Buttondown draft, or not confirmed); the reason is in the Build the week log"
+          echo "::error::The email was not sent (held and saved as a Buttondown draft; a quiet week with fetch errors, nothing drafted; or not confirmed); the reason is in the Build the week log"
           exit 1
 
   notify:

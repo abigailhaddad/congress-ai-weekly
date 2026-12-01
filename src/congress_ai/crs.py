@@ -9,9 +9,14 @@ Each report's text is read from its HTML copy on Congress.gov (public, no key). 
 text with the topic's own patterns, then classified and checked like any other item (classify.py); render.py lists
 the ones kept as more than a passing mention under "CRS reports".
 
-Nothing here may stop an email: if the list call fails, the section is left out and the failure is logged in the
-week's meta (crs.errors), never in fetch_errors, which would hold the send. A report whose text can't be read is
-screened on its title alone and counted in crs.no_text.
+A failure holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): a failed list call
+or a report whose text can't be read is logged in the week's meta (crs.errors) and week.py copies it into fetch_errors,
+which hold a scheduled send. A week with no CRS reports is not an error. A report whose text can't be read is still
+screened on its title alone and counted in crs.no_text, so the draft shows what the week would have had.
+
+Older reports keep their old numbers (97-1011, 97-615), which carry no letters to file them under; their HTML copies
+sit under the report series, RL or RS (crs_external_products/RS/HTML/97-1011.html, RL/HTML/97-615.html, Dec 2026),
+so both are tried.
 """
 from __future__ import annotations
 
@@ -75,16 +80,30 @@ def in_week(rows: list[dict], start: dt.date, end: dt.date) -> list[dict]:
     return sorted(out, key=lambda r: (str(publish_date(r)), r["id"]))
 
 
-def html_url(rid: str) -> str:
+LEGACY_SERIES = ("RL", "RS")   # where reports with old numbers (97-1011) keep their HTML copies
+
+
+def html_urls(rid: str) -> list[str]:
+    """Where the report's HTML copy may be, in the order tried: its letters (IF13349 -> IF/), or for an old number with
+    no letters (97-1011), each legacy series."""
     m = ID.match(rid)
-    return HTML_URL.format(prefix=m.group(1) if m else rid, id=rid)
+    return [HTML_URL.format(prefix=p, id=rid) for p in ([m.group(1)] if m else LEGACY_SERIES)]
+
+
+def html_url(rid: str) -> str:
+    return html_urls(rid)[0]
 
 
 def text(rid: str, get=None) -> str:
-    """The report's text from its HTML copy on Congress.gov (no key)."""
+    """The report's text from its HTML copy on Congress.gov (no key). Raises if no copy can be read."""
     get = get or http.get
-    raw = get(html_url(rid))
-    return sources.strip_html(raw if isinstance(raw, str) else str(raw))
+    *others, last = html_urls(rid)
+    for url in others:
+        try:
+            return sources.strip_html(str(get(url)))
+        except http.NotFound:
+            continue
+    return sources.strip_html(str(get(last)))   # a 404 here too is raised: the text can't be read
 
 
 def item(r: dict, body: str) -> dict:
@@ -104,7 +123,7 @@ def collect(start: dt.date, end: dt.date, as_of: dt.datetime, get=None) -> tuple
     info = {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}
     try:
         rows = listed(start, as_of, get)
-    except (Exception, SystemExit) as exc:  # noqa: BLE001 - SystemExit is a missing key: the section is left out, the email goes on
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - SystemExit is a missing key: logged here, held by week.py
         info["errors"].append(f"CRS list: {type(exc).__name__}: {exc}")
         return [], info
     week = in_week(rows, start, end)
@@ -113,7 +132,7 @@ def collect(start: dt.date, end: dt.date, as_of: dt.datetime, get=None) -> tuple
     for r in week:
         try:
             body = text(r["id"], get)
-        except Exception as exc:  # noqa: BLE001 - screened on the title alone, counted
+        except Exception as exc:  # noqa: BLE001 - screened on the title alone, counted; the error holds the send
             info["no_text"] += 1
             info["errors"].append(f"CRS text {r['id']}: {type(exc).__name__}: {exc}")
             body = ""

@@ -281,7 +281,7 @@ def test_ethics_section_shortens_statement_titles_and_names_the_committee():
         topics.use("congress-ai")
 
 
-def test_a_week_with_only_a_gao_decision_is_not_quiet_and_never_holds_the_send(monkeypatch):
+def test_a_week_with_only_a_gao_decision_is_not_quiet(monkeypatch):
     topics.use("congress-transparency")
     try:
         d = gao.collect(W16, END(W16), fake(GAO_NOW))[0][0]
@@ -289,7 +289,7 @@ def test_a_week_with_only_a_gao_decision_is_not_quiet_and_never_holds_the_send(m
         wk = {**wk_with(gao=[d]), "start": W16, "end": END(W16), "congress": 119,
               "misses": {"bills": [], "meetings": [], "record": []}, "record_days": [], "versions": [], "first_run": False,
               "excluded": {}, "errors": [], "counts": {}, "crs": [], "crs_info": {}, "cbo_info": {},
-              "gao_info": {"feed_items": 25, "in_week": 11, "protests": [], "major_rules": [], "errors": ["GAO feed: x"]}}
+              "gao_info": {"feed_items": 25, "in_week": 11, "protests": [], "major_rules": [], "errors": []}}
         monkeypatch.setattr(run.week, "collect", lambda start, as_of, state: wk)
         monkeypatch.setattr(run.explore, "sample", lambda misses, seed: [])
 
@@ -301,7 +301,7 @@ def test_a_week_with_only_a_gao_decision_is_not_quiet_and_never_holds_the_send(m
         e = run.build(W16, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), {}, use_llm=True, cap=1.0)
         m = e["meta"]
         assert not m["quiet"] and m["gao"]["in_email"] == ["gao-b-337988"] and "B-337988" in e["body"]
-        assert "gao" not in m["screen"] and m["fetch_errors"] == [] and m["gao"]["errors"] == ["GAO feed: x"]
+        assert "gao" not in m["screen"] and m["fetch_errors"] == [] and m["gao"]["errors"] == []
     finally:
         topics.use("congress-ai")
 
@@ -331,7 +331,24 @@ def test_an_ethics_release_label_counts_the_committee_as_context():
         topics.use("congress-ai")
 
 
-def test_gao_and_ethics_failures_print_an_actions_warning_and_hold_nothing(monkeypatch, capsys):
+W26 = dt.date(2026, 10, 26)   # a quiet week: no GAO decision (6 protests and a major-rule report), no ethics post
+
+
+def senate_ok(url, params=None, binary=False, **k):
+    """Every Senate list reads: the letters list as recorded, the other two as that page with its one 2026 row moved
+    to 2016 (dated rows, none in the weeks tested)."""
+    if url.startswith(ethics.SENATE) and "ID=" in url:
+        return SENATE_PDF
+    if url == ethics.SENATE + "letterstomembers":
+        return SENATE_LETTERS
+    if url.startswith(ethics.SENATE):
+        return SENATE_LETTERS.replace("11/10/26", "11/10/16")
+    return house_get()(url, params)
+
+
+def transparency_week(monkeypatch, start, gao_get, ethics_get):
+    """week.collect for congress-transparency with Congress.gov, CRS and CBO faked empty and GAO and ethics read
+    through the given gets."""
     from congress_ai import week
     s = monkeypatch.setattr
     s(week.sources, "published_versions", lambda lo, end, c: [])
@@ -341,19 +358,106 @@ def test_gao_and_ethics_failures_print_an_actions_warning_and_hold_nothing(monke
     s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])
     s(week.sources, "house_floor_week", lambda monday, as_of_et, c: [])
     s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}))
-
-    def boom(*a, **k):
-        raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403")
-    s(week.gao.http, "get", boom)
+    s(week.cbo, "collect", lambda bills: {"feed_items": 30, "added_from_feed": 0, "errors": []})
+    s(week.gao, "collect", lambda start, end, real=week.gao.collect: real(start, end, gao_get))
+    s(week.ethics, "collect", lambda start, end, real=week.ethics.collect: real(start, end, ethics_get))
+    if start is None:
+        return None
     topics.use("congress-transparency")
     try:
-        wk = week.collect(W16, dt.datetime(2026, 11, 24, 21, tzinfo=dt.timezone.utc), {"seen_versions": {"x": "2026-11-01"}})
+        return week.collect(start, dt.datetime.combine(start + dt.timedelta(days=9), dt.time(12), dt.timezone.utc),
+                            {"seen_versions": {"x": "2026-11-01"}})
     finally:
         topics.use("congress-ai")
+
+
+def test_gao_and_ethics_failures_hold_the_send(monkeypatch, capsys):
+    def boom(*a, **k):
+        raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403")
+    wk = transparency_week(monkeypatch, W16, boom, house_get())   # house_get: the Senate lists have no rows
     out = capsys.readouterr().out
-    assert "::warning::gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403" in out
-    assert "::warning::ethics: ethics.house.gov" in out and "::warning::ethics: ethics.senate.gov" in out
-    assert wk["errors"] == [] and wk["gao"] == [] and wk["ethics"] == []
+    assert "::error::gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 403" in out
+    assert "::error::ethics: ethics.senate.gov" in out
+    assert wk["gao"] == [] and wk["errors"][0] == ("gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml "
+                                                   "failed: HTTP 403")
+    assert [e for e in wk["errors"][1:] if not e.startswith("ethics: ethics.senate.gov")] == []
+    assert len(wk["errors"]) == 1 + len(ethics.SENATE_LISTS)
+
+
+def test_a_quiet_gao_and_ethics_week_holds_nothing(monkeypatch, capsys):
+    wk = transparency_week(monkeypatch, W26, fake(GAO_NOV15), senate_ok)
+    assert wk["gao"] == [] and wk["ethics"] == [] and wk["gao_info"]["in_week"] == 6
+    assert wk["errors"] == [] and "::error::" not in capsys.readouterr().out
+
+
+def test_a_week_with_gao_and_ethics_items_and_no_failures_holds_nothing(monkeypatch):
+    wk = transparency_week(monkeypatch, W23, fake(GAO_NOW), senate_ok)
+    assert [x["label"] for x in wk["gao"]] == ["B-338606", "GAO-27-900747"] and wk["ethics"]
+    assert wk["errors"] == []
+
+
+def test_the_gao_feed_not_reaching_the_week_holds(monkeypatch):
+    # kept from before: the Nov 30 copy starts on Nov 16 itself, so decisions from earlier that day may have scrolled off
+    wk = transparency_week(monkeypatch, W16, fake(GAO_NOW), senate_ok)
+    assert [e for e in wk["errors"] if e.startswith("gao: GAO feed reaches back only to 2026-11-16")]
+
+
+def test_an_ethics_house_feed_read_max_pages_deep_holds(monkeypatch):
+    only_week = re.sub(r"<item>(?:(?!</item>).)*?Aug 2026(?:(?!</item>).)*?</item>", "", HOUSE_PR, flags=re.S)
+    pages = {ethics.HOUSE_FEEDS["statement"]: [only_week] * (ethics.MAX_PAGES + 2), ethics.HOUSE_FEEDS["post"]: [HOUSE_POSTS]}
+    hg = house_get(pages)
+
+    def get(url, params=None, binary=False, **k):
+        return senate_ok(url, params, binary) if url.startswith(ethics.SENATE) else hg(url, params)
+    wk = transparency_week(monkeypatch, W9, fake(GAO_NOV15), get)
+    assert [e for e in wk["errors"] if e.startswith("ethics: ethics.house.gov statement feed") and "pages read" in e]
+
+
+@pytest.mark.parametrize("gao_fails", [True, False])
+def test_scheduled_send_of_a_quiet_week_fails_only_when_a_source_failed(monkeypatch, tmp_path, capsys, gao_fails):
+    """run.main end to end (week.collect with its sources faked, no model): week of Oct 26 has nothing to send. A failed
+    GAO read could be why, so the run exits 3 (held) and state is not saved; with every source read, the quiet week
+    is a normal week: exit 0, state saved, nothing sent."""
+    import topic_mail
+    from congress_ai import explore
+
+    def boom(*a, **k):
+        raise RuntimeError("GET https://www.gao.gov/rss/reportslegal.xml failed: HTTP 503")
+    transparency_week(monkeypatch, None, boom if gao_fails else fake(GAO_NOV15), senate_ok)
+    sent = []
+    monkeypatch.setattr(topic_mail, "send", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr(explore, "log_path", lambda: tmp_path / "log.csv")
+    monkeypatch.setattr(explore, "inscope_path", lambda: tmp_path / "inscope.csv")
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"seen_versions": {"x": "2026-11-01"}, "reported": {}}))
+    try:
+        code = run.main(["--topic", "congress-transparency", "--week", str(W26), "--as-of", "2026-11-04T12:00:00Z",
+                         "--mode", "send", "--no-llm", "--save-state", "--state", str(state),
+                         "--out", str(tmp_path / "out"), "--lists", str(tmp_path / "lists")])
+    finally:
+        topics.use("congress-ai")
+    meta = json.loads((tmp_path / "out" / "congress-transparency" / f"{W26}.json").read_text())
+    assert meta["quiet"] and sent == []
+    if gao_fails:
+        assert code == 3 and "HELD: a quiet week with 1 fetch errors" in capsys.readouterr().err
+        assert meta["fetch_errors"] == ["gao: GAO feed: RuntimeError: GET https://www.gao.gov/rss/reportslegal.xml "
+                                        "failed: HTTP 503"]
+        assert json.loads(state.read_text())["seen_versions"] == {"x": "2026-11-01"} and not (tmp_path / "log.csv").exists()
+    else:
+        assert code == 0 and meta["fetch_errors"] == [] and (tmp_path / "log.csv").exists()
+
+
+def test_a_senate_letter_whose_text_cant_be_read_holds(monkeypatch):
+    # Dec 1, 2026: every ethics.senate.gov/public/index.cfm/...?ID= link on the Senate lists is a 404 (the site moved to
+    # WordPress), so the Nov 10 letter to Senator Justice can be screened on its title only
+    def get(url, params=None, binary=False, **k):
+        if url.startswith(ethics.SENATE) and "ID=" in url:
+            raise http.NotFound("404 " + url)
+        return senate_ok(url, params, binary)
+    wk = transparency_week(monkeypatch, W9, fake(GAO_NOV15), get)
+    assert [x["title"] for x in wk["ethics"] if x["chamber"] == "senate"] == [
+        "Senator James C. Justice – Public Letter of Admonition"]
+    assert [e for e in wk["errors"] if e.startswith("ethics: ethics.senate.gov text")] and len(wk["errors"]) == 1
 
 
 B338606 = json.loads((FIX / "b-338606_dry_run_2026-11-23.json").read_text())

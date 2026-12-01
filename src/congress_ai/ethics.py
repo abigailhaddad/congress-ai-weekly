@@ -13,8 +13,10 @@ Dear Colleague guidance are three dated lists (M/D/YY, no time). Each entry link
 (a scanned page has no text, so a letter may be screened on its title and a few lines).
 
 An item's date is the day it was posted (US Eastern). Every item goes to Claude, screen hit or not: the lists are the
-committees' own, a handful of posts a month. Nothing here may stop an email: a failed read leaves that list out and is
-logged in info["errors"], never in fetch_errors.
+committees' own, a handful of posts a month. A failure holds the send (Abigail's rule, Dec 2026: a source that can't be
+read means no email): a failed read (a feed, a list, a letter's PDF) or a House feed read MAX_PAGES deep without
+reaching the week is logged in info["errors"] and week.py copies it into fetch_errors, which hold a scheduled send. A
+week with no posts is not an error; nor is a scanned PDF with no text layer (counted in info["no_text"]).
 """
 from __future__ import annotations
 

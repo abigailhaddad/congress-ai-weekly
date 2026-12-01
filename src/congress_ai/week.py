@@ -113,6 +113,17 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     return True
 
 
+def section_errors(name: str, info: dict) -> list[str]:
+    """A section's read failures (CRS, CBO, GAO, ethics: info["errors"]), for the week's errors, which become
+    fetch_errors and hold a scheduled send (run.main). Abigail's rule (Dec 2026): if a source can't be read, the email
+    does not go out; the run fails and the draft shows what the week had. A section with nothing in the week has no
+    errors, so a quiet week is never held. Each one is also an error annotation in the Actions log."""
+    out = [" ".join(f"{name}: {e}".split()) for e in info.get("errors") or []]
+    for e in out:
+        print("::error::" + e, flush=True)
+    return out
+
+
 def always_screened(m: dict) -> bool:
     """A meeting of a committee or subcommittee in the topic's always_screen_committees (config/<slug>.yaml), matched on
     Congress.gov's committee system code (hsha00): it reaches Claude whatever its words. Any of the meeting's committees
@@ -394,9 +405,11 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
         bills.append(item)
     log(f"bills passing the screen: {len(bills)}; titles checked for a rename: {n_checked}; renamed since their "
         f"stored text: {n_renamed}")
-    # ---- CBO estimates from CBO's feed that name a listed bill (Congress.gov's are already on each bill); never fails the run
+    # ---- CBO estimates from CBO's feed that name a listed bill (Congress.gov's are already on each bill); a failed read
+    # holds the send (section_errors)
     cbo_info = cbo.collect(bills)
     log(f"CBO feed: {cbo_info['feed_items']} items, {cbo_info['added_from_feed']} estimates added; errors: {cbo_info['errors']}")
+    errors += section_errors("cbo", cbo_info)
 
     # ---- committee meetings dated in the week
     ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
@@ -463,15 +476,16 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
                                   "granule": g, **amendment_fields(g)})
     log(f"Record granules: {n_gran}; passing the screen: {len(record)}")
 
-    # ---- CRS reports published in the week (crs.py); a failure leaves the section out and never holds the send
+    # ---- CRS reports published in the week (crs.py); a failure holds the send (section_errors)
     crs_raw, crs_info = crs.collect(start, end, as_of)
+    errors += section_errors("crs", crs_info)
     crs_items = [x for x in (screen.screen_item(r) for r in crs_raw) if x is not None]
     crs_info["screened"] = len(crs_items)
     log(f"CRS: {crs_info['listed']} listed, {crs_info['in_week']} published in the week, {len(crs_items)} pass the screen; "
         f"errors: {crs_info['errors']}")
 
     # ---- GAO legal decisions and ethics committee releases, for the topics that read them (gao.py, ethics.py); like CRS,
-    # a failure leaves the section out and never holds the send
+    # a failure holds the send (section_errors)
     docs = {}
     for name, mod in (("gao", gao), ("ethics", ethics)):
         if name not in active().SOURCES:
@@ -480,8 +494,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
         docs[name], docs[f"{name}_info"] = [screen.screen_doc(r) for r in raw], info
         log(f"{name}: {len(raw)} items in the week, {sum(x['screen_hit'] for x in docs[name])} with a screen hit; "
             f"info: { {k: v for k, v in info.items() if k != 'errors'} }; errors: {info['errors']}")
-        for e in info["errors"]:   # visible in the Actions log; the send still goes on (never in fetch_errors)
-            print("::warning::" + " ".join(f"{name}: {e}".split()), flush=True)
+        errors += section_errors(name, info)
 
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
             "upcoming": upcoming, "floor_votes": floor_votes, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,

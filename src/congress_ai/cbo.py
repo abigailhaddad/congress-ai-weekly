@@ -18,7 +18,8 @@ reported by ..."), or, when that line is something else (a letter), only what th
 answers scripts with a bot check (pages and PDFs, Nov 2026), so CBO's text can't be read and checked, and a number
 that can't be checked against CBO's text is not printed.
 
-Nothing here may stop an email: a failed feed read is logged in the week's meta (cbo.errors), never in fetch_errors.
+A failed feed read holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): it is logged
+in the week's meta (cbo.errors) and week.py copies it into fetch_errors, which hold a scheduled send.
 """
 from __future__ import annotations
 
@@ -112,7 +113,7 @@ def collect(bills: list[dict], get=None) -> dict:
     info = {"feed_items": 0, "added_from_feed": 0, "errors": []}
     try:
         items = feed(get)
-    except Exception as exc:  # noqa: BLE001 - Congress.gov's links still count; the email goes on
+    except Exception as exc:  # noqa: BLE001 - logged here, held by week.py
         info["errors"].append(f"CBO feed: {type(exc).__name__}: {exc}")
         return info
     info["feed_items"] = len(items)

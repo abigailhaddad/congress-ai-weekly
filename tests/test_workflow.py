@@ -50,7 +50,7 @@ def test_held_send_commits_lists_then_fails_the_run():
     assert fail == len(steps) - 1 and save < fail
     assert steps[fail]["if"] == "steps.build.outputs.held == 'true'" and "exit 1" in steps[fail]["run"]
     src = (Path(__file__).resolve().parents[1] / "src" / "congress_ai" / "run.py").read_text()
-    assert src.count("return 3") == 2      # held, and a send Buttondown did not confirm
+    assert src.count("return 3") == 3      # held, a quiet week with fetch errors, and a send Buttondown did not confirm
 
 
 def test_notify_opens_an_issue_when_a_real_run_fails():

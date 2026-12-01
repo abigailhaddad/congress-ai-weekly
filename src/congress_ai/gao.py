@@ -17,8 +17,9 @@ few items a month. Every one goes to Claude, screen hit or not, and is kept, dro
 The feed holds only the last 25 items (about two weeks, Nov 2026). If it doesn't reach back before the week's first day,
 decisions from the start of the week may have scrolled off: that is logged in info["errors"] (nothing is guessed).
 
-Nothing here may stop an email: a failed feed read leaves the section out and is logged in info["errors"], never in
-fetch_errors, which would hold the send.
+A failure holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): a failed feed read, or
+a feed that doesn't reach the week's start, is logged in info["errors"] and week.py copies it into fetch_errors, which
+hold a scheduled send. A week with no decisions in the feed is not an error.
 """
 from __future__ import annotations
 
@@ -93,7 +94,7 @@ def collect(start: dt.date, end: dt.date, get=None) -> tuple[list[dict], dict]:
     info = {"feed_items": 0, "in_week": 0, "protests": [], "major_rules": [], "errors": []}
     try:
         feed = parse(get(FEED))
-    except (Exception, SystemExit) as exc:  # noqa: BLE001 - the section is left out, the email goes on
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - logged here, held by week.py
         info["errors"].append(f"GAO feed: {type(exc).__name__}: {exc}")
         return [], info
     info["feed_items"] = len(feed)

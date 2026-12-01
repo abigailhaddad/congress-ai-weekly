@@ -10,11 +10,11 @@ from congress_ai import explore, render, run
 STATE0 = {"seen_versions": {"BILLS-119hr1ih": "2026-11-01"}, "reported": {}}
 
 
-def fake_build(fetch_errors=()):
+def fake_build(fetch_errors=(), quiet=False):
     def build(start, as_of, state, use_llm, cap):
         wk = {"versions": [{"package_id": "BILLS-119hr2ih", "date_issued": "2026-11-17"}],
               "bills": [{"id": "119-hr-2", "verdict": {"status": "kept"}}], "upcoming": []}
-        meta = {"quiet": False, "fetch_errors": list(fetch_errors), "llm": None, "llm_explore": None, "explore": {},
+        meta = {"quiet": quiet, "fetch_errors": list(fetch_errors), "llm": None, "llm_explore": None, "explore": {},
                 "screen": {k: {"screened": 1, "kept": 1, "dropped": 0, "unreviewed": 0} for k in ("bills", "meetings", "record")}}
         return {"meta": meta, "subject": "AI news in Congress: week of Nov 16", "body": "Body.", "week": wk, "items": [],
                 "explored": []}
@@ -98,3 +98,23 @@ def test_send_uses_the_slugged_edition(env, monkeypatch):
     assert run.main(env["args"] + ["--mode", "draft"]) == 0
     assert run.main(env["args"] + ["--mode", "draft", "--example", "--preview-to", "a@b.c"]) == 0
     assert got == [("AI news", "congress-ai-2026-11-16"), ("AI news", "congress-ai-2026-11-16-example")]
+
+
+def test_quiet_week_with_fetch_errors_fails_the_scheduled_send_and_leaves_state_unchanged(env, monkeypatch, capsys):
+    # nothing to send, but a source that couldn't be read may be why: exit 3 (the workflow fails the run), no state
+    monkeypatch.setattr(run, "build", fake_build(fetch_errors=["gao: GAO feed: HTTP 403"], quiet=True))
+    assert run.main(env["args"] + ["--mode", "send"]) == 3
+    assert "HELD: a quiet week with 1 fetch errors" in capsys.readouterr().err
+    assert env["sent"] == [] and saved(env) == STATE0 and not (env["tmp"] / "log.csv").exists()
+
+
+def test_quiet_week_without_fetch_errors_passes_and_saves_state(env, monkeypatch):
+    monkeypatch.setattr(run, "build", fake_build(quiet=True))
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+    assert env["sent"] == [] and "BILLS-119hr2ih" in saved(env)["seen_versions"]
+
+
+def test_quiet_week_with_fetch_errors_in_a_dry_run_passes(env, monkeypatch):
+    monkeypatch.setattr(run, "build", fake_build(fetch_errors=["gao: GAO feed: HTTP 403"], quiet=True))
+    args = [x for x in env["args"] if x != "--save-state"]
+    assert run.main(args + ["--mode", "dry-run"]) == 0 and saved(env) == STATE0
