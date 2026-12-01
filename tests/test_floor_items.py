@@ -81,3 +81,34 @@ def test_a_new_title_on_congress_gov_with_the_old_text_still_stored_is_judged_on
     s(week.screen, "screen_item", lambda x: dict(x))
     x = week.collect_upcoming([], dt.datetime(2026, 12, 2, 12, tzinfo=dt.timezone.utc), 119, {}, False, [], {})[0]
     assert x["renamed_on_floor"] and x["source"] == "Epstein Files Transparency Act II" and not x["has_text"]
+
+
+def test_a_rule_not_yet_on_congress_gov_is_left_out_and_holds_nothing(monkeypatch):
+    # Nov 30, 2026 schedule: H.Res. 1678 and 1679, the rules for H.R. 2347 and H.R. 11142, were 404 on Congress.gov on
+    # Dec 1, and each 404 went into errors, which holds every topic's send. Both bills are entries of their own.
+    s = monkeypatch.setattr
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [
+        {"key": "119-hres-1678", "floor_text": "Providing for consideration of the Senate amendment to the bill (H.R. "
+         "2347) to amend the Internal Revenue Code of 1986", "week": "2026-11-30", "category": "rule",
+         "senate_changes": False},
+        {"key": "119-hr-11142", "floor_text": "Stop Insider Trading Act", "week": "2026-11-30", "category": "rule",
+         "senate_changes": False}])
+
+    def detail(key):
+        if key == "119-hres-1678":
+            raise RuntimeError("404 https://api.congress.gov/v3/bill/119/hres/1678")
+        return {"title": "Stop Insider Trading Act", "sponsors": []}
+    s(week.sources, "bill_detail", detail)
+    s(week.sources, "latest_text_package", lambda key: None)
+    s(week.screen, "screen_item", lambda x: dict(x))
+    s(week, "congress_titles", lambda key: [])
+    errors, excluded = [], {}
+    out = week.collect_upcoming([], dt.datetime(2026, 12, 1, 14, tzinfo=dt.timezone.utc), 119, {}, False, errors, excluded)
+    assert errors == [] and [x["bill_key"] for x in out] == ["119-hr-11142"]
+    assert excluded == {week.FLOOR_RULE: 1}
+
+
+def test_only_a_house_resolution_providing_for_consideration_is_a_rule():
+    assert week.is_rule({"key": "119-hres-1679", "floor_text": "Providing for consideration of the bill (H.R. 11142)"})
+    assert not week.is_rule({"key": "119-hres-1672", "floor_text": "Condemning the attack on ..."})
+    assert not week.is_rule({"key": "119-hr-2347", "floor_text": "Providing for consideration of nothing in particular"})

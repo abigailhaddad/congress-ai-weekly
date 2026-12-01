@@ -129,6 +129,15 @@ def congress_titles(key: str) -> list[str]:
     return cc.bill_titles(key)
 
 
+FLOOR_RULE = "Coming up: House rule for considering other bills"
+_RULE = re.compile(r"^\s*providing for (?:the )?consideration of\b", re.I)
+
+
+def is_rule(f: dict) -> bool:
+    """A House resolution on the floor schedule that only provides for considering other bills (a rule)."""
+    return f["key"].split("-")[1] == "hres" and bool(_RULE.match(f.get("floor_text") or ""))
+
+
 def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: dict, first_run: bool,
                      errors: list, excluded: dict, votes: dict | None = None) -> list[dict]:
     """Coming up: committee meetings scheduled after the send (status Scheduled, within UPCOMING_DAYS) and bills
@@ -146,6 +155,12 @@ def collect_upcoming(ms: list[dict], as_of: dt.datetime, congress: int, state: d
     # a bill the House already voted on or took up since its floor week's Monday is left out (congress-common votes.py);
     # votes gets what was found, and whether the Clerk's roll calls could be read (votes_checked on each entry)
     for f in upcoming.floor_entries(as_of, congress, errors, votes):
+        if is_rule(f):
+            # 2026-12-01: H.Res. 1678 and 1679, the rules for H.R. 2347 and H.R. 11142, were on the Nov 30 schedule
+            # hours before Congress.gov had them, and their 404s would have held every topic's send. A rule only sets
+            # up debate on bills the schedule lists as entries of their own, so it is left out of Coming up, counted.
+            excluded[FLOOR_RULE] = excluded.get(FLOOR_RULE, 0) + 1
+            continue
         try:
             d = sources.bill_detail(f["key"])
             titles = [d.get("title")] + congress_titles(f["key"])
