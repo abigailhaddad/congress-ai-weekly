@@ -13,7 +13,8 @@
 name: Weekly Congress topics
 
 # For the previous Monday–Sunday: by Tuesday evening the Record for the week is on GovInfo and Congress.gov has
-# Monday's committee actions. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
+# Monday's committee actions. The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run on
+# time with a dispatch, scheduled: true, which acts exactly as the scheduled run (every topic). A scheduled run SENDS only when the repository variable SEND_ENABLED is "true";
 # otherwise it saves a draft. Fetch errors or unreviewed items also save a draft instead, and that run fails.
 on:
   schedule:
@@ -45,6 +46,10 @@ on:
         description: "Also run checks/recall_model.py (Claude on the topic's recall test set, a few cents) and checks/recall_week.py"
         type: boolean
         default: false
+      scheduled:
+        description: "Act as the scheduled run (used by the newsletter-cron Worker)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # commits lists/ (every run that writes an email), state/ and exploration/ (scheduled runs and manual sends), posts/ (real sends)
@@ -55,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false   # one topic failing never stops the others
       matrix:
-        topic: ${{ fromJSON(github.event_name == 'schedule' && '["congress-ai","congress-workforce","congress-permitting","congress-nuclear","congress-transparency"]' || format('["{0}"]', inputs.topic)) }}
+        topic: ${{ fromJSON((github.event_name == 'schedule' || inputs.scheduled) && '["congress-ai","congress-workforce","congress-permitting","congress-nuclear","congress-transparency"]' || format('["{0}"]', inputs.topic)) }}
     concurrency:
       # one queue per topic: GitHub keeps only one pending run per group, so a shared group would let one topic's
       # run cancel the other's queued run
@@ -97,7 +102,7 @@ jobs:
         # step fails the run. Any other non-zero exit (a crash; 2 is an argparse usage error) fails here.
         id: build
         if: ${{ !inputs.publish_example }}
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@7c65d3f1c9b25b140b2490a945640b1497d803ae
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
         env:
           WEEK: ${{ inputs.week }}
         with:
@@ -106,13 +111,14 @@ jobs:
           example: ${{ inputs.example }}
           mode: ${{ inputs.mode }}
           send-enabled: ${{ vars.SEND_ENABLED }}
+          scheduled: ${{ inputs.scheduled }}
           preview-to: ${{ secrets.PREVIEW_TO }}
           scheduled-args: --save-state
           manual-send-args: --save-state
           on-held: continue
       - name: Propose screen additions from exploration
         # Opens or updates one GitHub issue per topic, labelled screen-proposal-<topic>; Abigail decides. Scheduled runs only.
-        if: success() && github.event_name == 'schedule'
+        if: success() && (github.event_name == 'schedule' || inputs.scheduled)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -165,11 +171,12 @@ jobs:
     # Scheduled runs, and manual draft/send runs; never example, publish-example or dry-run test dispatches.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@7c65d3f1c9b25b140b2490a945640b1497d803ae
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
     permissions:
       issues: write
     with:
       result: ${{ needs.week.result }}
+      scheduled: ${{ inputs.scheduled == true }}
       title: Weekly Congress topics run failed
       example: ${{ inputs.example == true }}
       mode: ${{ inputs.mode || '' }}

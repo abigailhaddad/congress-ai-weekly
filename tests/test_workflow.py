@@ -17,7 +17,7 @@ def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
     assert [c["cron"] for c in on["schedule"]] == ["0 21 * * 2"]
     job = WF["jobs"]["week"]
     matrix = job["strategy"]["matrix"]["topic"]
-    schedule_list = re.search(r"== 'schedule' && '(\[[^']*\])'", matrix).group(1)
+    schedule_list = re.search(r"\|\| inputs.scheduled\) && '(\[[^']*\])'", matrix).group(1)
     # every topic the code can run is on the schedule, except the ones not launched yet
     assert json.loads(schedule_list) == [s for s in topics.MODULES if s not in NOT_SCHEDULED]
     assert "github.event_name == 'schedule'" in matrix
@@ -27,7 +27,7 @@ def test_one_tuesday_schedule_runs_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
-PIN = "@7c65d3f1c9b25b140b2490a945640b1497d803ae"   # GitHub needs the full commit in uses:
+PIN = "@403906cd2f21644cdf8ec2ed8371ce395027fd9c"   # GitHub needs the full commit in uses:
 
 
 def step(name):
@@ -87,8 +87,25 @@ def test_every_topic_can_be_run_by_hand():
 def test_new_topics_run_only_by_hand_until_added_to_the_schedule():
     # SEND_ENABLED is one repository variable for every topic, so a slug in the schedule list would send
     matrix = WF["jobs"]["week"]["strategy"]["matrix"]["topic"]
-    schedule_list = json.loads(re.search(r"== 'schedule' && '(\[[^']*\])'", matrix).group(1))
+    schedule_list = json.loads(re.search(r"\|\| inputs.scheduled\) && '(\[[^']*\])'", matrix).group(1))
     on = WF[True] if True in WF else WF["on"]
     options = on["workflow_dispatch"]["inputs"]["topic"]["options"]
     for slug in NOT_SCHEDULED:
         assert slug in topics.MODULES and slug in options and slug not in schedule_list
+
+
+def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
+    # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the Tuesday run with a dispatch,
+    # scheduled: true, because GitHub's schedule fired hours late or not at all. It must run every topic, send and
+    # save state like the scheduled run (send-mode), propose screen additions, and notify like a real run.
+    on = WF[True] if True in WF else WF["on"]
+    assert on["workflow_dispatch"]["inputs"]["scheduled"] == {
+        "description": "Act as the scheduled run (used by the newsletter-cron Worker)", "type": "boolean", "default": False}
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly.yml").read_text()
+    both = "(github.event_name == 'schedule' || inputs.scheduled)"
+    assert text.count(both) == 2                                    # the topic matrix and the proposals step
+    assert "event_name == 'schedule'" not in text.replace(both, "")
+    assert WF["jobs"]["week"]["strategy"]["matrix"]["topic"].startswith("${{ fromJSON(" + both + " && '[")
+    assert step("Propose screen additions from exploration")["if"] == "success() && " + both
+    assert step("Build the week")["with"]["scheduled"] == "${{ inputs.scheduled }}"
+    assert WF["jobs"]["notify"]["with"]["scheduled"] == "${{ inputs.scheduled == true }}"
