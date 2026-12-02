@@ -19,6 +19,7 @@ was quiet), so a run that fails or is held before then can be rerun and finds th
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import json
 import os
@@ -152,8 +153,38 @@ def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: d
                    explore.inscope_rows(str(start), e["items"] + e["explored"]))
 
 
+def back_days(wk: dict, as_of: dt.datetime, state: dict) -> dict | None:
+    """The days from the Monday after the week through the day before the run (the run is Wednesday: Monday and
+    Tuesday), read on a copy of the state (nothing from these days is saved: next week's email reads them again and
+    shows them again; each email stands alone, Abigail). Every week: bills with a floor vote in those days (week.floor_vote;
+    Dec 1, 2026: the House cleared H.R. 2347, the permitting bill, the Monday after a week the email covered, and Coming
+    up had dropped the vote as taken). A recess week (week.recess): bills new or moved, committee meetings and the Record
+    too. Bills only as new or moved (not "found late": the week's own text is not in the copy yet). None when there are
+    no such days."""
+    recess = week.recess(wk)
+    b_start = wk["end"] + dt.timedelta(days=1)
+    b_end = as_of.astimezone(week.EASTERN).date() - dt.timedelta(days=1)
+    if b_end < b_start:
+        return None
+    st = copy.deepcopy(state)
+    for v in wk.get("versions", []):                    # the week's text is screened in the week, not again here
+        st.setdefault("seen_versions", {})[v["package_id"]] = str(as_of.date())
+    bw = week.collect(b_start, as_of, st, end=b_end,
+                      parts=frozenset({"meetings", "record"}) if recess else frozenset())
+    bills = [b for b in bw["bills"] if b.get("section") in ("new", "moved")]
+    if not recess:
+        bills = [b for b in bills if any(week.floor_vote(a) for a in b.get("week_actions") or [])]
+    return {"start": b_start, "end": b_end, "recess": recess, "session": bw["session"], "errors": bw["errors"],
+            "bills": bills, "meetings": bw["meetings"], "record": bw["record"]}
+
+
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
     wk = week.collect(start, as_of, state)
+    back = back_days(wk, as_of, state)
+    if back is not None:
+        wk["back"] = back
+        wk["errors"] += [f"days since the week ({back['start']}..{back['end']}): {e}" for e in back["errors"]]
+    back_items = [x for k in render.BACK_KINDS for x in (back or {}).get(k, [])]
     # Record, then CRS reports, GAO decisions and ethics releases, last. If the spend cap is reached anywhere,
     # classify.SpendCapReached stops the run before anything is drafted or sent (main).
     items = (wk["bills"] + wk["meetings"] + wk["upcoming"] + wk["record"] + wk.get("crs", [])
@@ -168,12 +199,15 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
             continue   # renamed since its stored text (week.rename_check): that text is not the bill
         explored.append(screen.explore_passages(x))
 
-    mark_several_speakers(items + explored)
+    mark_several_speakers(items + explored + back_items)
+    res_b = None
     if use_llm:
         res = classify.classify(items, cap)
         res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)))
+        if back_items:
+            res_b = classify.classify(back_items, max(0.0, cap - (res["spend"]["usd"] or 0) - (res_x["spend"]["usd"] or 0)))
     else:
-        for x in items + explored:
+        for x in items + explored + back_items:
             x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                             "why": "no model"}
         res = {"spend": None, "problems": ["model not called"]}
@@ -181,7 +215,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     for x in explore.pick_for_email(explored, render.item_rank):
         x["explored_in_email"] = True
         {"bill": wk["bills"], "meeting": wk["meetings"], "record": wk["record"]}[x["kind"]].append(x)
-    for x in wk["record"] + [x for x in explored if x["kind"] == "record"]:
+    for x in wk["record"] + [x for x in explored if x["kind"] == "record"] + (back or {}).get("record", []):
         attribute(x)
     wk["explored"] = explored
     count = lambda xs, s: sum(1 for x in xs if x["verdict"]["status"] == s)  # noqa: E731
@@ -199,8 +233,13 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
                      "unreviewed": count(wk[k], "unreviewed"), "in_email": [x["id"] for x in render.docs_shown(wk, k)]}
                  for k in render.DOC_KINDS if f"{k}_info" in wk}
     # a week whose only news is a GAO decision or an ethics release still has an email
+    back_meta = None if back is None else {
+        "start": str(back["start"]), "end": str(back["end"]), "session": back["session"], "llm": res_b,
+        **{k: {"screened": len(back[k]), "kept": count(back[k], "kept"), "unreviewed": count(back[k], "unreviewed")}
+           for k in render.BACK_KINDS},
+        "in_email": [x["id"] for x in render.back_shown(wk)]}
     kept = (sum(s["kept"] for s in stats.values()) + xstats["in_email"]
-            + sum(len(d["in_email"]) for d in docs_meta.values()))
+            + sum(len(d["in_email"]) for d in docs_meta.values()) + len((back_meta or {}).get("in_email", [])))
     crs_items = wk.get("crs", [])
     crs_meta = {**wk.get("crs_info", {}), "kept": count(crs_items, "kept"), "dropped": count(crs_items, "dropped"),
                 "unreviewed": count(crs_items, "unreviewed"), "in_email": [x["label"] for x in render.crs_shown(wk)]}
@@ -209,7 +248,8 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     meta = {"topic": topics.active().TAG, "slug": topics.active().SLUG, "week_start": str(start), "week_end": str(wk["end"]), "as_of": as_of.isoformat(timespec="seconds"),
             "congress": wk["congress"], "first_run": wk["first_run"], "fetched": wk["counts"], "screen": stats,
             "excluded": wk["excluded"], "fetch_errors": wk["errors"], "llm": res, "explore": xstats, "llm_explore": res_x,
-            "record_days": wk["record_days"], "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta, "floor_votes": wk.get("floor_votes", {}), **docs_meta,
+            "record_days": wk["record_days"], "session": wk.get("session"), "recess": week.recess(wk), "back": back_meta,
+            "quiet": kept == 0, "crs": crs_meta, "cbo": cbo_meta, "floor_votes": wk.get("floor_votes", {}), **docs_meta,
             "email": {"featured": [x["id"] for x in featured], "also": [x["id"] for x in also], "list_only": len(rest),
                       "centrality": {c: sum(1 for x in items + explored if x["verdict"].get("centrality") == c)
                                      for c in classify.CENTRALITY}},
@@ -217,7 +257,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     subject = None
     if kept:
         # one cheap call for the subject (congress_common.subject), inside the week's cap
-        spent = sum(float(((r or {}).get("spend") or {}).get("usd") or 0) for r in (res, res_x))
+        spent = sum(float(((r or {}).get("spend") or {}).get("usd") or 0) for r in (res, res_x, res_b))
         if use_llm and cap - spent < SUBJECT_RESERVE_USD:
             raise classify.SpendCapReached(f"Claude spend ${spent:.2f} leaves less than ${SUBJECT_RESERVE_USD:.2f} of the "
                                            f"run's cap ${cap:.2f} for the subject line")
@@ -310,7 +350,8 @@ def main(argv=None) -> int:
             record_week(a.state, state, e, start, as_of, xrows)
         return 0
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
-    # the full list the email links to; the workflow commits lists/ so the link works
+    # the full list; the email links to it when it has more (render.full_list_note), and the workflow commits lists/
+    # so the link works
     a.lists.mkdir(parents=True, exist_ok=True)
     (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
     if a.publish_example:

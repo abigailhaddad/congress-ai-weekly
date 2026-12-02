@@ -28,6 +28,88 @@ RECORD_SKIP_TITLES = {"PUBLIC BILLS AND RESOLUTIONS", "ADDITIONAL COSPONSORS", "
                       "HOUSE OF REPRESENTATIVES", "SENATE", "DAILY DIGEST", "CONGRESSIONAL RECORD"}
 RECORD_SKIP_CLASSES = {"DIGEST"}   # the Daily Digest summarizes the day; its meetings are covered directly
 
+# ---- what each chamber did on a Record day, from the Daily Digest (day_session). A week whose every Record day was a
+# Senate pro forma session and a short House session with no votes, with no committee meeting, is a recess week (recess):
+# the email says so (Abigail, Dec 2, 2026: the Thanksgiving-week emails were "super thin" with no word why).
+DIGEST_PREFIX = "Daily Digest/"
+DIGEST_SENATE, DIGEST_HOUSE = DIGEST_PREFIX + "Senate", DIGEST_PREFIX + "House of Representatives"
+DIGEST_COMMITTEES = ("Daily Digest/Senate Committee Meetings", "Daily Digest/House Committee Meetings")
+SENATE_PRO_FORMA = re.compile(r"The\s+Senate\s+met\s+at\s.{0,40}?\bin\s+pro\s+forma\s+session", re.I)
+HOUSE_NO_VOTES = re.compile(r"There\s+were\s+no\s+Yea\s+and\s+Nay\s+votes,\s+and\s+there\s+were\s+no\s+Recorded\s+votes", re.I)
+HOUSE_HOURS = re.compile(r"The\s+House\s+met\s+at\s+([\d:]+\s*[ap]\.m\.)[^.]*?\s+and\s+adjourned\s+at\s+([\d:]+\s*[ap]\.m\.)", re.I)
+NO_COMMITTEE_MEETINGS = re.compile(r"No\s+(?:committee\s+meetings|hearings)\s+were\s+held", re.I)
+NEXT_MEETING = re.compile(r"Next\s+Meeting\s+of\s+the\s+(?:SENATE|HOUSE\s+OF\s+REPRESENTATIVES)\s+[^,]{1,30},\s*[A-Za-z]+day,\s*"
+                          r"([A-Z][a-z]+)\s+(\d{1,2})")
+BRIEF_MINUTES = 30   # a House session this short with no recorded vote is a pro forma one (Nov 24, 2026: 12:00 to 12:03)
+
+
+def _clock(t: str) -> int | None:
+    """'12 p.m.' / '10:30 a.m.' -> minutes after midnight."""
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*([ap])\.m\.", " ".join(t.split()), re.I)
+    if not m:
+        return None
+    h = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "p" else 0)
+    return h * 60 + int(m.group(2) or 0)
+
+
+def day_session(day: str, gs: list[dict]) -> dict:
+    """What the Daily Digest says each chamber did on a Record day: senate is "pro forma", "met" or None (no Senate
+    section: it did not meet); house is "brief" (no recorded vote and under BRIEF_MINUTES), "met" or None; committees
+    is True when a committee section lists a meeting. digest is False when the day's Record has no Daily Digest chamber
+    section at all, which collect counts as a fetch error (the recess note would otherwise rest on nothing)."""
+    by: dict[str, str] = {}
+    for g in gs:
+        if "-PgD" not in (g.get("granule_id") or ""):
+            continue
+        # a section can share a granule: "Daily Digest/Highlights + Senate" (Nov 19 and 30, 2026)
+        for part in (g.get("title") or "").removeprefix(DIGEST_PREFIX).split(" + "):
+            by[DIGEST_PREFIX + part.strip()] = by.get(DIGEST_PREFIX + part.strip(), "") + (g.get("text") or "")
+    sen, hou = by.get(DIGEST_SENATE), by.get(DIGEST_HOUSE)
+    house = None
+    if hou is not None:
+        house = "met"
+        hrs = HOUSE_HOURS.search(hou)
+        if HOUSE_NO_VOTES.search(hou) and hrs:
+            a, b = _clock(hrs.group(1)), _clock(hrs.group(2))
+            if a is not None and b is not None and 0 <= b - a <= BRIEF_MINUTES:
+                house = "brief"
+    cms = [by[t] for t in DIGEST_COMMITTEES if t in by]
+    # when each chamber meets next, from the Digest's "Next Meeting" section: collect checks the Record listing against it
+    d0, nxt = dt.date.fromisoformat(day), set()
+    for month, dd in NEXT_MEETING.findall(" ".join(by.values())):
+        try:
+            m = dt.datetime.strptime(month, "%B").month
+        except ValueError:
+            continue
+        nxt.add(str(dt.date(d0.year + (m < d0.month), m, int(dd))))
+    return {"date": day, "digest": sen is not None or hou is not None, "next": sorted(nxt),
+            "senate": None if sen is None else ("pro forma" if SENATE_PRO_FORMA.search(sen) else "met"),
+            "house": house, "committees": any(not NO_COMMITTEE_MEETINGS.search(t) for t in cms)}
+
+
+def recess(wk: dict) -> bool:
+    """Every Record day of the week was a Senate pro forma session (or no Senate session) and a brief House session
+    with no recorded vote (or none), no committee met (Daily Digest), and Congress.gov lists no committee meeting in
+    the week. A week with no Record at all counts too. Not a recess when the Record listing failed (errors hold the send)."""
+    if "session" not in wk or any(e.startswith("record") for e in wk.get("errors", [])):
+        return False                                    # the Record was not read (or not all of it)
+    ss = wk["session"]
+    return (all(d["senate"] in (None, "pro forma") and d["house"] in (None, "brief") and not d["committees"] for d in ss)
+            and wk.get("counts", {}).get("meetings_in_week", 0) == 0)
+
+
+# a floor vote or a step that moves a bill on the floor: passage, clearing (one chamber accepting the other's changes),
+# cloture, a recorded vote (actions.rank covers passage and clearing since congress-common a769574)
+# (not "rank 58 and up": a committee report ranks 72)
+RECORDED_VOTE = re.compile(r"\bYeas and Nays\b|\bYea-Nay Vote\b|\bRoll no\.|\bRecord Vote Number\b", re.I)
+CLOTURE = re.compile(r"^Cloture .*invoked", re.I)
+PASSAGE_RANK = 90   # actions.RANKS: passed, cleared, presented, signed, law
+
+
+def floor_vote(a: dict) -> bool:
+    t = a.get("text") or ""
+    return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))
+
 
 def last_full_week(today: dt.date) -> dt.date:
     """Monday of the most recent Monday–Sunday week that has ended before today."""
@@ -308,8 +390,15 @@ def refresh_upcoming(wk: dict) -> list[str]:
     return changed
 
 
-def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
-    end = start + dt.timedelta(days=6)
+ALL_PARTS = frozenset({"cbo", "upcoming", "crs", "docs", "meetings", "record"})
+
+
+def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None = None,
+            parts: frozenset = ALL_PARTS) -> dict:
+    """end: the last day (default the Sunday, start + 6); a shorter window is the read of the days since the week
+    (run.back_days). parts: which of CBO's feed, Coming up, CRS, GAO and ethics, committee meetings and the Record to read
+    besides bills (the days-since read takes meetings and the Record in a recess week, bills alone otherwise)."""
+    end = end or start + dt.timedelta(days=6)
     congress = sources.congress_for(end)
     excluded: dict[str, int] = {}
     errors: list[str] = []
@@ -317,7 +406,13 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
     # ---- bill text issued in the week (and late-issued text from the two weeks before, if not yet seen)
     seen = state.setdefault("seen_versions", {})
     first_run = not seen
-    lo = start if first_run else start - dt.timedelta(days=LATE_DAYS)
+    # Late text is looked for back to LATE_DAYS before the week, but never before the first week this topic read
+    # (state["first_week"]): text from before that was never screened, so it would all look "found late" (the Dec 2,
+    # 2026 previews listed 26 AI bills with text from Nov 10-20 under "Found this week, dated earlier").
+    if first_run:
+        state["first_week"] = str(start)
+    earliest = dt.date.fromisoformat(state.get("first_week") or str(start - dt.timedelta(days=LATE_DAYS)))
+    lo = start if first_run else max(start - dt.timedelta(days=LATE_DAYS), earliest)
     versions = [v for v in sources.published_versions(lo, end, congress) if v["package_id"] not in seen]
     log(f"bill text versions issued {lo}..{end} not seen before: {len(versions)}")
     text_by_key: dict[str, dict] = {}
@@ -349,6 +444,20 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
     except Exception as exc:  # noqa: BLE001
         errors.append(f"house floor {start}: {exc}")
         floor_week = {}
+    # A bill on the week's floor schedule is checked against its own record too: Congress.gov's updated-bills list can
+    # carry an older latest action (Dec 2, 2026: H.R. 2347, cleared by the House Dec 1, was not among the bills the list
+    # showed acting on or after Nov 30 when the preview read it at 13:08 UTC, though its record had the Dec 1 vote).
+    n_floor_added = 0
+    for k in sorted(set(floor_week) - set(acting)):
+        try:
+            d = sources.bill_detail(k)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"bill {k}: {exc}")
+            continue
+        if ((d.get("latestAction") or {}).get("actionDate") or "") >= str(start):
+            acting[k] = d
+            n_floor_added += 1
+    log(f"floor schedule bills: {len(floor_week)}; acting in the window by their own record but not the list: {n_floor_added}")
 
     bills = []
     misses = {"bills": [], "meetings": [], "record": []}   # items the screen passed over, for explore.py
@@ -410,22 +519,26 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
         f"stored text: {n_renamed}")
     # ---- CBO estimates from CBO's feed that name a listed bill (Congress.gov's are already on each bill); a failed read
     # holds the send (section_errors)
-    cbo_info = cbo.collect(bills)
-    log(f"CBO feed: {cbo_info['feed_items']} items, {cbo_info['added_from_feed']} estimates added; errors: {cbo_info['errors']}")
-    errors += section_errors("cbo", cbo_info)
+    cbo_info = {}
+    if "cbo" in parts:
+        cbo_info = cbo.collect(bills)
+        log(f"CBO feed: {cbo_info['feed_items']} items, {cbo_info['added_from_feed']} estimates added; errors: {cbo_info['errors']}")
+        errors += section_errors("cbo", cbo_info)
 
     # ---- committee meetings dated in the week
     ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
-                          as_of.astimezone(dt.timezone.utc))
+                          as_of.astimezone(dt.timezone.utc)) if parts & {"meetings", "upcoming"} else []
     meetings = []
+    n_in_week = 0
     bill_keys = {b["id"] for b in bills}
     for m in ms:
         try:
             when = dt.datetime.fromisoformat(str(m.get("date")).replace("Z", "+00:00")).astimezone(EASTERN)
         except ValueError:
             continue
-        if not (start <= when.date() <= end):
+        if not (start <= when.date() <= end) or "meetings" not in parts:
             continue
+        n_in_week += m.get("meetingStatus") not in ("Canceled", "Cancelled", "Postponed")
         related = [sources.bill_key(x.get("congress"), x.get("type"), x.get("number"))
                    for x in ((m.get("relatedItems") or {}).get("bills") or []) if x.get("type")]
         wit = [" ".join(x for x in (w.get("name"), w.get("position"), w.get("organization")) if x)
@@ -445,15 +558,18 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
     log(f"committee meetings checked: {len(ms)}; in the week and passing the screen: {len(meetings)}")
 
     floor_votes: dict = {}
-    upcoming = collect_upcoming(ms, as_of, congress, state, first_run, errors, excluded, floor_votes)
-    log(f"House floor votes already taken: dropped {floor_votes.get('dropped')}; Clerk read: {floor_votes.get('checked')}"
-        + (f"; ERROR {floor_votes['error']}: no top item from the floor schedule this run" if floor_votes.get("error") else ""))
+    upcoming = []
+    if "upcoming" in parts:
+        upcoming = collect_upcoming(ms, as_of, congress, state, first_run, errors, excluded, floor_votes)
+        log(f"House floor votes already taken: dropped {floor_votes.get('dropped')}; Clerk read: {floor_votes.get('checked')}"
+            + (f"; ERROR {floor_votes['error']}: no top item from the floor schedule this run" if floor_votes.get("error") else ""))
 
     # ---- Congressional Record, each day of the week
     record = []
+    session = []
     n_gran = 0
     try:
-        days = sources.record_days(start, end)
+        days = sources.record_days(start, end) if "record" in parts else []
     except Exception as exc:  # noqa: BLE001
         errors.append(f"record listing {start}..{end}: {exc}")
         days = []
@@ -464,6 +580,9 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             errors.append(f"record {day}: {exc}")
             continue
         n_gran += len(gs)
+        session.append(day_session(str(day), gs))
+        if not session[-1]["digest"]:
+            errors.append(f"record {day}: no Daily Digest chamber section (Senate or House) to say what Congress did")
         for g in gs:
             t = (g["title"] or "").strip().upper()
             digest = "-PgD" in g["granule_id"] or t.startswith("DAILY DIGEST")
@@ -477,21 +596,34 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
             (misses["record"] if item is None else record).append(item or raw)
             (item or raw).update({"date": g["date"], "chamber": g["granule_class"], "cite": g["cite"], "url": g["url"],
                                   "granule": g, **amendment_fields(g)})
-    log(f"Record granules: {n_gran}; passing the screen: {len(record)}")
+    # GovInfo's listing is checked against the Digest: a day the Digest says a chamber meets, inside the window, with no
+    # Record listed is a fetch error (Dec 2, 2026: a preview's listing at 14:18 UTC had only Nov 24, though Nov 24's
+    # Digest says both chambers meet Nov 27; GovInfo's own count agreed with the short list)
+    # GovInfo posts a day's Record the next morning or later, so only days at least two days before the run are
+    # expected (the Wednesday run's Monday-Tuesday read: Tuesday's Record is usually not out at 7:00)
+    listed = {str(d) for d in days}
+    due = min(end, as_of.astimezone(EASTERN).date() - dt.timedelta(days=2))
+    for want in sorted({n for d in session for n in d.get("next", []) if str(start) <= n <= str(due)} - listed):
+        errors.append(f"record listing {start}..{end}: the Daily Digest says Congress meets {want}, "
+                      f"but GovInfo lists no Record for that day")
+    log(f"Record granules: {n_gran}; passing the screen: {len(record)}; Daily Digest: "
+        + "; ".join(f"{d['date']} senate={d['senate']} house={d['house']} committees={d['committees']}" for d in session))
 
     # ---- CRS reports published in the week (crs.py); a failure holds the send (section_errors)
-    crs_raw, crs_info = crs.collect(start, end, as_of)
-    errors += section_errors("crs", crs_info)
-    crs_items = [x for x in (screen.screen_item(r) for r in crs_raw) if x is not None]
-    crs_info["screened"] = len(crs_items)
-    log(f"CRS: {crs_info['listed']} listed, {crs_info['in_week']} published in the week, {len(crs_items)} pass the screen; "
-        f"errors: {crs_info['errors']}")
+    crs_items, crs_info = [], {}
+    if "crs" in parts:
+        crs_raw, crs_info = crs.collect(start, end, as_of)
+        errors += section_errors("crs", crs_info)
+        crs_items = [x for x in (screen.screen_item(r) for r in crs_raw) if x is not None]
+        crs_info["screened"] = len(crs_items)
+        log(f"CRS: {crs_info['listed']} listed, {crs_info['in_week']} published in the week, {len(crs_items)} pass the screen; "
+            f"errors: {crs_info['errors']}")
 
     # ---- GAO legal decisions and ethics committee releases, for the topics that read them (gao.py, ethics.py); like CRS,
     # a failure holds the send (section_errors)
     docs = {}
     for name, mod in (("gao", gao), ("ethics", ethics)):
-        if name not in active().SOURCES:
+        if name not in active().SOURCES or "docs" not in parts:
             continue
         raw, info = mod.collect(start, end)
         docs[name], docs[f"{name}_info"] = [screen.screen_doc(r) for r in raw], info
@@ -501,7 +633,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict) -> dict:
 
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
             "upcoming": upcoming, "floor_votes": floor_votes, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
-            "record": record, "misses": misses, "record_days": [str(d) for d in days], "versions": versions, "first_run": first_run, "excluded": excluded,
+            "record": record, "misses": misses, "record_days": [str(d) for d in days], "session": session, "versions": versions, "first_run": first_run, "excluded": excluded,
             "errors": errors, "counts": {"versions_new": len(versions), "bills_updated": len(upd),
-                                         "bills_acting": len(acting), "meetings_checked": len(ms),
+                                         "bills_acting": len(acting), "meetings_checked": len(ms), "meetings_in_week": n_in_week,
                                          "record_granules": n_gran}}

@@ -99,7 +99,7 @@ def test_s_1383_is_shown_by_its_texts_title_not_the_stale_display_title(monkeypa
 
 # ---------------------------------------------------------------- week.collect
 
-def collect(monkeypatch, bills, texts, start, floor=(), topic="congress-transparency"):
+def collect(monkeypatch, bills, texts, start, floor=(), topic="congress-transparency", details=None):
     """week.collect with every source faked: bills are Congress.gov's updated list, texts {key: (package, text)}."""
     s = monkeypatch.setattr
     screened = []
@@ -107,8 +107,11 @@ def collect(monkeypatch, bills, texts, start, floor=(), topic="congress-transpar
     s(week.sources, "updated_bills", lambda c, a, b: bills)
     s(week.sources, "latest_text_package", lambda k: texts[k][0])
     s(week.sources, "bill_text", lambda pkg: next(t for p, t in texts.values() if p == pkg))
-    s(week.sources, "bill_detail", lambda k: {"title": next(b["title"] for b in bills if f"119-{b['type'].lower()}-{b['number']}" == k),
-                                              "introducedDate": "2025-01-03", "sponsors": [{"fullName": "Rep. X", "party": "D", "state": "MA"}]})
+    listed_keys = {f"119-{b['type'].lower()}-{b['number']}": b for b in bills}
+    # a floor-schedule bill not in the list (week.collect checks its own record): no action in the window
+    s(week.sources, "bill_detail", lambda k: {"title": listed_keys[k]["title"], "introducedDate": "2025-01-03",
+                                              "sponsors": [{"fullName": "Rep. X", "party": "D", "state": "MA"}]}
+      if k in listed_keys else (details or {}).get(k) or {"title": "", "latestAction": {"actionDate": "2025-01-01", "text": "Introduced"}})
     s(week.sources, "bill_actions", lambda k: [{"actionDate": str(start + dt.timedelta(days=2)), "text": next(
         b["latestAction"]["text"] for b in bills if f"119-{b['type'].lower()}-{b['number']}" == k)}])
     s(week.sources, "member_label", lambda m: "Rep. X")
@@ -320,3 +323,19 @@ def test_an_explored_bill_renamed_since_its_text_is_not_explored(monkeypatch):
     # already checked before the screen, or new in the week: left as it is
     assert week.check_explored_bill({"id": "119-hr-1", "section": "moved", "rename_checked": True}, errors)
     assert week.check_explored_bill({"id": "119-hr-2", "section": "new"}, errors)
+
+
+def test_a_floor_bill_the_updated_list_shows_stale_is_checked_against_its_record(monkeypatch):
+    # Dec 2, 2026: the House cleared H.R. 2347 on Dec 1 (it was on the Nov 30 floor schedule), but when the preview read
+    # Congress.gov's updated-bills list its latest action there was older, so the Nov 30-Dec 1 read never saw the vote
+    fake_titles(monkeypatch)
+    sched = schedule_nov30()
+    assert "119-hr-2347" in {f["key"] for f in sched}
+    vote = "On motion that the House agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176 (Roll no. 332)."
+    detail = {"title": "Bipartisan American Affordability and Jobs Act of 2026", "introducedDate": "2025-03-26",
+              "sponsors": [{"fullName": "Rep. X", "party": "R", "state": "PA"}],
+              "latestAction": {"actionDate": "2026-12-01", "text": vote}}
+    monkeypatch.setattr(week.sources, "bill_actions", lambda k: [{"actionDate": "2026-12-01", "text": vote}])
+    wk, screened = collect(monkeypatch, [], {"119-hr-2347": ("BILLS-119hr2347eas", "environmental review permitting NEPA " * 50)},
+                           W30, floor=sched, topic="congress-permitting", details={"119-hr-2347": detail})
+    assert "119-hr-2347" in {x["id"] for x in screened}
