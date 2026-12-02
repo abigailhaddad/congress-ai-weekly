@@ -1146,7 +1146,10 @@ def back_section(wk: dict, year: int) -> list[str]:
         return []
     back = wk["back"]
     if back.get("recess", True):
-        days = [d["date"] for d in back["session"] if d["senate"] == "met" or d["house"] == "met"]
+        # the window's days, not the Record's: the run is early Wednesday and Tuesday's Record is often not out yet
+        # (Dec 2, 2026: the section had Dec 1 items under a "(Nov 30)" heading)
+        n = (back["end"] - back["start"]).days + 1
+        days = [str(back["start"] + dt.timedelta(days=i)) for i in range(n)]
         head = TEXT["recess"]["back_heading"]
     else:
         days = sorted({a["date"] for x in xs for a in x.get("week_actions") or [] if weekmod.floor_vote(a)})

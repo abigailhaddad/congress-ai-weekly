@@ -396,7 +396,13 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     # ---- bill text issued in the week (and late-issued text from the two weeks before, if not yet seen)
     seen = state.setdefault("seen_versions", {})
     first_run = not seen
-    lo = start if first_run else start - dt.timedelta(days=LATE_DAYS)
+    # Late text is looked for back to LATE_DAYS before the week, but never before the first week this topic read
+    # (state["first_week"]): text from before that was never screened, so it would all look "found late" (the Dec 2,
+    # 2026 previews listed 26 AI bills with text from Nov 10-20 under "Found this week, dated earlier").
+    if first_run:
+        state["first_week"] = str(start)
+    earliest = dt.date.fromisoformat(state.get("first_week") or str(start - dt.timedelta(days=LATE_DAYS)))
+    lo = start if first_run else max(start - dt.timedelta(days=LATE_DAYS), earliest)
     versions = [v for v in sources.published_versions(lo, end, congress) if v["package_id"] not in seen]
     log(f"bill text versions issued {lo}..{end} not seen before: {len(versions)}")
     text_by_key: dict[str, dict] = {}
@@ -428,6 +434,20 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     except Exception as exc:  # noqa: BLE001
         errors.append(f"house floor {start}: {exc}")
         floor_week = {}
+    # A bill on the week's floor schedule is checked against its own record too: Congress.gov's updated-bills list can
+    # carry an older latest action (Dec 2, 2026: H.R. 2347, cleared by the House Dec 1, was not among the bills the list
+    # showed acting on or after Nov 30 when the preview read it at 13:08 UTC, though its record had the Dec 1 vote).
+    n_floor_added = 0
+    for k in sorted(set(floor_week) - set(acting)):
+        try:
+            d = sources.bill_detail(k)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"bill {k}: {exc}")
+            continue
+        if ((d.get("latestAction") or {}).get("actionDate") or "") >= str(start):
+            acting[k] = d
+            n_floor_added += 1
+    log(f"floor schedule bills: {len(floor_week)}; acting in the window by their own record but not the list: {n_floor_added}")
 
     bills = []
     misses = {"bills": [], "meetings": [], "record": []}   # items the screen passed over, for explore.py
