@@ -201,3 +201,19 @@ def test_a_record_day_missing_from_the_listing_is_an_error(monkeypatch):
     assert errors == ["record listing 2026-11-23..2026-11-29: the Daily Digest says Congress meets 2026-11-27, "
                       "but GovInfo lists no Record for that day"]
     assert record_only(monkeypatch, ["2026-11-24", "2026-11-27"]) == []
+
+
+def test_a_record_not_yet_due_is_not_an_error(monkeypatch):
+    # the Wednesday run's Monday-Tuesday read: Nov 30's Digest says Congress meets Dec 1, whose Record isn't out at 7:00
+    from tests_helpers_digest import DIGEST
+    s = monkeypatch.setattr
+    s(week.sources, "published_versions", lambda lo, end, c: [])
+    s(week.sources, "updated_bills", lambda c, a, b: [])
+    s(week.sources, "house_floor_week", lambda monday, as_of_et, c: [])
+    s(week.sources, "record_days", lambda a, b: [dt.date(2026, 11, 30)])
+    s(week.sources, "record_day", lambda day: [{**g, "date": str(day), "members": [], "granule_class": "DIGEST", "cite": "",
+                                                "url": ""} for g in DIGEST[str(day)]])
+    wk = week.collect(dt.date(2026, 11, 30), dt.datetime(2026, 12, 2, 7, tzinfo=week.EASTERN),
+                      {"seen_versions": {"x": "y"}, "first_week": "2026-11-23"}, end=dt.date(2026, 12, 1),
+                      parts=frozenset({"record"}))
+    assert wk["errors"] == []

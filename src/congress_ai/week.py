@@ -599,8 +599,11 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     # GovInfo's listing is checked against the Digest: a day the Digest says a chamber meets, inside the window, with no
     # Record listed is a fetch error (Dec 2, 2026: a preview's listing at 14:18 UTC had only Nov 24, though Nov 24's
     # Digest says both chambers meet Nov 27; GovInfo's own count agreed with the short list)
+    # GovInfo posts a day's Record the next morning or later, so only days at least two days before the run are
+    # expected (the Wednesday run's Monday-Tuesday read: Tuesday's Record is usually not out at 7:00)
     listed = {str(d) for d in days}
-    for want in sorted({n for d in session for n in d.get("next", []) if str(start) <= n <= str(end)} - listed):
+    due = min(end, as_of.astimezone(EASTERN).date() - dt.timedelta(days=2))
+    for want in sorted({n for d in session for n in d.get("next", []) if str(start) <= n <= str(due)} - listed):
         errors.append(f"record listing {start}..{end}: the Daily Digest says Congress meets {want}, "
                       f"but GovInfo lists no Record for that day")
     log(f"Record granules: {n_gran}; passing the screen: {len(record)}; Daily Digest: "
