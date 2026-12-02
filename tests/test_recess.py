@@ -23,15 +23,18 @@ def sess(day):
 
 def test_thanksgiving_days_are_pro_forma_brief_and_no_committees():
     for day in ("2026-11-24", "2026-11-27"):
-        assert sess(day) == {"date": day, "digest": True, "senate": "pro forma", "house": "brief", "committees": False}
+        got = sess(day)
+        assert {k: got[k] for k in ("digest", "senate", "house", "committees")} == {
+            "digest": True, "senate": "pro forma", "house": "brief", "committees": False}
 
 
 def test_in_session_days_are_not():
     # Nov 19: the Senate's section shares a granule with the Highlights ("Daily Digest/Highlights + Senate")
-    assert sess("2026-11-19") == {"date": "2026-11-19", "digest": True, "senate": "met", "house": "met", "committees": True}
-    assert sess("2026-11-30") == {"date": "2026-11-30", "digest": True, "senate": "met", "house": "met", "committees": True}
+    short = lambda d: {k: sess(d)[k] for k in ("digest", "senate", "house", "committees")}
+    assert short("2026-11-19") == {"digest": True, "senate": "met", "house": "met", "committees": True}
+    assert short("2026-11-30") == {"digest": True, "senate": "met", "house": "met", "committees": True}
     # Nov 20: the House met 2 minutes with no votes, but committees met and the Senate was in session
-    assert sess("2026-11-20") == {"date": "2026-11-20", "digest": True, "senate": "met", "house": "brief", "committees": True}
+    assert short("2026-11-20") == {"digest": True, "senate": "met", "house": "brief", "committees": True}
 
 
 def test_a_day_without_a_digest_is_flagged():
@@ -182,3 +185,19 @@ def test_late_text_is_not_looked_for_before_the_first_week(monkeypatch):
     except RuntimeError:
         pass
     assert asked["lo"] == dt.date(2026, 11, 23) and fresh["first_week"] == "2026-11-23"
+
+
+def test_next_meeting_from_the_digest():
+    assert sess("2026-11-24")["next"] == ["2026-11-27"]
+    assert sess("2026-11-27")["next"] == ["2026-11-30"]
+    assert sess("2026-11-20")["next"] == ["2026-11-24"]
+    assert sess("2026-11-30")["next"][0] == "2026-12-01"
+
+
+def test_a_record_day_missing_from_the_listing_is_an_error(monkeypatch):
+    # Dec 2, 2026, 14:18 UTC: GovInfo listed only CREC-2026-11-24 for Nov 23-29
+    from tests_helpers_digest import record_only
+    errors = record_only(monkeypatch, ["2026-11-24"])
+    assert errors == ["record listing 2026-11-23..2026-11-29: the Daily Digest says Congress meets 2026-11-27, "
+                      "but GovInfo lists no Record for that day"]
+    assert record_only(monkeypatch, ["2026-11-24", "2026-11-27"]) == []

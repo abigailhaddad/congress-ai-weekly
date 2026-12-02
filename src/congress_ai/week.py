@@ -38,6 +38,8 @@ SENATE_PRO_FORMA = re.compile(r"The\s+Senate\s+met\s+at\s.{0,40}?\bin\s+pro\s+fo
 HOUSE_NO_VOTES = re.compile(r"There\s+were\s+no\s+Yea\s+and\s+Nay\s+votes,\s+and\s+there\s+were\s+no\s+Recorded\s+votes", re.I)
 HOUSE_HOURS = re.compile(r"The\s+House\s+met\s+at\s+([\d:]+\s*[ap]\.m\.)[^.]*?\s+and\s+adjourned\s+at\s+([\d:]+\s*[ap]\.m\.)", re.I)
 NO_COMMITTEE_MEETINGS = re.compile(r"No\s+(?:committee\s+meetings|hearings)\s+were\s+held", re.I)
+NEXT_MEETING = re.compile(r"Next\s+Meeting\s+of\s+the\s+(?:SENATE|HOUSE\s+OF\s+REPRESENTATIVES)\s+[^,]{1,30},\s*[A-Za-z]+day,\s*"
+                          r"([A-Z][a-z]+)\s+(\d{1,2})")
 BRIEF_MINUTES = 30   # a House session this short with no recorded vote is a pro forma one (Nov 24, 2026: 12:00 to 12:03)
 
 
@@ -72,7 +74,15 @@ def day_session(day: str, gs: list[dict]) -> dict:
             if a is not None and b is not None and 0 <= b - a <= BRIEF_MINUTES:
                 house = "brief"
     cms = [by[t] for t in DIGEST_COMMITTEES if t in by]
-    return {"date": day, "digest": sen is not None or hou is not None,
+    # when each chamber meets next, from the Digest's "Next Meeting" section: collect checks the Record listing against it
+    d0, nxt = dt.date.fromisoformat(day), set()
+    for month, dd in NEXT_MEETING.findall(" ".join(by.values())):
+        try:
+            m = dt.datetime.strptime(month, "%B").month
+        except ValueError:
+            continue
+        nxt.add(str(dt.date(d0.year + (m < d0.month), m, int(dd))))
+    return {"date": day, "digest": sen is not None or hou is not None, "next": sorted(nxt),
             "senate": None if sen is None else ("pro forma" if SENATE_PRO_FORMA.search(sen) else "met"),
             "house": house, "committees": any(not NO_COMMITTEE_MEETINGS.search(t) for t in cms)}
 
@@ -586,6 +596,13 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
             (misses["record"] if item is None else record).append(item or raw)
             (item or raw).update({"date": g["date"], "chamber": g["granule_class"], "cite": g["cite"], "url": g["url"],
                                   "granule": g, **amendment_fields(g)})
+    # GovInfo's listing is checked against the Digest: a day the Digest says a chamber meets, inside the window, with no
+    # Record listed is a fetch error (Dec 2, 2026: a preview's listing at 14:18 UTC had only Nov 24, though Nov 24's
+    # Digest says both chambers meet Nov 27; GovInfo's own count agreed with the short list)
+    listed = {str(d) for d in days}
+    for want in sorted({n for d in session for n in d.get("next", []) if str(start) <= n <= str(end)} - listed):
+        errors.append(f"record listing {start}..{end}: the Daily Digest says Congress meets {want}, "
+                      f"but GovInfo lists no Record for that day")
     log(f"Record granules: {n_gran}; passing the screen: {len(record)}; Daily Digest: "
         + "; ".join(f"{d['date']} senate={d['senate']} house={d['house']} committees={d['committees']}" for d in session))
 
