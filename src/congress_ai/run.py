@@ -154,13 +154,14 @@ def record_week(state_path: Path, state: dict, e: dict, start: dt.date, as_of: d
 
 
 def back_days(wk: dict, as_of: dt.datetime, state: dict) -> dict | None:
-    """A recess week (week.recess): the days from the Monday after it through the day before the run (the run is
-    Wednesday, so Monday and Tuesday), read like a week but for bills, committee meetings and the Record only, on a copy
-    of the state (nothing from these days is saved: next week's email reads them again, and shows them again, Abigail:
-    each email stands alone). Bills only as new or moved (not "found late": the week's own text is not in the copy yet).
-    None in any other week or when there are no such days."""
-    if not week.recess(wk):
-        return None
+    """The days from the Monday after the week through the day before the run (the run is Wednesday: Monday and
+    Tuesday), read on a copy of the state (nothing from these days is saved: next week's email reads them again and
+    shows them again; each email stands alone, Abigail). Every week: bills with a floor vote in those days (week.floor_vote;
+    Dec 1, 2026: the House cleared H.R. 2347, the permitting bill, the Monday after a week the email covered, and Coming
+    up had dropped the vote as taken). A recess week (week.recess): bills new or moved, committee meetings and the Record
+    too. Bills only as new or moved (not "found late": the week's own text is not in the copy yet). None when there are
+    no such days."""
+    recess = week.recess(wk)
     b_start = wk["end"] + dt.timedelta(days=1)
     b_end = as_of.astimezone(week.EASTERN).date() - dt.timedelta(days=1)
     if b_end < b_start:
@@ -168,10 +169,13 @@ def back_days(wk: dict, as_of: dt.datetime, state: dict) -> dict | None:
     st = copy.deepcopy(state)
     for v in wk.get("versions", []):                    # the week's text is screened in the week, not again here
         st.setdefault("seen_versions", {})[v["package_id"]] = str(as_of.date())
-    bw = week.collect(b_start, as_of, st, end=b_end, parts=frozenset())
-    return {"start": b_start, "end": b_end, "session": bw["session"], "errors": bw["errors"],
-            "bills": [b for b in bw["bills"] if b.get("section") in ("new", "moved")],
-            "meetings": bw["meetings"], "record": bw["record"]}
+    bw = week.collect(b_start, as_of, st, end=b_end,
+                      parts=frozenset({"meetings", "record"}) if recess else frozenset())
+    bills = [b for b in bw["bills"] if b.get("section") in ("new", "moved")]
+    if not recess:
+        bills = [b for b in bills if any(week.floor_vote(a) for a in b.get("week_actions") or [])]
+    return {"start": b_start, "end": b_end, "recess": recess, "session": bw["session"], "errors": bw["errors"],
+            "bills": bills, "meetings": bw["meetings"], "record": bw["record"]}
 
 
 def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:

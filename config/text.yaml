@@ -41,6 +41,8 @@ recess:
   house_none: "The House did not meet."
   no_committees: "No committee met."
   back_heading: "Since Congress returned ({days})"
+# Every other week, bills with a floor vote between the week's end and the send (render.back_section).
+since_heading: "Floor votes since the week ended ({days})"
 
 # The opening line.
 lead:

@@ -29,7 +29,8 @@ Readability rules (from Abigail's review of the first test copies):
 - when the full list has items the email leaves out, the line above the footer says how many and links the list
   (full_list_note);
 - a recess week (week.recess) opens with what each chamber did, from the Daily Digest (recess_note), and has a section
-  for the days since the week ended once a chamber met, under the same rules as the week's items (back_section).
+  for the days since the week ended once a chamber met, under the same rules as the week's items (back_section); in
+  any other week that section has only bills with a floor vote in those days.
 """
 from __future__ import annotations
 
@@ -1129,10 +1130,11 @@ def recess_note(wk: dict) -> str | None:
 
 
 def back_shown(wk: dict) -> list[dict]:
-    """The recess week's days since (wk["back"], run.build), the items that would be featured in a week's email. Empty
-    unless a chamber met in those days (a recess that goes on has no "since Congress returned")."""
+    """The days since the week (wk["back"], run.back_days), the items that would be featured in a week's email: every
+    week, bills with a floor vote in those days; a recess week, everything, once a chamber met (a recess that goes on has
+    no "since Congress returned")."""
     back = wk.get("back") or {}
-    if not any(d["senate"] == "met" or d["house"] == "met" for d in back.get("session") or []):
+    if back.get("recess", True) and not any(d["senate"] == "met" or d["house"] == "met" for d in back.get("session") or []):
         return []
     featured, _, _ = select({k: back.get(k, []) for k in BACK_KINDS})
     return featured
@@ -1143,9 +1145,14 @@ def back_section(wk: dict, year: int) -> list[str]:
     if not xs:
         return []
     back = wk["back"]
-    met = [d["date"] for d in back["session"] if d["senate"] == "met" or d["house"] == "met"]
+    if back.get("recess", True):
+        days = [d["date"] for d in back["session"] if d["senate"] == "met" or d["house"] == "met"]
+        head = TEXT["recess"]["back_heading"]
+    else:
+        days = sorted({a["date"] for x in xs for a in x.get("week_actions") or [] if weekmod.floor_vote(a)})
+        head = TEXT["since_heading"]
     bl = _bills_by_label({"bills": back.get("bills", [])})
-    return ([f"## {TEXT['recess']['back_heading'].format(days=day_list(met))}", ""]
+    return ([f"## {head.format(days=day_list(days))}", ""]
             + [with_cbo(l, x, back["start"], year) for x in xs for l in featured_block(x, year, bl)] + [""])
 
 

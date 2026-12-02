@@ -117,3 +117,45 @@ def test_unreviewed_back_items_hold_the_send():
     b["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None}
     w["back"] = {"bills": [b], "meetings": [], "record": [], "session": []}
     assert render.unreviewed(w) == 1
+
+
+# ---- every week: floor votes between the week's end and the send (run.back_days; H.R. 2347 cleared the House on Mon
+# Dec 1, 2026, after the Nov 23-29 week and before the Wednesday send; Coming up had dropped the vote as taken)
+HR2347_DEC1 = [
+    {"date": "2026-12-01", "text": "Mr. Westerman moved that the House agree to the Senate amendment."},
+    {"date": "2026-12-01", "text": "On motion that the House agree to the Senate amendment Agreed to by the Yeas and Nays: "
+                                   "249 - 176 (Roll no. 332)."},
+]
+
+
+def test_floor_vote():
+    assert week.floor_vote(HR2347_DEC1[1]) and not week.floor_vote(HR2347_DEC1[0])
+    assert week.floor_vote({"text": "Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270."})
+    assert week.floor_vote({"text": "Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31."})
+    assert not week.floor_vote({"text": "Referred to the House Committee on Natural Resources."})
+    assert not week.floor_vote({"text": "Reported by the Committee on Financial Services. H. Rept. 119-889."})
+
+
+def test_back_days_every_week_keeps_only_floor_votes(monkeypatch):
+    from congress_ai import run
+    voted = {**bill(2347, "main subject", section="moved"), "week_actions": HR2347_DEC1}
+    referred = {**bill(11300, "main subject", section="new", date="2026-11-30"),
+                "week_actions": [{"date": "2026-11-30", "text": "Referred to the House Committee on Natural Resources."}]}
+    seen = {}
+
+    def fake_collect(start, as_of, state, end=None, parts=None):
+        seen.update(start=start, end=end, parts=parts)
+        return {"bills": [voted, referred], "meetings": [], "record": [], "session": [], "errors": []}
+    monkeypatch.setattr(run.week, "collect", fake_collect)
+    w = wk(["2026-11-19", "2026-11-20"])                                  # an ordinary week: not a recess
+    w.update(end=dt.date(2026, 11, 22), versions=[])
+    as_of = dt.datetime(2026, 11, 25, 7, 0, tzinfo=week.EASTERN)
+    back = run.back_days(w, as_of, {})
+    assert seen == {"start": dt.date(2026, 11, 23), "end": dt.date(2026, 11, 24), "parts": frozenset()}
+    assert back["recess"] is False and [b["id"] for b in back["bills"]] == ["119-hr-2347"]
+    w["back"] = back
+    body = render.body(dt.date(2026, 11, 16), w)
+    assert "## Floor votes since the week ended (Dec 1)" in body
+    assert "House accepted the Senate's changes" in body.split("## Floor votes since")[1]
+    # Wednesday run, so the window is Monday-Tuesday; a run on Monday has no such days
+    assert run.back_days(w, dt.datetime(2026, 11, 23, 7, 0, tzinfo=week.EASTERN), {}) is None

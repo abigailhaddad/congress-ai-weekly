@@ -88,6 +88,19 @@ def recess(wk: dict) -> bool:
             and wk.get("counts", {}).get("meetings_in_week", 0) == 0)
 
 
+# a floor vote or a step that moves a bill on the floor: passage, clearing (one chamber accepting the other's changes),
+# cloture, a recorded vote (actions.rank covers passage and clearing since congress-common a769574)
+# (not "rank 58 and up": a committee report ranks 72)
+RECORDED_VOTE = re.compile(r"\bYeas and Nays\b|\bYea-Nay Vote\b|\bRoll no\.|\bRecord Vote Number\b", re.I)
+CLOTURE = re.compile(r"^Cloture .*invoked", re.I)
+PASSAGE_RANK = 90   # actions.RANKS: passed, cleared, presented, signed, law
+
+
+def floor_vote(a: dict) -> bool:
+    t = a.get("text") or ""
+    return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))
+
+
 def last_full_week(today: dt.date) -> dt.date:
     """Monday of the most recent Monday–Sunday week that has ended before today."""
     return today - dt.timedelta(days=today.weekday() + 7)
@@ -367,14 +380,14 @@ def refresh_upcoming(wk: dict) -> list[str]:
     return changed
 
 
-ALL_PARTS = frozenset({"cbo", "upcoming", "crs", "docs"})
+ALL_PARTS = frozenset({"cbo", "upcoming", "crs", "docs", "meetings", "record"})
 
 
 def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None = None,
             parts: frozenset = ALL_PARTS) -> dict:
-    """end: the last day (default the Sunday, start + 6); a shorter window is the recess-week "first days back" read
-    (run.back_days). parts: which of CBO's feed, Coming up, CRS, GAO and ethics to read besides bills, meetings and the
-    Record (the first-days-back read skips them all)."""
+    """end: the last day (default the Sunday, start + 6); a shorter window is the read of the days since the week
+    (run.back_days). parts: which of CBO's feed, Coming up, CRS, GAO and ethics, committee meetings and the Record to read
+    besides bills (the days-since read takes meetings and the Record in a recess week, bills alone otherwise)."""
     end = end or start + dt.timedelta(days=6)
     congress = sources.congress_for(end)
     excluded: dict[str, int] = {}
@@ -484,7 +497,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
 
     # ---- committee meetings dated in the week
     ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
-                          as_of.astimezone(dt.timezone.utc))
+                          as_of.astimezone(dt.timezone.utc)) if parts & {"meetings", "upcoming"} else []
     meetings = []
     n_in_week = 0
     bill_keys = {b["id"] for b in bills}
@@ -493,7 +506,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
             when = dt.datetime.fromisoformat(str(m.get("date")).replace("Z", "+00:00")).astimezone(EASTERN)
         except ValueError:
             continue
-        if not (start <= when.date() <= end):
+        if not (start <= when.date() <= end) or "meetings" not in parts:
             continue
         n_in_week += m.get("meetingStatus") not in ("Canceled", "Cancelled", "Postponed")
         related = [sources.bill_key(x.get("congress"), x.get("type"), x.get("number"))
@@ -526,7 +539,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     session = []
     n_gran = 0
     try:
-        days = sources.record_days(start, end)
+        days = sources.record_days(start, end) if "record" in parts else []
     except Exception as exc:  # noqa: BLE001
         errors.append(f"record listing {start}..{end}: {exc}")
         days = []
