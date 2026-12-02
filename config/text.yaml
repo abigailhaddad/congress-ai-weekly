@@ -28,6 +28,19 @@ sections:
   ethics: Ethics committees                 # topics with `sources: [ethics]` (ethics.py)
 # Said when something that qualified is left out of the email (render.cut_notes); nothing when all fit.
 explore_cut: "{n} more {items} found outside the usual keyword search {were} judged in scope but not shown: the email shows at most {max} a week."
+# Above the footer when the full list has items the email leaves out (passing mentions, items with no checked
+# description, a cap): how many, and the link (render.full_list_note; Abigail, Dec 2, 2026).
+full_list_link: "{n} more {items} from the week {are} in the [full list]({url})."
+
+# A recess week (week.recess): what Congress did, from the Daily Digest, at the top of the email; and in that week only,
+# a section for the days since the week ended, once a chamber met (render.back_section).
+recess:
+  senate_pro_forma: "The Senate met only in pro forma sessions ({days})."
+  senate_none: "The Senate did not meet."
+  house_brief: "The House met only briefly, with no votes ({days})."
+  house_none: "The House did not meet."
+  no_committees: "No committee met."
+  back_heading: "Since Congress returned ({days})"
 
 # The opening line.
 lead:

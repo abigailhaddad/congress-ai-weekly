@@ -56,7 +56,7 @@ def test_links_are_short_identifiers_never_titles():
     body = render.body(START, week())
     texts = re.findall(r"\[([^\]]+)\]\(", body)
     assert texts and all(re.fullmatch(r"(?:H\.R\.|S\.) \d+|(?:House|Senate) (?:hearing|markup|nomination hearing|meeting)|"
-                                      r"Congressional Record|How this is made|Code", t) for t in texts), texts
+                                      r"Congressional Record|How this is made|Code|full list", t) for t in texts), texts
 
 
 # 2. titles capped, long meeting titles replaced by what's in scope
@@ -384,7 +384,11 @@ def test_members_labelled_and_one_line_footer():
     body = render.body(START, week())
     assert "Rep. Kat Cammack (R-FL)" in body and "Sen. Charles E. Schumer (D-NY)" in body
     assert not checks.footer_problems(body, how_url("congress-ai"), "https://github.com/abigailhaddad/congress-ai-weekly", claude=True)
-    assert "lists/" not in body and "full list" not in body.lower()
+    # the full list is linked once, on the line that says how many items the email leaves out (Abigail, Dec 2, 2026)
+    lines = [l for l in body.split("\n") if "lists/" in l]
+    n = len(render.full_list_ids(week()) - render.email_ids(week()))
+    assert n > 0 and lines == [f"{n} more {'item' if n == 1 else 'items'} from the week {'is' if n == 1 else 'are'} in the [full list]"
+                                f"(https://github.com/abigailhaddad/congress-ai-weekly/blob/main/lists/congress-ai/{START}.md)."]
 
 
 def test_no_he_she_or_advice_in_template_text():
@@ -625,7 +629,7 @@ def test_coming_up_floor_bill_already_shown_above_keeps_its_line_without_the_des
     wk["upcoming"][0]["bill_key"] = "119-hr-3741"   # the same bill is in this week's sections
     wk["upcoming"][0]["verdict"]["topics"] = []
     cu = render.body(START, wk).split("## Coming up")[1].split("Written with Claude")[0]
-    assert cu.strip() == "- Week of Nov 30 · House floor · [S. 3741](https://www.congress.gov/bill/119th-congress/senate-bill/3741) Workers Act"
+    assert cu.strip().split("\n\n")[0] == "- Week of Nov 30 · House floor · [S. 3741](https://www.congress.gov/bill/119th-congress/senate-bill/3741) Workers Act"
     wk["upcoming"][0]["bill_key"] = "119-s-1"       # not above: its own verdict decides, as before
     assert "Coming up" not in render.body(START, wk)
 
@@ -654,7 +658,7 @@ def test_a_bill_renamed_on_the_floor_has_its_floor_title_and_no_description():
                          "topics": [], "quote_from": "screen"})
     wk = {**week(), "upcoming": [x], "as_of": AS_OF}
     cu = render.body(START, wk).split("## Coming up")[1].split("Written with Claude")[0]
-    assert cu.strip() == ("- Week of Nov 30 · House floor · [H.R. 185](https://www.congress.gov/bill/119th-congress/house-bill/185) "
+    assert cu.strip().split("\n\n")[0] == ("- Week of Nov 30 · House floor · [H.R. 185](https://www.congress.gov/bill/119th-congress/house-bill/185) "
                           "Epstein Files Transparency Act II")
     full = render.full_list(START, wk).split("## Coming up")[1]
     assert "Congress.gov's title: “Responsible Legislating Act”" in full and "Code of Official Conduct" not in full

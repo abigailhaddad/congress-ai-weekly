@@ -26,6 +26,10 @@ Readability rules (from Abigail's review of the first test copies):
   line saying so in the schedule's words, with its own checked description (floor_lead);
 - GAO legal decisions and ethics committee releases (for the topics that read them) get their own sections under the
   same rules (docs_shown): the B-number or the committee is the link text.
+- when the full list has items the email leaves out, the line above the footer says how many and links the list
+  (full_list_note);
+- a recess week (week.recess) opens with what each chamber did, from the Daily Digest (recess_note), and has a section
+  for the days since the week ended once a chamber met, under the same rules as the week's items (back_section).
 """
 from __future__ import annotations
 
@@ -45,7 +49,7 @@ from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate,
 from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
                                       meeting_link_text)
 
-from . import cbo, classify, explore
+from . import cbo, classify, explore, week as weekmod
 from .topics import TEXT, active
 
 _EASTERN = ZoneInfo("America/New_York")
@@ -1091,13 +1095,88 @@ def email_plan(wk: dict) -> dict:
 
 
 REVIEW_KINDS = ("bills", "meetings", "upcoming", "record", "crs", *DOC_KINDS)   # every list sent to Claude (run.build)
+BACK_KINDS = ("bills", "meetings", "record")                                    # the recess week's days since (run.build)
 
 
 def unreviewed(wk: dict) -> int:
-    """Items sent for review that Claude never judged, of every kind, explored samples included. Any at all holds a
-    scheduled send (run.main; Abigail, 2026-12-01: a run with an error does not send, it does not explain itself)."""
-    return len({id(x) for k in (*REVIEW_KINDS, "explored") for x in wk.get(k, [])
+    """Items sent for review that Claude never judged, of every kind, explored samples included, and the recess week's
+    days since. Any at all holds a scheduled send (run.main; Abigail, 2026-12-01: a run with an error does not send, it
+    does not explain itself)."""
+    back = wk.get("back") or {}
+    return len({id(x) for x in [x for k in (*REVIEW_KINDS, "explored") for x in wk.get(k, [])]
+                + [x for k in BACK_KINDS for x in back.get(k, [])]
                 if (x.get("verdict") or {}).get("status") == "unreviewed"})
+
+
+def day_list(days: list[str]) -> str:
+    """['2026-11-24', '2026-11-27'] -> 'Nov 24 and 27'; across months 'Nov 30 and Dec 1'."""
+    ds = [dt.date.fromisoformat(d) for d in days]
+    out = [f"{d:%b} {d.day}" if i == 0 or d.month != ds[i - 1].month else str(d.day) for i, d in enumerate(ds)]
+    return out[0] if len(out) == 1 else ", ".join(out[:-1]) + " and " + out[-1]
+
+
+def recess_note(wk: dict) -> str | None:
+    """A recess week's opening line, from the Daily Digest (week.day_session): only pro forma Senate sessions, only brief
+    House sessions with no votes, no committee meetings. None in any other week."""
+    if not weekmod.recess(wk):
+        return None
+    R, ss = TEXT["recess"], wk.get("session") or []
+    sen = [d["date"] for d in ss if d["senate"] == "pro forma"]
+    hou = [d["date"] for d in ss if d["house"] == "brief"]
+    return " ".join([R["senate_pro_forma"].format(days=day_list(sen)) if sen else R["senate_none"],
+                     R["house_brief"].format(days=day_list(hou)) if hou else R["house_none"],
+                     R["no_committees"]])
+
+
+def back_shown(wk: dict) -> list[dict]:
+    """The recess week's days since (wk["back"], run.build), the items that would be featured in a week's email. Empty
+    unless a chamber met in those days (a recess that goes on has no "since Congress returned")."""
+    back = wk.get("back") or {}
+    if not any(d["senate"] == "met" or d["house"] == "met" for d in back.get("session") or []):
+        return []
+    featured, _, _ = select({k: back.get(k, []) for k in BACK_KINDS})
+    return featured
+
+
+def back_section(wk: dict, year: int) -> list[str]:
+    xs = back_shown(wk)
+    if not xs:
+        return []
+    back = wk["back"]
+    met = [d["date"] for d in back["session"] if d["senate"] == "met" or d["house"] == "met"]
+    bl = _bills_by_label({"bills": back.get("bills", [])})
+    return ([f"## {TEXT['recess']['back_heading'].format(days=day_list(met))}", ""]
+            + [with_cbo(l, x, back["start"], year) for x in xs for l in featured_block(x, year, bl)] + [""])
+
+
+def full_list_ids(wk: dict) -> set:
+    """Every item the full list shows (full_list): kept items of the week, kept Coming up entries, and the recess week's
+    days since that the email shows."""
+    return ({x["id"] for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
+             if x["verdict"]["status"] == "kept"}
+            | {x["id"] for x in wk.get("upcoming", []) if (x.get("verdict") or {}).get("status") == "kept"}
+            | {x["id"] for x in back_shown(wk)})
+
+
+def email_ids(wk: dict) -> set:
+    """Every item the email shows (body)."""
+    plan = email_plan(wk)
+    ids = {x["id"] for _, xs in plan["sections"] for x in xs} | {x["id"] for x in plan["crs"]}
+    ids |= {x["id"] for x in plan["coming_up"]} | {x["id"] for x in back_shown(wk)}
+    ids |= {x["id"] for k in DOC_KINDS for x in docs_shown(wk, k)}
+    if plan["top"] is not None:
+        ids.add(plan["top"]["id"])
+        ids.add(plan["top"].get("bill_key") or plan["top"]["id"])
+    return ids
+
+
+def full_list_note(start: dt.date, wk: dict) -> str | None:
+    """'9 more items from the week are in the full list.' when the full list shows items the email doesn't."""
+    n = len(full_list_ids(wk) - email_ids(wk))
+    if n <= 0:
+        return None
+    return TEXT["full_list_link"].format(n=n, items="item" if n == 1 else "items", are="is" if n == 1 else "are",
+                                         url=active().list_url(start))
 
 
 def cut_notes(wk: dict) -> list[str]:
@@ -1117,6 +1196,9 @@ def body(start: dt.date, wk: dict) -> str:
     plan = email_plan(wk)
     featured, bl, top, skip = plan["featured"], plan["bl"], plan["top"], plan["skip"]
     out = []
+    rn = recess_note(wk)
+    if rn:
+        out += [rn, ""]
     ld = lead(featured, year, crs_shown(wk), bl, floor_items(wk))
     if ld:
         out += [f"## {_S['top']}", "", with_cbo(ld, top, start, year), ""]
@@ -1130,12 +1212,16 @@ def body(start: dt.date, wk: dict) -> str:
         xs = docs_shown(wk, kind)
         if xs:
             out += [f"## {_S[kind]}", ""] + [l for x in xs for l in doc_block(x, year)] + [""]
+    out += back_section(wk, year)
     cu = plan["coming_up"]
     if cu:
         out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
     notes = cut_notes(wk)
     if notes:
         out += [" ".join(notes), ""]
+    fl = full_list_note(start, wk)
+    if fl:
+        out += [fl, ""]
     from .topics import REPO_URL
     out += [footer(how_url(active().SLUG), REPO_URL)]   # one line (topic_mail.footer)
     return "\n".join(out)
@@ -1153,6 +1239,9 @@ def full_list(start: dt.date, wk: dict) -> str:
     F = TEXT["full_list"]
     out = [F["title"].format(name=active().NAME, week=week_label(start), year=year), "",
            F["intro"].format(how=active().site + "#how"), ""]
+    rn = recess_note(wk)
+    if rn:
+        out += [rn, ""]
     for x in kept:
         q = x["verdict"].get("quote")
         ls = "; ".join(x["verdict"]["topics"])
@@ -1176,6 +1265,9 @@ def full_list(start: dt.date, wk: dict) -> str:
                                             + (f" · {esc(x['verdict']['summary'])}" if x["verdict"].get("summary") and not renamed else "")
                                             + (f" · “{esc(x['verdict']['quote'])}”" if x["verdict"].get("quote") else ""),
                                             in_scope_except()))
+    bs = back_section(wk, year)
+    if bs:
+        out += [""] + bs
     if unrev:
         out += ["", F["unreviewed"], ""]
         out += [f"- {link(x.get('label') or F['item'], x['url'])} {esc(truncate(x['title']))}" for x in unrev]
