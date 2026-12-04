@@ -103,7 +103,7 @@ jobs:
         # reached, run.CAP_EXIT: nothing drafted or sent) fails here, and the notify job opens an issue.
         id: build
         if: ${{ !inputs.publish_example }}
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@368f74fb37ae2ca07fbb350b0a20e444f02659fb
         env:
           WEEK: ${{ inputs.week }}
         with:
@@ -172,7 +172,7 @@ jobs:
     # Scheduled runs, and manual draft/send runs; never example, publish-example or dry-run test dispatches.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@368f74fb37ae2ca07fbb350b0a20e444f02659fb
     permissions:
       issues: write
     with:
