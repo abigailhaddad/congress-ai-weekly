@@ -106,6 +106,31 @@ CLOTURE = re.compile(r"^Cloture .*invoked", re.I)
 PASSAGE_RANK = 90   # actions.RANKS: passed, cleared, presented, signed, law
 
 
+# Rule (owner, 2026-12-05): a quiet week is only believed if Congress.gov's list of bills updated since the day before
+# the week (any change, to the time of the run) is not nearly empty. Under MIN_BILLS_UPDATED the API answered 200 with
+# an empty or near-empty list rather than the week being quiet, and the run fails. EXCEPT a recess week, where neither
+# chamber sat: GovInfo lists no daily Record issue (record_days is empty), and the floor does not apply.
+# A Record that could not be read (an error starting "record") is not a recess, so that still fails.
+# Evidence for the number (run logs, not the live API, which needs a key): 843 bills updated in Thanksgiving week 2026
+# (Nov 23, a short week with brief House and Senate sessions), 1,809 the week of Nov 16. 25 is far below both.
+MIN_BILLS_UPDATED = 25
+
+
+def api_problems(wk: dict) -> list[str]:
+    """Reasons a week that looks quiet may be an empty answer from Congress.gov. A 200 with an empty list is not an
+    error to http.get, so without this it was a quiet or recess week. See the rule above."""
+    n = (wk.get("counts") or {}).get("bills_updated")
+    if n is None or n >= MIN_BILLS_UPDATED:
+        return []
+    if any(e.startswith("record") for e in wk.get("errors", [])):
+        return [f"Congress.gov listed {n} updated bills for the week and the Record could not be read, "
+                f"so a recess cannot be told from an empty answer"]
+    if "record_days" in wk and not wk["record_days"]:
+        return []                                          # no Record issue for either chamber: a recess week
+    return [f"Congress.gov listed {n} updated bills for a week in session (a real week lists hundreds; under "
+            f"{MIN_BILLS_UPDATED} means an empty answer, not a quiet week)"]
+
+
 def floor_vote(a: dict) -> bool:
     t = a.get("text") or ""
     return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))

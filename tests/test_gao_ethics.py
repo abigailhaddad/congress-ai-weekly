@@ -369,7 +369,8 @@ def transparency_week(monkeypatch, start, gao_get, ethics_get):
     from congress_ai import week
     s = monkeypatch.setattr
     s(week.sources, "published_versions", lambda lo, end, c: [])
-    s(week.sources, "updated_bills", lambda c, a, b: [])
+    # a real week lists hundreds of updated bills (week.MIN_BILLS_UPDATED); none of these has an action in the week
+    s(week.sources, "updated_bills", lambda c, a, b: [{"congress": 119, "type": "HR", "number": str(n)} for n in range(150)])
     s(week.sources, "meetings", lambda c, a, b: [])
     s(week.sources, "record_days", lambda a, b: [])
     s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])

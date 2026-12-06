@@ -10,10 +10,11 @@ from congress_ai import explore, render, run
 STATE0 = {"seen_versions": {"BILLS-119hr1ih": "2026-11-01"}, "reported": {}}
 
 
-def fake_build(fetch_errors=(), quiet=False):
+def fake_build(fetch_errors=(), quiet=False, bills_updated=843, record_days=("2026-11-17",), errors=()):
     def build(start, as_of, state, use_llm, cap, llm=None):
         wk = {"versions": [{"package_id": "BILLS-119hr2ih", "date_issued": "2026-11-17"}],
-              "bills": [{"id": "119-hr-2", "verdict": {"status": "kept"}}], "upcoming": []}
+              "bills": [{"id": "119-hr-2", "verdict": {"status": "kept"}}], "upcoming": [],
+              "counts": {"bills_updated": bills_updated}, "record_days": list(record_days), "errors": list(errors)}   # 843: Thanksgiving week 2026, the lowest real week seen
         meta = {"quiet": quiet, "fetch_errors": list(fetch_errors), "llm": None, "llm_explore": None, "explore": {},
                 "screen": {k: {"screened": 1, "kept": 1, "dropped": 0, "unreviewed": 0} for k in ("bills", "meetings", "record")}}
         return {"meta": meta, "subject": "AI news in Congress: week of Nov 16", "body": "Body.", "week": wk, "items": [],
@@ -118,3 +119,59 @@ def test_quiet_week_with_fetch_errors_in_a_dry_run_passes(env, monkeypatch):
     monkeypatch.setattr(run, "build", fake_build(fetch_errors=["gao: GAO feed: HTTP 403"], quiet=True))
     args = [x for x in env["args"] if x != "--save-state"]
     assert run.main(args + ["--mode", "dry-run"]) == 0 and saved(env) == STATE0
+
+
+def test_quiet_week_from_an_empty_200_fails_in_every_mode_and_saves_no_state(env, monkeypatch, capsys):
+    # Congress.gov answered 200 with an empty list: not an error to http.get, so it used to be a quiet or recess week
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=0))
+    assert run.main(env["args"] + ["--mode", "send"]) == 3
+    err = capsys.readouterr().err
+    assert "HELD: congress-ai: the week looks quiet" in err and "listed 0 updated bills for a week in session" in err
+    assert env["sent"] == [] and saved(env) == STATE0
+    assert run.main(env["args"] + ["--mode", "dry-run"]) == 3 and saved(env) == STATE0
+
+
+def test_a_genuinely_quiet_week_still_passes(env, monkeypatch, capsys):
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=843))
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+    assert "quiet week: nothing to send (data checks passed)" in capsys.readouterr().err
+    assert "BILLS-119hr2ih" in saved(env)["seen_versions"]
+
+
+def test_api_problems_floor():
+    from congress_ai import week
+    assert week.api_problems({"counts": {"bills_updated": week.MIN_BILLS_UPDATED}}) == []
+    assert len(week.api_problems({"counts": {"bills_updated": week.MIN_BILLS_UPDATED - 1}})) == 1
+    assert week.api_problems({}) == []                        # a build that records no count is not judged
+
+
+def test_a_rerun_after_a_sent_edition_posts_what_buttondown_sent(env, monkeypatch):
+    written = []
+    monkeypatch.setattr(run.posts, "write_post", lambda *a, **k: written.append((a, k)) or env["tmp"] / "post.md")
+    monkeypatch.setattr(topic_mail, "send", lambda *a, **k: {"action": "skipped: already sent", "status": "sent",
+                        "subject": "Sent subject", "body": "Sent body.", "publish_date": "2026-11-25T12:00:05Z"})
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+    args, kw = written[0]
+    assert args[-2:] == ("Sent subject", "Sent body.") and kw["sent_at"] == "2026-11-25T12:00:05Z"
+
+
+def test_recess_week_with_no_record_issue_is_quiet_and_passes(env, monkeypatch):
+    # neither chamber sat: GovInfo lists no daily Record issue, so a near-empty updated-bills list is believable
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=3, record_days=()))
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+    assert "BILLS-119hr2ih" in saved(env)["seen_versions"]
+
+
+def test_session_week_below_the_floor_holds(env, monkeypatch):
+    from congress_ai import week
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=week.MIN_BILLS_UPDATED - 1))
+    assert run.main(env["args"] + ["--mode", "send"]) == 3 and saved(env) == STATE0
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=week.MIN_BILLS_UPDATED))
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+
+
+def test_a_failed_record_fetch_is_not_a_recess_and_holds(env, monkeypatch, capsys):
+    err = ["record listing 2026-11-16..2026-11-22: HTTP 503"]
+    monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=3, record_days=(), errors=err))
+    assert run.main(env["args"] + ["--mode", "send"]) == 3 and saved(env) == STATE0
+    assert "Record could not be read" in capsys.readouterr().err

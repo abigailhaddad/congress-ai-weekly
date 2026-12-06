@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from congress_common import http
+from congress_common.record import BREAK, MEMBER_NAME, SPEAKER, _SURNAME, _indented, speaker_at  # noqa: F401
 from congress_common.congress import (API, FLOOR_URL, LEGIS, LEGIS_TYPE, TYPE_LABEL, TYPE_URL, _paged,  # noqa: F401
                                       bill_key, bill_label, bill_title_rows, bill_url, congress_for, house_floor_week,
                                       meeting_detail_fresh, meeting_url, meetings)
@@ -219,11 +220,8 @@ def link_continuations(gs: list[dict]) -> None:
         prev = (ch, g)
 
 
-# Surnames are in capitals, but a short mixed-case prefix stays: McCLAIN DELANEY, DeLAURO, LaHOOD, DesJARLAIS
-_SURNAME = r"(?:[A-Z][a-z]{0,2})?[A-Z][A-Z'\-]*"
-SPEAKER = re.compile(rf"(?m)^  (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?\. ")
-MEMBER_NAME = re.compile(rf"\b(?:Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*(?: of [A-Z][a-zA-Z ]+?)?)(?=[.,:;)\s])")
-BREAK = re.compile(r"(?m)^\s*_{5,}\s*$|^\s*SA \d+\. ")
+# the speaker patterns and speaker_at are congress_common.record's (one copy, 2026-12-05; this file had its own, without the
+# chair check)
 
 
 # "  SA 7021. Mr. GALLEGO submitted an amendment intended to be proposed by him to the bill S. 4784, ...; as follows:"
@@ -257,52 +255,6 @@ def amendment_info(granule: dict, number: str) -> dict | None:
         return {"number": number, "chamber": granule.get("granule_class"), "name": names.pop() if len(names) == 1 else None,
                 "surname": m.group(3), "bill": re.sub(r"\s+", "", b.group(1)) + " " + b.group(2)}
     return None
-
-
-def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
-    """The member whose remarks contain position pos, and whether the text there is indented as
-    material printed in the Record (letters, articles, bill text) rather than spoken.
-
-    Only the nearest speaker marker before pos counts, and only if no section break lies between and
-    exactly one member GovInfo lists for the granule has that parsed name. Otherwise (None, ...)."""
-    text = granule["text"]
-    marks = [m for m in SPEAKER.finditer(text, 0, pos)]
-    if not marks:
-        # A section continued from an earlier one ("AI Chips" under a leader's remarks) has no marker of
-        # its own. Attribute only if GovInfo lists exactly one speaking member and no break comes first.
-        speaking = {m["bioguide"]: m for m in granule.get("members") or [] if m.get("role") == "SPEAKING"}
-        if BREAK.search(text, 0, pos) or re.search(r"(?m)^  The (?:PRESIDING|SPEAKER|ACTING)", text[:pos]):
-            return None, False
-        prev = (granule.get("previous_speaker") or {}).get("bioguide")
-        if len(speaking) != 1 and prev in speaking and not MEMBER_NAME.search(text, 0, pos):
-            # several listed, but the text before the first marker goes on from the section before, whose speaker
-            # is listed here too (link_continuations): that member, for that text only
-            return speaking[prev], _indented(text, pos)
-        if len(speaking) != 1:
-            return None, False
-        found = list(speaking.values())
-        # nor when the section names another member as its source: "Executive Reports of Committees" (Nov 18, 2026)
-        # lists Sen. Cruz as its only speaker but holds reports "By Mr. RISCH", "By Mr. CASSIDY" and others
-        own = (found[0].get("parsed") or "").split(". ", 1)[-1]
-        if any(n != own for n in MEMBER_NAME.findall(text)):
-            return None, False
-    else:
-        mk = marks[-1]
-        if BREAK.search(text, mk.end(), pos):
-            return None, False
-        parsed = f"{mk.group(1)}. {mk.group(2)}" + (f" of {mk.group(3)}" if mk.group(3) else "")
-        found = [m for m in granule.get("members") or [] if (m.get("parsed") or "") == parsed]
-        if len({m["bioguide"] for m in found}) != 1:
-            return None, False
-    return found[0], _indented(text, pos)
-
-
-def _indented(text: str, pos: int) -> bool:
-    """The line holding pos is indented as material printed in the Record (letters, articles, bill text)."""
-    line_start = text.rfind("\n", 0, pos) + 1
-    line_end = text.find("\n", pos)
-    line = text[line_start:line_end if line_end >= 0 else len(text)]
-    return len(line) - len(line.lstrip(" ")) >= 5
 
 
 def speakers_between(granule: dict, lo: int, hi: int) -> set:

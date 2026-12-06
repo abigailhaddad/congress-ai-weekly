@@ -407,9 +407,13 @@ def main(argv=None) -> int:
             print("HELD: the week looks quiet, but the model calls did not all work: " + "; ".join(not_read)
                   + ". Nothing drafted or sent, state not saved", file=sys.stderr)
             return HELD_EXIT if a.mode == "send" else 0
+        empty = week.api_problems(e["week"])
+        if empty:
+            # a 200 with empty lists: nothing drafted, state not saved (a rerun reads the week again), the run fails
+            return topic_mail.quiet_exit(empty, t.SLUG)
         if a.save_state:
             record_week(a.state, state, e, start, as_of, xrows)
-        return 0
+        return topic_mail.quiet_exit([], t.SLUG)
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     # the full list; the email links to it when it has more (render.full_list_note), and the workflow commits lists/
     # so the link works
@@ -461,7 +465,8 @@ def main(argv=None) -> int:
               f"{r.get('status')}); state not saved", file=sys.stderr)
         return HELD_EXIT
     if mode == "send" and not a.example:
-        p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
+        sent_subject, sent_body, sent_at = posts.sent_copy(r, e["subject"], e["body"])   # on a rerun, what Buttondown sent
+        p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), sent_subject, sent_body, sent_at=sent_at)
         print(json.dumps({"post": str(p)}))
     if a.save_state and not llm.problems:
         # only now: a run that fails or is held before this point leaves state/ as it was. A draft run whose model
