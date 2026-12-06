@@ -156,7 +156,11 @@ def test_a_section_that_goes_on_from_the_one_before_credits_that_speaker():
         assert "speaker" not in z
     finally:
         topics.use("congress-ai")
-    assert sources.speaker_at(g5, len(g5["text"]))[0]["bioguide"] == "A000383"
+    last_chair = g5["text"].rindex("  The PRESIDING OFFICER.")
+    assert sources.speaker_at(g5, last_chair - 1)[0]["bioguide"] == "A000383"
+    # the section's last line is the chair's ("Without objection, it is so ordered."): congress_common's chair check ends
+    # his remarks there, so the end of the section names no one (2026-12-05: this used to credit Armstrong)
+    assert sources.speaker_at(g5, len(g5["text"]))[0] is None
 
 
 def test_a_section_that_opens_with_a_speaker_tag_is_not_a_continuation():

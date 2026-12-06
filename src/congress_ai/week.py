@@ -106,6 +106,22 @@ CLOTURE = re.compile(r"^Cloture .*invoked", re.I)
 PASSAGE_RANK = 90   # actions.RANKS: passed, cleared, presented, signed, law
 
 
+# Congress.gov's list of bills updated since the day before the week (any change, to the time of the run): 843 in
+# Thanksgiving week 2026 (Nov 23, the quietest Congress week of the year so far), 1,809 the week of Nov 16 (run logs).
+# Under this many, the API answered 200 with a near-empty list rather than the week being quiet.
+MIN_BILLS_UPDATED = 100
+
+
+def api_problems(wk: dict) -> list[str]:
+    """Reasons a week that looks quiet may be an empty answer from Congress.gov: the updated-bills list is far below
+    any real week's. A 200 with an empty list is not an error to http.get, so without this it was a quiet or recess week."""
+    n = (wk.get("counts") or {}).get("bills_updated")
+    if n is not None and n < MIN_BILLS_UPDATED:
+        return [f"Congress.gov listed {n} updated bills for the week (a real week lists hundreds; under "
+                f"{MIN_BILLS_UPDATED} means an empty answer, not a quiet week)"]
+    return []
+
+
 def floor_vote(a: dict) -> bool:
     t = a.get("text") or ""
     return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))

@@ -28,7 +28,7 @@ def test_the_scheduled_run_does_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
-PIN = "@8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e"   # GitHub needs the full commit in uses:
+PIN = "@15335284bae4b61bf3212f8d4fb349de39259eed"   # GitHub needs the full commit in uses:
 
 
 def step(name):
@@ -114,3 +114,16 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     assert step("Propose screen additions from exploration")["if"] == "success() && " + both
     assert step("Build the week")["with"]["scheduled"] == "${{ inputs.scheduled }}"
     assert WF["jobs"]["notify"]["with"]["scheduled"] == "${{ inputs.scheduled == true }}"
+
+
+def test_the_push_retry_waits_between_its_five_attempts():
+    step = next(s for s in WF["jobs"]["week"]["steps"] if s.get("name", "").startswith("Save lists"))
+    assert "for attempt in 1 2 3 4 5" in step["run"] and "sleep $((attempt * 3 + RANDOM % 5))" in step["run"]
+    assert step["run"].index("git push") < step["run"].index("sleep") < step["run"].index("git rebase origin/main")
+
+
+def test_every_topic_mail_pin_is_the_same_commit():
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly.yml").read_text() \
+        + (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+    pins = set(re.findall(r"topic-mail[^@\s]*@([0-9a-f]{40})", text))
+    assert pins == {"15335284bae4b61bf3212f8d4fb349de39259eed"}, pins
