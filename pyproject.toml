@@ -9,7 +9,7 @@ dependencies = [
     "pyyaml>=6",
     "requests>=2.31",
     "pypdf>=4",
-    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@2ad6892",
+    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@afb6690",
     "congress-common @ git+https://github.com/abigailhaddad/congress-common@5b75980604ff0ddda01b1cb6c81a6aae32862437",
 ]
 

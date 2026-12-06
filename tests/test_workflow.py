@@ -28,7 +28,7 @@ def test_the_scheduled_run_does_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
-PIN = "@2ad6892030868f5195101b9b3d39ff373fc0c4ab"   # GitHub needs the full commit in uses:
+PIN = "@afb669023da7264360579969c7f1ed7086425790"   # GitHub needs the full commit in uses:
 
 
 def step(name):
