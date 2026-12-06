@@ -178,3 +178,40 @@ def test_a_refused_item_in_a_send_goes_out_but_a_failed_call_holds(env, monkeypa
     assert run.main(env["args"] + ["--mode", "send"]) == 0     # one refused item: out as a plain line, logged
     monkeypatch.setattr(run, "build", build_with(fail=("subject", RuntimeError("credit balance too low"))))
     assert run.main(env["args"] + ["--mode", "send"]) == 3
+
+
+def test_client_is_built_through_topic_mail_anthropic_client(monkeypatch):
+    """The classifier's client is topic_mail.anthropic_client (long retry schedule), not anthropic.Anthropic."""
+    made = []
+    monkeypatch.setattr(topic_mail, "anthropic_client", lambda **kw: made.append(kw) or "client")
+    monkeypatch.setattr(classify, "_client", None)
+    assert classify.client() == "client" and classify.client() == "client" and made == [{}]
+
+
+def test_retry_after_a_sent_week_stops_before_any_fetch_or_model_call(env, monkeypatch, capsys):
+    """The scheduled retry dispatch reruns with the same inputs: a week whose post exists is not rebuilt (state/ would
+    make it a different email, lists/<week>.md would be overwritten, the model calls paid for again)."""
+    monkeypatch.chdir(env["tmp"])
+    post = env["tmp"] / "posts" / "congress-ai" / "2026-11-16.md"
+    post.parent.mkdir(parents=True)
+    post.write_text(topic_mail.posts.format_post("AI", "congress-ai", "2026-11-16", "S", "Body.", "2026-11-25T12:00:00Z"))
+    def boom(*a, **k):
+        raise AssertionError("rebuilt a sent week")
+    monkeypatch.setattr(run, "build", boom)
+    assert run.main(env["args"] + ["--mode", "send"]) == 0
+    assert "already sent" in capsys.readouterr().out and env["sent"] == [] and saved(env) == STATE0
+    # an example post is not a sent week; a draft run is not skipped
+    post.write_text(topic_mail.posts.format_post("AI", "congress-ai", "2026-11-16", "S", "Body.", "2026-11-25T12:00:00Z", True))
+    monkeypatch.setattr(run, "build", build_with())
+    assert run.main(env["args"] + ["--mode", "send"]) == 0 and env["sent"] == ["send"]
+
+
+def test_retry_after_a_sent_week_asks_buttondown_when_no_post_was_committed(env, monkeypatch):
+    monkeypatch.chdir(env["tmp"])
+    monkeypatch.setenv("BUTTONDOWN_API_KEY", "k")
+    monkeypatch.setattr(run, "build", lambda *a, **k: (_ for _ in ()).throw(AssertionError("rebuilt a sent week")))
+    monkeypatch.setattr(topic_mail.core, "find_edition", lambda tag, ed: [{"status": "sent"}])
+    assert run.main(env["args"] + ["--mode", "send"]) == 0 and env["sent"] == []
+    monkeypatch.setattr(topic_mail.core, "find_edition", lambda tag, ed: [{"status": "draft"}])   # a held draft: go on
+    monkeypatch.setattr(run, "build", build_with())
+    assert run.main(env["args"] + ["--mode", "send"]) == 0 and env["sent"] == ["send"]

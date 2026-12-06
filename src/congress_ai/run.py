@@ -31,11 +31,13 @@ import argparse
 import copy
 import datetime as dt
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 from congress_common import http
+import topic_mail
 from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts
 
 from . import classify, explore, render, screen, sources, topics, week
@@ -276,6 +278,30 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 
 
+def already_sent(t, start: dt.date, root: Path = Path(".")) -> str | None:
+    """Why this week's edition needs no second run, or None. A scheduled retry (the newsletter-cron Worker dispatches the
+    run again a few hours later with the same inputs) must not rebuild a week that went out: state/ already holds the
+    week's items, so the rebuild would be a different email, rewrite lists/<week>.md (which the sent email links to)
+    and pay for the model calls again. Looks at posts/ (a real sent post, not an example) and at Buttondown through
+    topic-mail's find_edition (an edition sent or scheduled whose post wasn't committed). A Buttondown lookup that
+    fails is not an answer: the run goes on, and topic-mail's send() still never sends an edition twice."""
+    path = posts.post_path(root, t.SLUG, str(start))
+    if path.is_file():
+        meta, _ = posts.read_post(path)
+        if str(meta.get("example", "false")).strip().lower() != "true":
+            return f"posts/{t.SLUG}/{start}.md exists"
+    if os.environ.get("BUTTONDOWN_API_KEY"):
+        try:
+            from topic_mail import core
+            done = [e for e in core.find_edition(t.TAG, edition(t.SLUG, start)) if e.get("status") in core.DONE]
+        except Exception as exc:  # noqa: BLE001 - a failed lookup is not "not sent"; go on, send() is the last guard
+            print(f"already-sent check could not ask Buttondown ({type(exc).__name__}: {exc}); going on", file=sys.stderr)
+            return None
+        if done:
+            return f"Buttondown has {edition(t.SLUG, start)} as {done[0].get('status')}"
+    return None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="congress-ai")
     ap.add_argument("--week", help="Monday the week starts (default: last full week)")
@@ -329,6 +355,11 @@ def main(argv=None) -> int:
         print("ANTHROPIC_API_KEY is not set: items will be listed as not reviewed, and nothing will be sent", file=sys.stderr)
 
     t = topics.use(a.topic)
+    if a.mode == "send" and not a.example and not a.publish_example:
+        why = already_sent(t, start)
+        if why:   # before any fetch or model call
+            print(json.dumps({"topic": t.TAG, "week": str(start), "skipped": f"already sent ({why})"}))
+            return 0
     a.state = a.state or t.state_path
     a.lists = a.lists or t.lists_dir
     state = load_state(a.state)
@@ -349,6 +380,7 @@ def main(argv=None) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / str(start)
     e["meta"]["llm_check"] = {**llm.summary(), "problems": llm.problems, "notes": llm.notes}
+    e["meta"]["retry_waited_s"] = round(topic_mail.retry_waited(), 1)   # seconds spent waiting to retry model calls
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
     stem.with_suffix(".items.json").write_text(json.dumps([slim(x) for x in e["items"] + e["explored"]], indent=1,
                                                           ensure_ascii=False, default=str))

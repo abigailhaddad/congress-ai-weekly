@@ -166,8 +166,8 @@ _client = None
 def client():
     global _client
     if _client is None:
-        import anthropic
-        _client = anthropic.Anthropic()
+        from topic_mail import anthropic_client  # retries overload and rate limits for minutes before a call counts as failed
+        _client = anthropic_client()
     return _client
 
 
