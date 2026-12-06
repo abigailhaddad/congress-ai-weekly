@@ -11,7 +11,7 @@ STATE0 = {"seen_versions": {"BILLS-119hr1ih": "2026-11-01"}, "reported": {}}
 
 
 def fake_build(fetch_errors=(), quiet=False):
-    def build(start, as_of, state, use_llm, cap):
+    def build(start, as_of, state, use_llm, cap, llm=None):
         wk = {"versions": [{"package_id": "BILLS-119hr2ih", "date_issued": "2026-11-17"}],
               "bills": [{"id": "119-hr-2", "verdict": {"status": "kept"}}], "upcoming": []}
         meta = {"quiet": quiet, "fetch_errors": list(fetch_errors), "llm": None, "llm_explore": None, "explore": {},
@@ -32,7 +32,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(explore, "log_path", lambda: tmp_path / "log.csv")
     monkeypatch.setattr(explore, "inscope_path", lambda: tmp_path / "inscope.csv")
     monkeypatch.setattr(run.posts, "write_post", lambda *a, **k: tmp_path / "post.md")
-    monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None:
+    monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None, llm=None:
                         sent.append(mode) or {"action": mode, "id": "e1", "status": "about_to_send" if mode == "send" else "draft"})
     args = ["--topic", "congress-ai", "--week", "2026-11-16", "--as-of", "2026-11-24T21:00:00Z", "--out", str(tmp_path / "out"),
             "--state", str(state), "--lists", str(tmp_path / "lists"), "--save-state"]
@@ -93,7 +93,7 @@ def test_example_and_dry_run_never_fail(env, monkeypatch):
 
 def test_send_uses_the_slugged_edition(env, monkeypatch):
     got = []
-    monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None:
+    monkeypatch.setattr(topic_mail, "send", lambda tag, subj, body, edition, mode, preview_to=None, llm=None:
                         got.append((tag, edition)) or {"action": mode, "id": "e1", "status": "draft"})
     assert run.main(env["args"] + ["--mode", "draft"]) == 0
     assert run.main(env["args"] + ["--mode", "draft", "--example", "--preview-to", "a@b.c"]) == 0

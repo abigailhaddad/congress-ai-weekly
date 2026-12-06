@@ -9,9 +9,9 @@ Each report's text is read from its HTML copy on Congress.gov (public, no key). 
 text with the topic's own patterns, then classified and checked like any other item (classify.py); render.py lists
 the ones kept as more than a passing mention under "CRS reports".
 
-A failure holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): a failed list call
-or a report whose text can't be read is logged in the week's meta (crs.errors) and week.py copies it into fetch_errors,
-which hold a scheduled send. A week with no CRS reports is not an error. A report whose text can't be read is still
+A failed list call (the whole source) holds the send (owner's rule, 2026-12-05); one report whose text can't be read
+does not, unless more than half the items fail. Both are logged in the week's meta (crs.errors) and week.py copies them
+into fetch_errors, which run.main sorts with week.route_errors. A week with no CRS reports is not an error. A report whose text can't be read is still
 screened on its title alone and counted in crs.no_text, so the draft shows what the week would have had.
 
 Older reports keep their old numbers (97-1011, 97-615), which carry no letters to file them under; their HTML copies
