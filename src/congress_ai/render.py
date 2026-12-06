@@ -1101,8 +1101,8 @@ BACK_KINDS = ("bills", "meetings", "record")                                    
 
 def unreviewed(wk: dict) -> int:
     """Items sent for review that Claude never judged, of every kind, explored samples included, and the recess week's
-    days since. Any at all holds a scheduled send (run.main; Abigail, 2026-12-01: a run with an error does not send, it
-    does not explain itself)."""
+    days since. They go out as plain lines under "not reviewed" (full list); they hold a send only through the run's
+    LLMCheck (a failed call, a source down, or more than half the items failing), or in a week that looks quiet."""
     back = wk.get("back") or {}
     return len({id(x) for x in [x for k in (*REVIEW_KINDS, "explored") for x in wk.get(k, [])]
                 + [x for k in BACK_KINDS for x in back.get(k, [])]

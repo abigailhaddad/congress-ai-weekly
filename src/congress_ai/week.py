@@ -197,13 +197,34 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
 
 def section_errors(name: str, info: dict) -> list[str]:
     """A section's read failures (CRS, CBO, GAO, ethics: info["errors"]), for the week's errors, which become
-    fetch_errors and hold a scheduled send (run.main). Abigail's rule (Dec 2026): if a source can't be read, the email
-    does not go out; the run fails and the draft shows what the week had. A section with nothing in the week has no
+    fetch_errors (run.main sorts them with route_errors: a whole source that can't be read holds the send, one item
+    that can't be read does not unless more than half fail); the run fails and the draft shows what the week had. A section with nothing in the week has no
     errors, so a quiet week is never held. Each one is also an error annotation in the Actions log."""
     out = [" ".join(f"{name}: {e}".split()) for e in info.get("errors") or []]
     for e in out:
         print("::error::" + e, flush=True)
     return out
+
+
+ITEM_ERROR = re.compile(r"^(?:bill |text |titles |\w+: (?:CRS text |ethics\.senate\.gov text ))")
+
+
+def route_errors(errors: list[str], llm) -> list[str]:
+    """Records the week's fetch errors in the run's topic_mail.LLMCheck (owner's rule, 2026-12-05): one bill, text, CRS
+    report or letter that couldn't be read is an item failure (llm.item_failed: it holds only when more than half of
+    the items fail); anything else (a listing, a feed, the Record, the floor schedule) is a source that couldn't be
+    read (llm.source_down), which holds. Item failures are added to llm.items, since they never reached
+    classification. Returns the source-level errors."""
+    src = []
+    for e in errors:
+        inner = re.sub(r"^days since the week \([^)]*\): ", "", e)
+        if ITEM_ERROR.match(inner):
+            llm.items(1)
+            llm.item_failed(inner[:120], inner)
+        else:
+            llm.source_down(inner[:120], inner)
+            src.append(e)
+    return src
 
 
 def always_screened(m: dict) -> bool:

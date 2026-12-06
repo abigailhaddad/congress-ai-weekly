@@ -1,5 +1,6 @@
-"""Any model call that still fails after its retries holds the send (owner's rule, 2026-12-06; topic_mail.LLMCheck),
-and so does a missing ANTHROPIC_API_KEY. A week that looks quiet because classification failed is held too: exit 3,
+"""Any model call that still fails after its retries holds the send (owner's rule, 2026-12-05; topic_mail.LLMCheck),
+and so does a missing ANTHROPIC_API_KEY, a source that can't be read, and more than half the items failing one by one.
+One item that breaks (a bill text that won't fetch, one the model gave no usable answer for) does not hold. A week that looks quiet because classification failed is held too: exit 3,
 nothing sent, state not saved. A quote or description the checks turn down is not a failure. No network: Claude and
 Buttondown are faked."""
 import json
@@ -108,7 +109,8 @@ def test_classify_records_failures_not_check_rejections(monkeypatch):
     llm = topic_mail.LLMCheck(env=None)
     monkeypatch.setattr(classify, "_call", lambda p: answer([]))
     classify.classify([item(1)], cap=5.0, llm=llm)
-    assert llm.failures == ["classify b1: no verdict returned, after asking again"]
+    assert llm.failures == [] and llm.item_failures == ["classify b1: no verdict returned, after asking again"]
+    assert llm.n_items == 1 and llm.problems         # the only item: more than half
 
     # every call answers and the item is dropped: no failure
     llm = topic_mail.LLMCheck(env=None)
@@ -130,7 +132,7 @@ def test_description_retry_failures_are_recorded(monkeypatch):
     refusal = NS(stop_reason="refusal", parsed_output=None, usage=NS(input_tokens=1, output_tokens=1))
     monkeypatch.setattr(classify, "_call", lambda p: refusal)
     classify.retry_descriptions([x()], classify.Spend(5.0), [], llm=llm)
-    assert len(llm.failures) == 1 and "no usable answer" in llm.failures[0]
+    assert llm.failures == [] and len(llm.item_failures) == 1 and "no usable answer" in llm.item_failures[0]
 
     # the retry answers, and its description fails the checks again: the checks working, not a failure
     llm = topic_mail.LLMCheck(env=None)
@@ -139,3 +141,40 @@ def test_description_retry_failures_are_recorded(monkeypatch):
     monkeypatch.setattr(classify, "_call", lambda p: bad)
     out = classify.retry_descriptions([x()], classify.Spend(5.0), [], llm=llm)
     assert out["still_failed"] == 1 and llm.problems == []
+
+
+def test_one_unread_item_does_not_hold_but_a_down_source_or_a_majority_does():
+    from congress_ai import week
+    llm = topic_mail.LLMCheck(env=None)
+    llm.items(10)                                    # classified items
+    src = week.route_errors(["text BILLS-119hr1ih: HTTP 404", "bill hr-5: timeout",
+                             "crs: CRS text R1: timeout", "days since the week (a..b): bill hr-6: HTTP 500"], llm)
+    assert src == [] and llm.problems == [] and len(llm.notes) == 4 and llm.n_items == 14   # one failure each: not held
+
+    llm = topic_mail.LLMCheck(env=None)
+    src = week.route_errors(["record listing a..b: HTTP 503"], llm)
+    assert src and llm.problems and llm.sources_down  # a whole source: held
+
+    llm = topic_mail.LLMCheck(env=None)
+    llm.items(3)
+    week.route_errors(["text a: x", "text b: x"], llm)  # 2 of 3 + 2 never classified = 2 of 5
+    assert llm.n_items == 5 and llm.problems == []
+    week.route_errors(["text c: x", "text d: x"], llm)  # 4 of 7: more than half
+    assert llm.problems
+
+
+def test_a_refused_item_in_a_send_goes_out_but_a_failed_call_holds(env, monkeypatch, buttondown):
+    def build(start, as_of, state, use_llm, cap, llm=None):
+        llm.items(10)
+        llm.refused("classify b1", "no verdict returned, after asking again")
+        return build_with()(start, as_of, state, use_llm, cap, llm=llm)
+    monkeypatch.setattr(run, "build", build)
+    def fake_send(*a, llm=None, **k):
+        if llm.problems:
+            raise topic_mail.HeldSend(llm.problems, {})
+        return {"action": "sent", "id": "e1", "status": "sent"}
+    monkeypatch.setattr(topic_mail, "send", fake_send)
+    monkeypatch.setattr(run, "posts_sent", lambda r: True)
+    assert run.main(env["args"] + ["--mode", "send"]) == 0     # one refused item: out as a plain line, logged
+    monkeypatch.setattr(run, "build", build_with(fail=("subject", RuntimeError("credit balance too low"))))
+    assert run.main(env["args"] + ["--mode", "send"]) == 3

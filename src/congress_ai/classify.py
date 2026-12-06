@@ -181,10 +181,14 @@ def _call(prompt: str):
 
 def classify(items: list[dict], cap: float | None = None, llm=None) -> dict:
     """Sets item["verdict"] = {"status": kept|dropped|unreviewed, "topics", "quote", "quote_from"} on every item.
-    llm: the run's topic_mail.LLMCheck. Recorded there, so a send is held: a call that raises; an item with no verdict
-    after it was asked again; a description retry that raises, comes back unusable, or skips an item. Not recorded: a
-    quote, label or description the checks turn down (that is the checks working)."""
+    llm: the run's topic_mail.LLMCheck (rule of 2026-12-05). Holds the send (llm.failed): a call that raises after its
+    retries, a description retry that raises. Counts toward the item share only (llm.refused; held only when more than
+    half of the items fail): an item with no verdict after it was asked again, a description retry the model declined
+    or skipped an item of; those items are listed as not reviewed. llm.items gets len(items). Not recorded: a quote,
+    label or description the checks turn down (that is the checks working)."""
     cap = active().CAP_USD if cap is None else cap
+    if llm is not None:
+        llm.items(len(items))
     spend = Spend(cap)
     problems = []
     batch = active().BATCH
@@ -265,7 +269,7 @@ def classify(items: list[dict], cap: float | None = None, llm=None) -> dict:
     if llm is not None:
         for x in items:
             if x.get("verdict", {}).get("why") == "no verdict returned for this item":   # still, after asking again
-                llm.failed(f"classify {x['id']}", "no verdict returned, after asking again")
+                llm.refused(f"classify {x['id']}", "no verdict returned, after asking again")
     retry = retry_descriptions([x for x in items if x.get("verdict", {}).get("summary_problem")], spend, problems,
                                llm=llm)
     return {"spend": spend.as_dict(), "problems": problems, "description_retry": retry}
@@ -312,13 +316,13 @@ def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], 
                     llm.ok()
             else:
                 problems.append(f"description retry: no usable answer (stop_reason={r.stop_reason})")
-                if llm is not None:
-                    llm.failed(f"description retry, {len(chunk)} item(s) ({chunk[0]['id']}...)",
-                               f"no usable answer (stop_reason={r.stop_reason})")
+                if llm is not None:      # the call worked; the model declined: each item counts once, as refused
+                    for x in chunk:
+                        llm.refused(f"description retry {x['id']}", f"no usable answer (stop_reason={r.stop_reason})")
         for x in chunk:
             v = got.get(x["id"])
             if v is None and answered and llm is not None:
-                llm.failed(f"description retry {x['id']}", "no answer for this item")
+                llm.refused(f"description retry {x['id']}", "no answer for this item")
             first = x["verdict"].pop("summary_problem")
             if v is not None:
                 ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])

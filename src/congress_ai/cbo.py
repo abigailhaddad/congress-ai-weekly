@@ -18,8 +18,8 @@ reported by ..."), or, when that line is something else (a letter), only what th
 answers scripts with a bot check (pages and PDFs, Nov 2026), so CBO's text can't be read and checked, and a number
 that can't be checked against CBO's text is not printed.
 
-A failed feed read holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): it is logged
-in the week's meta (cbo.errors) and week.py copies it into fetch_errors, which hold a scheduled send.
+A failed feed read holds the send (a source that can't be read; owner's rule, 2026-12-05): it is logged
+in the week's meta (cbo.errors) and week.py copies it into fetch_errors, which run.main sorts with week.route_errors.
 """
 from __future__ import annotations
 

@@ -10,10 +10,14 @@ Buttondown draft (with --preview-to, also a test copy to those addresses); send 
 Needs CONGRESS_API_KEY (api.data.gov) and ANTHROPIC_API_KEY. Without the Anthropic key, or with --no-llm,
 every screened item is listed as not reviewed and nothing is sent.
 
-Model calls (topic_mail.LLMCheck, one per run): a missing ANTHROPIC_API_KEY, or any call that still fails after its
-retries (classification, the description retry, the subject line), holds a send: the draft is saved, the run exits
-HELD_EXIT (3) and state is not saved. A week that looks quiet is checked first: if a call failed or the key is
-missing, it is held the same way (exit 3, nothing drafted, state not saved), since failed calls make a week look empty.
+What holds a send (topic_mail.LLMCheck, one per run; the owner's rule of 2026-12-05): a missing ANTHROPIC_API_KEY, any
+model call that still fails after its retries (classification, the description retry, the subject line), a source
+that can't be read (the Record, the floor schedule, a CRS/CBO/GAO/ethics listing: week.route_errors), or more than
+half of the run's items failing one by one. The draft is saved, the run exits HELD_EXIT (3) and state is not saved.
+One bill, text, CRS report or letter that can't be read, or one item the model gave no usable answer for, does not
+hold: it is left out, or listed as not reviewed, and is in the run's JSON (llm_check.item_failures). A week that looks
+quiet is checked first: if a call failed, the key is missing, a source was down, or any item went unreviewed, it is
+held the same way (exit 3, nothing drafted, state not saved), since a quiet week has no email to carry a plain line.
 
 state/<topic>.json remembers which bill text versions were already screened and which bills were already
 reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
@@ -336,11 +340,15 @@ def main(argv=None) -> int:
               f"(config/{t.SLUG}.yaml cap_usd_per_week), so find out why the run cost that much before rerunning "
               f"(--cap raises it for one run).", file=sys.stderr)
         return CAP_EXIT
+    src_errors = week.route_errors(e["meta"]["fetch_errors"], llm)   # sources down hold; single items count toward the share
+    held_fetch = src_errors if (src_errors or llm.items_over_share) else []
+    if llm.items_over_share:
+        held_fetch = e["meta"]["fetch_errors"]
     a.out.mkdir(parents=True, exist_ok=True)
     a.out = a.out / t.SLUG
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / str(start)
-    e["meta"]["llm_check"] = {**llm.summary(), "problems": llm.problems}
+    e["meta"]["llm_check"] = {**llm.summary(), "problems": llm.problems, "notes": llm.notes}
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
     stem.with_suffix(".items.json").write_text(json.dumps([slim(x) for x in e["items"] + e["explored"]], indent=1,
                                                           ensure_ascii=False, default=str))
@@ -354,6 +362,12 @@ def main(argv=None) -> int:
         unreviewed = sum(1 for x in e["items"] + e["explored"] + [x for k in render.BACK_KINDS for x in back.get(k, [])]
                          if (x.get("verdict") or {}).get("status") == "unreviewed")
         not_read = llm.problems + ([f"{unreviewed} items were not reviewed by Claude"] if unreviewed else [])
+        if a.mode == "send" and held_fetch:
+            # nothing to draft, but a source that couldn't be read may be why the week looks quiet: the run fails
+            # (exit 3, as a held send) and state is not saved, so a rerun reads the week again
+            print(f"HELD: a quiet week with {len(held_fetch)} fetch errors; nothing drafted or sent, "
+                  "state not saved", file=sys.stderr)
+            return HELD_EXIT
         if not_read:
             # failed calls (or no key, or --no-llm) leave items unreviewed, and an unreviewed week looks quiet: not a
             # quiet week. Nothing to draft; state is not saved in any mode, so a rerun reads the week again. A send
@@ -361,12 +375,6 @@ def main(argv=None) -> int:
             print("HELD: the week looks quiet, but the model calls did not all work: " + "; ".join(not_read)
                   + ". Nothing drafted or sent, state not saved", file=sys.stderr)
             return HELD_EXIT if a.mode == "send" else 0
-        if a.mode == "send" and e["meta"]["fetch_errors"]:
-            # nothing to draft, but a source that couldn't be read may be why the week looks quiet: the run fails
-            # (exit 3, as a held send) and state is not saved, so a rerun reads the week again
-            print(f"HELD: a quiet week with {len(e['meta']['fetch_errors'])} fetch errors; nothing drafted or sent, "
-                  "state not saved", file=sys.stderr)
-            return HELD_EXIT
         if a.save_state:
             record_week(a.state, state, e, start, as_of, xrows)
         return 0
@@ -390,9 +398,9 @@ def main(argv=None) -> int:
         (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))   # record what Coming up said, and why
     if mode == "send":
         why = []
-        if e["meta"]["fetch_errors"]:
-            why.append(f"{len(e['meta']['fetch_errors'])} fetch errors")
-        if not use_llm or render.unreviewed(e["week"]):
+        if held_fetch:
+            why.append(f"{len(held_fetch)} fetch errors")
+        if not use_llm:       # no key / --no-llm: nothing was reviewed. One refused item is a plain line, not a hold
             why.append(f"{render.unreviewed(e['week'])} items were not reviewed by Claude")
         if why:
             print("NOT SENDING, saving a draft instead: " + "; ".join(why), file=sys.stderr)

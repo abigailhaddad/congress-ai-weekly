@@ -17,9 +17,9 @@ few items a month. Every one goes to Claude, screen hit or not, and is kept, dro
 The feed holds only the last 25 items (about two weeks, Nov 2026). If it doesn't reach back before the week's first day,
 decisions from the start of the week may have scrolled off: that is logged in info["errors"] (nothing is guessed).
 
-A failure holds the send (Abigail's rule, Dec 2026: a source that can't be read means no email): a failed feed read, or
-a feed that doesn't reach the week's start, is logged in info["errors"] and week.py copies it into fetch_errors, which
-hold a scheduled send. A week with no decisions in the feed is not an error.
+A failed feed read, or a feed that doesn't reach the week's start, is a source that can't be read and holds the send
+(owner's rule, 2026-12-05): it is logged in info["errors"] and week.py copies it into fetch_errors, which run.main
+sorts with week.route_errors. A week with no decisions in the feed is not an error.
 """
 from __future__ import annotations
 

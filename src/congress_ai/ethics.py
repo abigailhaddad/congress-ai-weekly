@@ -20,9 +20,10 @@ the post's page on ethics.senate.gov.
 An item's date is the day it was posted (US Eastern). Senate posts carried over from the old site are dated midnight
 UTC (Jun 16, 2026 is "Tue, 16 Jun 2026 00:00:00 +0000", 8 pm on Jun 15 in Washington): those are read as the date
 written, which is the date the old lists showed. Every item goes to Claude, screen hit or not: the lists are the
-committees' own, a handful of posts a month. A failure holds the send (Abigail's rule, Dec 2026: a source that can't be
-read means no email): a failed read (a feed, a list, a letter's PDF) or a House feed read MAX_PAGES deep without
-reaching the week is logged in info["errors"] and week.py copies it into fetch_errors, which hold a scheduled send. A
+committees' own, a handful of posts a month. A failed feed or list read, or a House feed read MAX_PAGES deep without
+reaching the week, is a source that can't be read and holds the send (owner's rule, 2026-12-05); one letter whose PDF
+can't be read does not, unless more than half the items fail. Both are logged in info["errors"] and week.py copies them
+into fetch_errors, which run.main sorts with week.route_errors. A
 week with no posts is not an error; nor is a scanned PDF with no text layer (counted in info["no_text"]).
 """
 from __future__ import annotations
