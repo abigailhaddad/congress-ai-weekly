@@ -10,6 +10,11 @@ Buttondown draft (with --preview-to, also a test copy to those addresses); send 
 Needs CONGRESS_API_KEY (api.data.gov) and ANTHROPIC_API_KEY. Without the Anthropic key, or with --no-llm,
 every screened item is listed as not reviewed and nothing is sent.
 
+Model calls (topic_mail.LLMCheck, one per run): a missing ANTHROPIC_API_KEY, or any call that still fails after its
+retries (classification, the description retry, the subject line), holds a send: the draft is saved, the run exits
+HELD_EXIT (3) and state is not saved. A week that looks quiet is checked first: if a call failed or the key is
+missing, it is held the same way (exit 3, nothing drafted, state not saved), since failed calls make a week look empty.
+
 state/<topic>.json remembers which bill text versions were already screened and which bills were already
 reported, so text GovInfo publishes late shows up once, in "Found this week, dated earlier". Scheduled runs
 and manual sends save it (--save-state); manual dry-run, draft and example runs don't. It is written only
@@ -22,13 +27,12 @@ import argparse
 import copy
 import datetime as dt
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
 from congress_common import http
-from topic_mail import posts
+from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts
 
 from . import classify, explore, render, screen, sources, topics, week
 
@@ -178,7 +182,8 @@ def back_days(wk: dict, as_of: dt.datetime, state: dict) -> dict | None:
             "bills": bills, "meetings": bw["meetings"], "record": bw["record"]}
 
 
-def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float) -> dict:
+def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: float, llm=None) -> dict:
+    """llm: the run's topic_mail.LLMCheck; every model call made here records into it."""
     wk = week.collect(start, as_of, state)
     back = back_days(wk, as_of, state)
     if back is not None:
@@ -202,10 +207,11 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     mark_several_speakers(items + explored + back_items)
     res_b = None
     if use_llm:
-        res = classify.classify(items, cap)
-        res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)))
+        res = classify.classify(items, cap, llm=llm)
+        res_x = classify.classify(explored, max(0.0, cap - (res["spend"]["usd"] or 0)), llm=llm)
         if back_items:
-            res_b = classify.classify(back_items, max(0.0, cap - (res["spend"]["usd"] or 0) - (res_x["spend"]["usd"] or 0)))
+            res_b = classify.classify(back_items, max(0.0, cap - (res["spend"]["usd"] or 0) - (res_x["spend"]["usd"] or 0)),
+                                      llm=llm)
     else:
         for x in items + explored + back_items:
             x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
@@ -261,7 +267,7 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
         if use_llm and cap - spent < SUBJECT_RESERVE_USD:
             raise classify.SpendCapReached(f"Claude spend ${spent:.2f} leaves less than ${SUBJECT_RESERVE_USD:.2f} of the "
                                            f"run's cap ${cap:.2f} for the subject line")
-        subject, meta["subject"] = render.subject(start, wk, use_model=use_llm)
+        subject, meta["subject"] = render.subject(start, wk, use_model=use_llm, llm=llm)
     body = render.body(start, wk) if kept else None
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 
@@ -311,7 +317,10 @@ def main(argv=None) -> int:
     if as_of.astimezone(week.EASTERN).date() <= start + dt.timedelta(days=6):
         ap.error("the week has not ended yet")
     http.CACHE = a.cache
-    use_llm = not a.no_llm and bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+    # a missing ANTHROPIC_API_KEY is a problem: it holds a send, quiet week or not. --no-llm asks for no calls (a test
+    # run), so the key isn't required then; a send of a week with items is held anyway, since none was reviewed
+    llm = LLMCheck(required=not a.no_llm)
+    use_llm = not a.no_llm and llm.available
     if not use_llm and not a.no_llm:
         print("ANTHROPIC_API_KEY is not set: items will be listed as not reviewed, and nothing will be sent", file=sys.stderr)
 
@@ -320,7 +329,7 @@ def main(argv=None) -> int:
     a.lists = a.lists or t.lists_dir
     state = load_state(a.state)
     try:
-        e = build(start, as_of, state, use_llm, a.cap if a.cap is not None else t.CAP_USD)
+        e = build(start, as_of, state, use_llm, a.cap if a.cap is not None else t.CAP_USD, llm=llm)
     except classify.SpendCapReached as exc:
         # nothing drafted, sent or saved (state/ untouched, so a rerun finds the same items); the run fails
         print(f"::error::SPEND CAP REACHED, nothing sent: {exc}. The caps are set well above real spend "
@@ -331,6 +340,7 @@ def main(argv=None) -> int:
     a.out = a.out / t.SLUG
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / str(start)
+    e["meta"]["llm_check"] = {**llm.summary(), "problems": llm.problems}
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
     stem.with_suffix(".items.json").write_text(json.dumps([slim(x) for x in e["items"] + e["explored"]], indent=1,
                                                           ensure_ascii=False, default=str))
@@ -340,12 +350,23 @@ def main(argv=None) -> int:
                       "explore": e["meta"]["explore"], "spend": (e["meta"]["llm"] or {}).get("spend"),
                       "spend_explore": (e["meta"]["llm_explore"] or {}).get("spend")}))
     if e["meta"]["quiet"]:
+        back = e["week"].get("back") or {}
+        unreviewed = sum(1 for x in e["items"] + e["explored"] + [x for k in render.BACK_KINDS for x in back.get(k, [])]
+                         if (x.get("verdict") or {}).get("status") == "unreviewed")
+        not_read = llm.problems + ([f"{unreviewed} items were not reviewed by Claude"] if unreviewed else [])
+        if not_read:
+            # failed calls (or no key, or --no-llm) leave items unreviewed, and an unreviewed week looks quiet: not a
+            # quiet week. Nothing to draft; state is not saved in any mode, so a rerun reads the week again. A send
+            # run fails.
+            print("HELD: the week looks quiet, but the model calls did not all work: " + "; ".join(not_read)
+                  + ". Nothing drafted or sent, state not saved", file=sys.stderr)
+            return HELD_EXIT if a.mode == "send" else 0
         if a.mode == "send" and e["meta"]["fetch_errors"]:
             # nothing to draft, but a source that couldn't be read may be why the week looks quiet: the run fails
             # (exit 3, as a held send) and state is not saved, so a rerun reads the week again
             print(f"HELD: a quiet week with {len(e['meta']['fetch_errors'])} fetch errors; nothing drafted or sent, "
                   "state not saved", file=sys.stderr)
-            return 3
+            return HELD_EXIT
         if a.save_state:
             record_week(a.state, state, e, start, as_of, xrows)
         return 0
@@ -377,28 +398,34 @@ def main(argv=None) -> int:
             print("NOT SENDING, saving a draft instead: " + "; ".join(why), file=sys.stderr)
             mode = "draft"
     if mode == "dry-run":
-        if a.save_state:
+        if a.save_state and not llm.problems:
             record_week(a.state, state, e, start, as_of, xrows)
         return 0
     from topic_mail import send
     subject = (topics.TEXT["example_prefix"] if a.example else "") + e["subject"]
     ed = edition(t.SLUG, start, example=a.example)
-    r = send(t.TAG, subject[:250], e["body"], edition=ed, mode=mode, preview_to=a.preview_to or None)
+    try:
+        r = send(t.TAG, subject[:250], e["body"], edition=ed, mode=mode, preview_to=a.preview_to or None, llm=llm)
+    except HeldSend as exc:
+        # mode send and a model call failed (or no key): topic-mail saved the draft instead; state is not saved
+        print(f"HELD: the send was saved as a draft, not sent: {exc}", file=sys.stderr)
+        return HELD_EXIT
     print(json.dumps({"topic": t.TAG, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
     if a.mode == "send" and mode == "draft":
         # held: the draft is saved, but the run fails (the workflow opens an issue) and state is not saved,
         # so a rerun of the week finds the same items
-        print("HELD: the send was saved as a draft, not sent: " + "; ".join(why), file=sys.stderr)
-        return 3   # not 2: argparse exits 2 on a usage error, and the workflow treats 3 as "held"
+        print("HELD: the send was saved as a draft, not sent: " + "; ".join(why + llm.problems), file=sys.stderr)
+        return HELD_EXIT   # 3, not 2: argparse exits 2 on a usage error, and the workflow treats 3 as "held"
     if mode == "send" and not posts_sent(r):
         print(f"NOT CONFIRMED: Buttondown did not report the email as sent ({r.get('action')}, status "
               f"{r.get('status')}); state not saved", file=sys.stderr)
-        return 3
+        return HELD_EXIT
     if mode == "send" and not a.example:
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"])
         print(json.dumps({"post": str(p)}))
-    if a.save_state:
-        # only now: a run that fails or is held before this point leaves state/ as it was
+    if a.save_state and not llm.problems:
+        # only now: a run that fails or is held before this point leaves state/ as it was. A draft run whose model
+        # calls failed saves no state either: those items were never really reviewed
         record_week(a.state, state, e, start, as_of, xrows)
     return 0
 

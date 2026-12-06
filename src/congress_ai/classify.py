@@ -179,8 +179,11 @@ def _call(prompt: str):
     return r
 
 
-def classify(items: list[dict], cap: float | None = None) -> dict:
-    """Sets item["verdict"] = {"status": kept|dropped|unreviewed, "topics", "quote", "quote_from"} on every item."""
+def classify(items: list[dict], cap: float | None = None, llm=None) -> dict:
+    """Sets item["verdict"] = {"status": kept|dropped|unreviewed, "topics", "quote", "quote_from"} on every item.
+    llm: the run's topic_mail.LLMCheck. Recorded there, so a send is held: a call that raises; an item with no verdict
+    after it was asked again; a description retry that raises, comes back unusable, or skips an item. Not recorded: a
+    quote, label or description the checks turn down (that is the checks working)."""
     cap = active().CAP_USD if cap is None else cap
     spend = Spend(cap)
     problems = []
@@ -191,13 +194,17 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
         spend.check(prompt)
         try:
             r = _call(prompt)
-        except Exception as exc:  # noqa: BLE001 - recorded; the items show as not reviewed
+        except Exception as exc:  # noqa: BLE001 - recorded; the items show as not reviewed, and a send is held
             problems.append(f"call failed: {type(exc).__name__}: {exc}")
+            if llm is not None:
+                llm.failed(f"classify {len(chunk)} item(s) ({chunk[0]['id']}...)", exc)
             for x in chunk:
                 x["verdict"] = {"status": "unreviewed", "topics": [], "quote": None, "quote_from": None, "centrality": None,
                                 "why": "model call failed"}
             return
         spend.add(r.usage)
+        if llm is not None:
+            llm.ok()
         got = {}
         if r.stop_reason != "refusal" and r.parsed_output is not None:
             got = {v.id: v for v in r.parsed_output.verdicts}
@@ -255,7 +262,12 @@ def classify(items: list[dict], cap: float | None = None) -> dict:
         for i in range(0, len(missed), batch):
             run(missed[i:i + batch])
         print(f"re-asked {len(missed)} skipped item(s)  spend ${spend.usd:.3f}", file=sys.stderr, flush=True)
-    retry = retry_descriptions([x for x in items if x.get("verdict", {}).get("summary_problem")], spend, problems)
+    if llm is not None:
+        for x in items:
+            if x.get("verdict", {}).get("why") == "no verdict returned for this item":   # still, after asking again
+                llm.failed(f"classify {x['id']}", "no verdict returned, after asking again")
+    retry = retry_descriptions([x for x in items if x.get("verdict", {}).get("summary_problem")], spend, problems,
+                               llm=llm)
     return {"spend": spend.as_dict(), "problems": problems, "description_retry": retry}
 
 
@@ -269,7 +281,7 @@ def retry_item_prompt(x: dict) -> str:
             f"Previous attempt: {x['verdict'].get('summary_claude')!r}\n</item>")
 
 
-def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], again: bool = True) -> dict:
+def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], again: bool = True, llm=None) -> dict:
     """One retry for items whose description failed a check, telling Claude exactly what failed. Only the
     description is taken from the retry; keep, labels and quote stay from the first answer. A retry that fails
     only on the word limit gets one more (again): asked to name a law, Claude often runs past 25 words (CRS R49492,
@@ -283,17 +295,30 @@ def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], 
         prompt = ("These items were classified already. Return a verdict for each with a corrected what_it_does; "
                   "the other fields may repeat your earlier answer.\n\n" + "\n\n".join(retry_item_prompt(x) for x in chunk))
         got = {}
+        answered = False
         spend.check(prompt)
         try:
             r = _call(prompt)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - the descriptions are dropped (drafts); llm holds a send
             problems.append(f"description retry failed: {type(exc).__name__}: {exc}")
+            if llm is not None:
+                llm.failed(f"description retry, {len(chunk)} item(s) ({chunk[0]['id']}...)", exc)
         else:
             spend.add(r.usage)
             if r.stop_reason != "refusal" and r.parsed_output is not None:
                 got = {v.id: v for v in r.parsed_output.verdicts}
+                answered = True
+                if llm is not None:
+                    llm.ok()
+            else:
+                problems.append(f"description retry: no usable answer (stop_reason={r.stop_reason})")
+                if llm is not None:
+                    llm.failed(f"description retry, {len(chunk)} item(s) ({chunk[0]['id']}...)",
+                               f"no usable answer (stop_reason={r.stop_reason})")
         for x in chunk:
             v = got.get(x["id"])
+            if v is None and answered and llm is not None:
+                llm.failed(f"description retry {x['id']}", "no answer for this item")
             first = x["verdict"].pop("summary_problem")
             if v is not None:
                 ok_s, why_s = check_summary(v.what_it_does, x["source"], x.get("title") or "", x["kind"])
@@ -311,7 +336,7 @@ def retry_descriptions(failed: list[dict], spend: "Spend", problems: list[str], 
                 out["still_failed"] += 1
                 problems.append(f"{x['id']}: description dropped after retry ({first}; then {why_s})")
     if too_long:
-        r = retry_descriptions(too_long, spend, problems, again=False)
+        r = retry_descriptions(too_long, spend, problems, again=False, llm=llm)
         out["fixed"] += r["fixed"]
         out["still_failed"] += r["still_failed"]
         out["retried_for_length"] = len(too_long)

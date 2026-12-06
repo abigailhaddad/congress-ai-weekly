@@ -28,7 +28,7 @@ def test_the_scheduled_run_does_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
-PIN = "@368f74fb37ae2ca07fbb350b0a20e444f02659fb"   # GitHub needs the full commit in uses:
+PIN = "@2ad6892030868f5195101b9b3d39ff373fc0c4ab"   # GitHub needs the full commit in uses:
 
 
 def step(name):
@@ -50,7 +50,11 @@ def test_held_send_commits_lists_then_fails_the_run():
     assert fail == len(steps) - 1 and save < fail
     assert steps[fail]["if"] == "steps.build.outputs.held == 'true'" and "exit 1" in steps[fail]["run"]
     src = (Path(__file__).resolve().parents[1] / "src" / "congress_ai" / "run.py").read_text()
-    assert src.count("return 3") == 3      # held, a quiet week with fetch errors, and a send Buttondown did not confirm
+    import topic_mail
+    assert topic_mail.HELD_EXIT == 3 and "return 3" not in src
+    # a quiet-looking week whose model calls failed, a quiet week with fetch errors, topic-mail's HeldSend (a model
+    # call failed), held as a draft (fetch errors or unreviewed items), and a send Buttondown did not confirm
+    assert src.count("return HELD_EXIT") == 5
 
 
 def test_notify_opens_an_issue_when_a_real_run_fails():

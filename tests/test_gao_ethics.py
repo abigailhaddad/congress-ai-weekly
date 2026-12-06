@@ -318,7 +318,7 @@ def test_a_week_with_only_a_gao_decision_is_not_quiet(monkeypatch):
         monkeypatch.setattr(run.week, "collect", lambda start, as_of, state: wk)
         monkeypatch.setattr(run.explore, "sample", lambda misses, seed: [])
 
-        def classify(items, cap):
+        def classify(items, cap, llm=None):
             for x in items:
                 kept(x, "Reviews whether agencies obligated amounts designated as an emergency requirement.")
             return {"spend": {"usd": 0.01}, "problems": []}

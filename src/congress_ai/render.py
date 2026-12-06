@@ -1316,14 +1316,15 @@ def floor_subject(x: dict, f: dict, max_chars: int = subject_line.MAX_CHARS) -> 
     return forms[-1].format(bill=x["label"])
 
 
-def subject(start: dt.date, wk: dict, use_model: bool = True, ask_fn=None) -> tuple[str, dict]:
+def subject(start: dt.date, wk: dict, use_model: bool = True, ask_fn=None, llm=None) -> tuple[str, dict]:
     """(the subject, how it was written) by congress_common.subject: the topic's readable name and a short, checked
     version of the top item; the name alone when no item leads. No date (2026-12-01). A top item from the House floor
     schedule (floor_lead) gets fixed wording (floor_subject), no model call, checked against the top item like any
-    option; if the check found a problem, the top item's own words (subject.fallback)."""
+    option; if the check found a problem, the top item's own words (subject.fallback). llm: the run's
+    topic_mail.LLMCheck; a subject call that fails is recorded there (congress_common.subject.write) and holds a send."""
     ft = floor_top(wk)
     if ft is None:
-        return subject_line.write(active().NAME, top_text(start, wk), use_model=use_model, ask_fn=ask_fn)
+        return subject_line.write(active().NAME, top_text(start, wk), use_model=use_model, ask_fn=ask_fn, llm=llm)
     top = top_text(start, wk)
     written = floor_subject(*ft)
     problems = subject_line.check(written, top)
