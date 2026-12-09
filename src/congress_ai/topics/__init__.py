@@ -50,6 +50,7 @@ def load_config(slug: str) -> dict:
             "LABEL_CHECK_TITLE": bool(c.get("label_check_title")),   # classify.py: a bill's title may back its labels
             "ALWAYS_SCREEN_COMMITTEES": frozenset(str(x["code"]).lower() for x in c.get("always_screen_committees") or ()),
             "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"],
+            "GROUPED_LAYOUT": bool(c.get("grouped_layout")),   # run.apply_grouped: regroup the body by subject (grouped.py, transparency only)
             "SOURCES": tuple(c.get("sources") or ())}     # extra sources for this topic only: gao (gao.py), ethics (ethics.py)
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"

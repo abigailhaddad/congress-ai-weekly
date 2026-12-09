@@ -30,7 +30,7 @@ from pathlib import Path
 from congress_common import http
 from topic_mail import posts
 
-from . import classify, explore, render, screen, sources, topics, week
+from . import classify, explore, grouped, render, screen, sources, topics, week
 
 http.UA = {"User-Agent": "congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"}
 
@@ -266,6 +266,23 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 
 
+def apply_grouped(e: dict, t, stem: Path, week_start: dt.date) -> None:
+    """Topics with `grouped_layout: true` in their config get the body regrouped by subject (grouped.py). Any failure
+    or failed check keeps the standard layout, says so in the run log and in the saved counts; nothing is held."""
+    if not t.GROUPED_LAYOUT or not e.get("body"):
+        return
+    try:
+        body, report = grouped.regroup(e["body"], str(week_start))
+    except grouped.GroupedError as exc:
+        print(f"::warning::grouped layout not used, standard layout kept: {exc}", file=sys.stderr)
+        e["meta"]["grouped_layout"] = {"used": False, "why": str(exc)}
+    else:
+        e["body"] = body
+        e["meta"]["grouped_layout"] = {"used": True, **report}
+    stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
+    stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="congress-ai")
     ap.add_argument("--week", help="Monday the week starts (default: last full week)")
@@ -355,6 +372,7 @@ def main(argv=None) -> int:
     a.lists.mkdir(parents=True, exist_ok=True)
     (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
     if a.publish_example:
+        apply_grouped(e, t, stem, start)
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"], example=True)
         print(json.dumps({"example_post": str(p)}))
         return 0
@@ -367,6 +385,7 @@ def main(argv=None) -> int:
             e["body"] = render.body(start, e["week"])
             stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
         (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))   # record what Coming up said, and why
+    apply_grouped(e, t, stem, start)   # after the Coming up re-check, which re-renders the standard body
     if mode == "send":
         why = []
         if e["meta"]["fetch_errors"]:

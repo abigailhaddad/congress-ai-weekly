@@ -59,8 +59,8 @@ def test_every_text_key_is_used():
 
 
 def test_no_text_typed_into_code():
-    # classify.py writes Claude's input ("Congressional Record section: ..."), not the email: left out
-    assert not checks.text_in_code_problems(topics.TEXT, [p for p in CODE if p.name != "classify.py"])
+    # classify.py writes Claude's input ("Congressional Record section: ..."), not the email: left out (grouped_prompts.py likewise)
+    assert not checks.text_in_code_problems(topics.TEXT, [p for p in CODE if p.name not in ("classify.py", "grouped_prompts.py")])
 
 
 def test_text_yaml_loads_as_read():
