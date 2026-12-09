@@ -314,3 +314,13 @@ def test_verify_does_not_expect_links_from_the_dropped_floor_votes_since_section
     assert not [p for p in grouped.verify(md, [x], {"i01": 1}, post) if "link" in p]
     post_back = post.replace(grouped.SINCE, "Since Congress returned")      # a recess week's own section is still expected
     assert any("senate-bill/572" in p for p in grouped.verify(md, [x], {"i01": 1}, post_back))
+
+
+def test_a_bill_that_became_law_leads_and_is_not_also_signed_on_the_same_day():
+    law = {"id": "i01", "kind": "bill", "actions": [(dt.date(2026, 12, 3), "Became law (Public Law 119-155)."),
+                                                      (dt.date(2026, 12, 3), "Signed by the President.")]}
+    assert grouped.item_rank(law) == 100
+    assert grouped.item_rank({"id": "i02", "kind": "bill", "actions": [(dt.date(2026, 12, 3), "Passed the Senate by unanimous consent.")]}) < 100
+    assert [t for _, t in grouped.past_actions([law])] == ["Became law (Public Law 119-155)."]
+    signed_only = {**law, "actions": [(dt.date(2026, 12, 4), "Signed by the President.")]}
+    assert [t for _, t in grouped.past_actions([signed_only])] == ["Signed by the President."]

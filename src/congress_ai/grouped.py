@@ -343,7 +343,8 @@ def past_actions(xs):
             continue
         seen.add(t.lower())
         out.append((d, t))
-    return out
+    law_days = {d for d, t in out if t.startswith("Became law")}
+    return [(d, t) for d, t in out if not (t.startswith("Signed by the President") and d in law_days)]   # "Became law" already says it
 
 
 def bill_sentence(xs, clause):
@@ -476,7 +477,10 @@ def item_rank(x):
     """How much an item matters, for ordering entries (congress_common.actions.rank for bill actions)."""
     if x["kind"] == "bill":
         acts = [t for _, t in (x.get("actions") or []) + (x.get("api_actions") or [])]
-        r = max([A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20])
+        # A.rank scores the translated "Became law (Public Law ...)" and "Signed by the President." at 10, so a bill that
+        # became law in the window ranked last in its section (permitting, Nov 30 week: H.R. 2347)
+        r = max([100 if t.startswith(("Became law", "Signed by the President")) else
+                 A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20])
         return max(r, 85) if x.get("scheduled") else r     # scheduled for a floor vote
     if x["kind"] == "ethics":
         return 75
