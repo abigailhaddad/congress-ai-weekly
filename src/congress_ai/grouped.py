@@ -375,7 +375,7 @@ def closing(x, what):
 
 def item_line(x):
     if x["kind"] == "meeting":
-        what = _G["canceled"] if x.get("canceled") else _G["held"].format(committee=x["committee"])
+        what = _G["canceled"] if x.get("canceled") else _G["held"]
         head = f"{x['committee']}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])[:-1]}" if x.get("summary") else "")
         if x.get("scheduled"):
             return lead(x) + head
