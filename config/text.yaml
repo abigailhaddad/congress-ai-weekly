@@ -117,3 +117,9 @@ full_list:
   renamed_on_floor: "on the floor schedule as “{floor}”; Congress.gov's title: “{congress}”; judged on the floor title alone, not described"
   # a bill that moved, renamed since the newest text on hand (week.rename_check): judged on its current title alone
   renamed: "Congress.gov now names it “{title}”; the newest text on hand ({package}) is the earlier bill, “{old}”; judged on the current title alone, not described"
+
+# The grouped layout's section headings (grouped.py, topics with grouped_layout in their yaml).
+grouped:
+  floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
+  key_actions: KEY CONGRESSIONAL ACTIONS
+  also: ALSO THIS WEEK

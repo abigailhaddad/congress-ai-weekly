@@ -28,6 +28,18 @@ REPO_URL = "https://github.com/abigailhaddad/congress-ai-weekly"   # the one pla
 CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"
 
 
+def grouped_layout(g) -> dict | None:
+    """A topic's grouped_layout block (None when it has none): subjects (name -> what belongs there), code_subjects
+    (item kind -> subject) and the subject for what fits none."""
+    if not g:
+        return None
+    subjects = dict(g["subjects"])
+    bad = [k for k, v in (g.get("code_subjects") or {}).items() if v not in subjects]
+    if bad or not subjects or str(g.get("other") or "") in subjects or not g.get("other"):
+        raise SystemExit(f"grouped_layout: code_subjects must name listed subjects, `other` must be set and not a subject ({bad})")
+    return {"subjects": subjects, "code_subjects": dict(g.get("code_subjects") or {}), "other": str(g["other"])}
+
+
 def load_config(slug: str) -> dict:
     """config/<slug>.yaml as the attribute names the code uses."""
     c = yaml.safe_load((CONFIG_DIR / f"{slug}.yaml").read_text(encoding="utf-8"))
@@ -50,7 +62,7 @@ def load_config(slug: str) -> dict:
             "LABEL_CHECK_TITLE": bool(c.get("label_check_title")),   # classify.py: a bill's title may back its labels
             "ALWAYS_SCREEN_COMMITTEES": frozenset(str(x["code"]).lower() for x in c.get("always_screen_committees") or ()),
             "SEVERAL_SPEAKERS_NOTE": c["several_speakers_note"],
-            "GROUPED_LAYOUT": bool(c.get("grouped_layout")),   # run.apply_grouped: regroup the body by subject (grouped.py, transparency only)
+            "GROUPED_LAYOUT": grouped_layout(c.get("grouped_layout")),   # run.apply_grouped: regroup the body by subject (grouped.py)
             "SOURCES": tuple(c.get("sources") or ())}     # extra sources for this topic only: gao (gao.py), ethics (ethics.py)
 SITE = "https://data-stories.abigailhaddad.com/{slug}/"
 LIST_URL = REPO_URL + "/blob/main/lists/{slug}/{week}.md"

@@ -153,7 +153,8 @@ def items_from_week(start: dt.date, wk: dict) -> tuple[list[dict], list[str], di
         out.append((x, _coming_up(x, skip.get(x["id"], frozenset()))))
     items = []
     for n, (x, d) in enumerate(out, 1):
-        items.append({"id": f"i{n:02d}", "source_id": x["id"], "facts": [], **d})
+        items.append({"id": f"i{n:02d}", "source_id": x["id"], "facts": [],
+                      "labels": list((x.get("verdict") or {}).get("topics") or []), **d})
     rn = render.recess_note(wk)
     end = start + dt.timedelta(days=6)
     if back_end:

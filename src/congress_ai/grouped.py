@@ -3,7 +3,7 @@
 regroup(body, week, ...) takes the email body the pipeline rendered and returns it regrouped by subject, with sections
 chosen by code: MEASURES ON THE FLOOR OR IN COMMITTEE, KEY CONGRESSIONAL ACTIONS, ALSO THIS WEEK.
 
-Claude does two things, both constrained: one topic per item from the closed TOPICS list, and one "would ..." clause
+Claude does two things, both constrained: one subject per item from the topic's closed list (grouped_layout.subjects in its yaml), and one "would ..." clause
 per scheduled bill that code accepts only if every content word and number is in the bill's summary or title. Code does
 the rest from templates, then verify() (no model) checks the result against the body it came from: every item placed
 once, every link and number and capitalized word traceable to the body or Congress.gov, no raw data, no banned words.
@@ -19,10 +19,12 @@ import re
 import urllib.request
 
 from congress_common import actions as A
+from topic_mail import footer, how_url
 
+from . import render
 from . import topics as _topics
 from .grouped_items import BACK, SINCE, items_from_week
-from .grouped_prompts import CLAUSE_SYSTEM, TOPICS, TOPICS_SYSTEM
+from .grouped_prompts import CLAUSE_SYSTEM, TOPICS_SYSTEM
 
 MODEL = "claude-sonnet-5-5"
 PRICE_IN, PRICE_OUT = 3.0, 15.0           # assumed $/M tokens, not verified for this model id
@@ -31,9 +33,23 @@ _SEC = _topics.TEXT["sections"]
 _LINE = _topics.TEXT["lines"]
 MOVED = _SEC["moved"]
 LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
-SEC = {"A": "MEASURES ON THE FLOOR OR IN COMMITTEE", "B": "KEY CONGRESSIONAL ACTIONS", "C": "ALSO THIS WEEK"}
+_G = _topics.TEXT["grouped"]
+SEC = {"A": _G["floor_or_committee"], "B": _G["key_actions"], "C": _G["also"]}
 
-CODE_TOPIC = {"ethics": "Ethics Committee Actions", "gao": "GAO Legal Decisions"}
+
+def cfg() -> dict:
+    """The active topic's grouped_layout block (topics/__init__.grouped_layout)."""
+    return _topics.active().GROUPED_LAYOUT or {}
+
+
+def subjects() -> dict:
+    return cfg()["subjects"]
+
+
+def order_of_subjects() -> list:
+    """Subjects as listed in the topic's yaml, then `other`."""
+    return [*subjects(), cfg()["other"]]
+
 
 
 # ---------------------------------------------------------------- dates
@@ -137,19 +153,22 @@ def describe(x):
         s = f"{x.get('speaker') or ''} {x['chamber']} floor: {x['title']} || {x['summary']}"
     else:
         s = f"{x['label']} {x['title']} || {x['summary']}"
-    return f"{x['id']} | {x['kind']} | {s}"
+    hint = f" [classified as: {'; '.join(x['labels'])}]" if x.get("labels") else ""
+    return f"{x['id']} | {x['kind']} | {s}{hint}"
 
 
 def topics_for(items):
-    pre = {x["id"]: CODE_TOPIC[x["kind"]] for x in items if x["kind"] in CODE_TOPIC}
+    """{item id: subject}. Code files the kinds in code_subjects; Claude files the rest under the topic's closed list,
+    and anything it leaves out or invents goes under `other` (reported by regroup, never a failure)."""
+    c = cfg()
+    pre = {x["id"]: c["code_subjects"][x["kind"]] for x in items if x["kind"] in c["code_subjects"]}
     todo = [x for x in items if x["id"] not in pre]
-    user = "Topics:\n" + "\n".join(f"- {k}: {v}" for k, v in TOPICS.items()) + "\n\nItems:\n" + "\n".join(describe(x) for x in todo)
-    a = call(TOPICS_SYSTEM, user)["assignments"]
-    a = {i: t for i, t in a.items() if t in TOPICS}
-    for x in todo:
-        if x["id"] not in a:
-            raise RuntimeError(f"no topic for {x['id']}")
-    return {**a, **pre}
+    got = {}
+    if todo:
+        listed = {**subjects(), c["other"]: "An item that fits none of the subjects above."}
+        user = "Topics:\n" + "\n".join(f"- {k}: {v}" for k, v in listed.items()) + "\n\nItems:\n" + "\n".join(describe(x) for x in todo)
+        got = {i: t for i, t in call(TOPICS_SYSTEM.format(name=_topics.active().NAME), user)["assignments"].items() if t in listed}
+    return {**{x["id"]: got.get(x["id"], c["other"]) for x in todo}, **pre}
 
 
 def clauses_for(bills):
@@ -382,8 +401,8 @@ def item_rank(x):
     return 0
 
 
-def assemble(items, intro, topic, kind, clauses):
-    order = list(TOPICS)
+def assemble(items, intro, topic, kind, clauses, notes=()):
+    order = list(order_of_subjects())
     md, used = [], collections.Counter()
     if intro:
         md.append("\n\n".join(intro))
@@ -435,8 +454,8 @@ def assemble(items, intro, topic, kind, clauses):
         md.append(f"## {SEC['C']}\n\n" + "\n".join(f"- {item_line(x)}" for x in rest))
         for x in rest:
             used[x["id"]] += 1
-    md.append("Written with Claude. [How this is made](https://data-stories.abigailhaddad.com/congress-transparency/#how) · "
-              "[Code](https://github.com/abigailhaddad/congress-ai-weekly)")
+    md += [n for n in notes if n]     # what the standard email says above its footer (cut notes, the full-list link)
+    md.append(footer(how_url(_topics.active().SLUG), _topics.REPO_URL))
     return "\n\n".join(md) + "\n", used
 
 
@@ -453,7 +472,7 @@ def verify(md, items, used, post_md):
     for u in src_links:
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
-    allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(TOPICS) + " ".join(SEC.values())
+    allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
     allowed += " CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps"
     plain = LINK.sub(r"\1", md).replace("*", "")
     for tok in set(re.findall(r"\b\d[\d,–\-]*\d\b|\b\d\b", plain)):
@@ -500,7 +519,7 @@ def regroup(start, wk, body):
                 clauses[x["id"]] = c
             else:
                 rejected[x["id"]] = why
-        md, used = assemble(items, intro, topic, kind, clauses)
+        md, used = assemble(items, intro, topic, kind, clauses, notes=[" ".join(render.cut_notes(wk)), render.full_list_note(start, wk)])
     except GroupedError:
         raise
     except Exception as exc:  # noqa: BLE001 - any failure leaves the standard layout in place
@@ -508,6 +527,7 @@ def regroup(start, wk, body):
     problems = verify(md, items, used, body)
     if problems:
         raise GroupedError("check failed: " + "; ".join(problems[:5]))
+    placed_other = [x.get("label") or x["id"] for x in items if topic[x["id"]] == cfg()["other"]]
     cost = (_usage["in"] * PRICE_IN + _usage["out"] * PRICE_OUT) / 1e6
     return md, {"items": len(items), "rejected_clauses": rejected, "calls": _usage["calls"], "tokens_in": _usage["in"],
-                "tokens_out": _usage["out"], "usd_assumed": round(cost, 3), "model": MODEL}
+                "tokens_out": _usage["out"], "usd_assumed": round(cost, 3), "model": MODEL, "under_other": placed_other}
