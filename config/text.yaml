@@ -125,6 +125,7 @@ grouped:
   also: ALSO THIS WEEK
   held: Held                                  # the closing "Dec 2: ..." on a hearing or markup that took place
   canceled: Canceled
+  canceled_duplicate: a duplicate listing was canceled   # in brackets after Held, when Congress.gov lists one hearing more than once
   posted: Posted                              # the closing "Nov 23: ..." on an Ethics release or GAO decision
   upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
   # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled span (not a link: clients recolour link text)

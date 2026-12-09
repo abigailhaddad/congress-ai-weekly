@@ -251,3 +251,24 @@ def test_only_upcoming_bullets_start_with_a_date_and_a_canceled_meeting_says_so(
     assert next(b for b in bullets if b.startswith("CRS report")).endswith("Nov 24: Updated.")
     assert next(b for b in bullets if "H.R. 1]" in b).startswith("The ***One Act***")   # a bill starts with its name; its dates stay inside its sentence
     assert all(v == 1 for v in used.values()) and len(used) == 7
+
+
+def test_one_hearing_listed_three_times_is_one_bullet_and_no_member_means_the_place_leads():
+    d = dt.date
+    def m(i, url, canceled=False):
+        return {"id": i, "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "Defend, Detect", "link": ("House hearing", url),
+                "summary": "", "scheduled": False, "canceled": canceled, "section": "x"}
+    items = [m("i01", "u1"), m("i02", "u2"), m("i03", "u3", True),
+             {"id": "i04", "kind": "record", "speaker": grouped._SEVERAL, "chamber": "House", "place": "House floor", "date": d(2026, 12, 1), "title": "",
+              "link": ("Congressional Record", "r1"), "summary": "Representatives debate a rule.", "section": "x"},
+             {"id": "i05", "kind": "record", "speaker": None, "chamber": "Senate", "place": "Senate floor", "date": d(2026, 11, 30), "title": "",
+              "link": ("Congressional Record", "r2"), "summary": "Lists nominations.", "section": "x"}]
+    subj = next(iter(grouped.subjects()))
+    md, used = grouped.assemble(items, [], {i["id"]: subj for i in items}, {i["id"]: "B" for i in items}, {})
+    bullets = [l[2:] for l in md.split("\n") if l.startswith("- ")]
+    hearing = [b for b in bullets if "House Oversight" in b]
+    assert len(hearing) == 1 and "](u1)" in hearing[0] and "](u2)" in hearing[0] and "](u3)" in hearing[0]       # every listing keeps its link
+    assert hearing[0].endswith("Dec 2: Held (a duplicate listing was canceled).")
+    assert any(b.startswith("House floor: Representatives debate a rule") and b.endswith("Dec 1.") for b in bullets)   # not "Several members: Representatives ..."
+    assert any(b.startswith("Senate floor: Lists nominations") and b.endswith("Nov 30.") for b in bullets)
+    assert all(v == 1 for v in used.values()) and len(used) == 5               # the canceled twin is counted as placed, and its listing is said in the bullet

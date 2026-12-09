@@ -293,6 +293,14 @@ def sections(items, topic):
         for x in xs:
             if kind[x["id"]] == "C" and top < "C":
                 kind[x["id"]] = top
+    bills = collections.defaultdict(list)             # one bill, one section: the same bill does not appear twice, worded twice
+    for x in items:
+        if x["kind"] == "bill":
+            bills[x["label"].replace(" ", "")].append(x)
+    for xs in bills.values():
+        best = min(kind[x["id"]] for x in xs)
+        for x in xs:
+            kind[x["id"]] = best
     return kind
 
 
@@ -325,6 +333,19 @@ def badge():
     return f'<span style="{_G["upcoming_style"]}">{_G["upcoming"]}</span>'
 
 
+def past_actions(xs):
+    """The dated actions a bill's line reports, oldest first, minus its own introduction when the line already says that."""
+    sponsor = next((y["sponsor"] for y in xs if y.get("sponsor")), None)
+    intro = next((y["introduced"] for y in xs if y.get("introduced")), None)
+    out, seen = [], set()
+    for d, t in sorted({(d, t) for y in xs for d, t in (y.get("actions") or []) + (y.get("api_actions") or [])}):
+        if t.lower() in seen or (sponsor and intro and d == intro and t.startswith("Introduced")):
+            continue
+        seen.add(t.lower())
+        out.append((d, t))
+    return out
+
+
 def bill_sentence(xs, clause):
     """One bill, from all items about it: title, number, sponsor, purpose, schedule, this window's actions, earlier step."""
     x = next((y for y in xs if y.get("title")), xs[0])
@@ -341,13 +362,12 @@ def bill_sentence(xs, clause):
         s = [f"{name}{who}: {lower_first(end(summ))}"]
     else:
         s = [f"{name}{who}."]
-    acts = sorted({(d, t) for y in xs for d, t in (y.get("actions") or []) + (y.get("api_actions") or [])})
-    seen = set()
+    acts = past_actions(xs)
     for d, t in acts:
-        if t.lower() in seen or (sponsor and intro and d == intro and t.startswith("Introduced")):
-            continue
-        seen.add(t.lower())
         s.append(f"{fdate(d)}: {end(t)}")
+    sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
+    if sched and acts:          # what already happened comes first; the schedule closes the line, so no date reads as upcoming
+        s.append(f"{badge()} {sched}.")
     early = next((y["earlier"] for y in xs if y.get("earlier")), None)
     if early:
         s.append(f"Earlier: {end(early[1])[:-1]} ({fdate(early[0], year=True)}).")
@@ -370,21 +390,25 @@ def lead(x):
 def closing(x, what):
     """The way a bill's sentence ends ("Nov 30: Reported by Senate Commerce."), for everything else too: what it is, then
     'Mon D: what happened'."""
-    return f" {fdate(x['date'])}: {end(what)}" if x.get("date") and not x.get("scheduled") else ""
+    if not x.get("date") or x.get("scheduled"):
+        return ""
+    return f" {fdate(x['date'])}: {end(what)}" if what else f" {fdate(x['date'])}."
 
 
 def item_line(x):
     if x["kind"] == "meeting":
-        what = _G["canceled"] if x.get("canceled") else _G["held"]
-        head = f"{x['committee']}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])[:-1]}" if x.get("summary") else "")
+        what = _G["canceled"] if x.get("canceled") else _G["held"] + (f" ({_G['canceled_duplicate']})" if x.get("dup_canceled") else "")
+        links = ", ".join(L(*k) for k in (x.get("links") or [x["link"]]))
+        head = f"{x['committee']}: {x['desc']} ({links})" + (f". {end(x['summary'])[:-1]}" if x.get("summary") else "")
         if x.get("scheduled"):
             return lead(x) + head
         return end(head) + closing(x, what)
     if x["kind"] == "record":
-        who = f"{x['speaker']}: " if x.get("speaker") else ""
+        named = x.get("speaker") and not x["speaker"].startswith(_SEVERAL)      # one member: "Sen. Booker: ..., Dec 3: Senate floor."
+        who = f"{x['speaker']}: " if named else f"{x['place']}: "              # no one member: the place leads and the date closes
         what = x["summary"] or x["title"]
-        what = cap(re.sub(r"^Floor speech (?=on |urging |criticizing |introducing |calling |defending )", "", what))   # "House floor: Floor speech urging" repeats itself
-        return f"{who}{end(what)[:-1]} ({L(*x['link'])})." + closing(x, x["place"])
+        what = cap(re.sub(r"^Floor speech ", "", what))                         # "Senate floor: Floor speech urging" repeats itself
+        return f"{who}{end(what)[:-1]} ({L(*x['link'])})." + closing(x, x["place"] if named else "")
     if x["kind"] == "crs":
         return f"CRS report {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "") + "." + closing(x, cap(x["verb"]))
     if x["kind"] == "gao":
@@ -399,7 +423,7 @@ def item_line(x):
     raise ValueError(x["kind"])
 
 
-ALLEG = re.compile(r"^Releases the Ethics Committee's report on allegations relating to Representative (?P<name>[A-Z][\w.'’\- ]+?)(?:, released [A-Z][a-z]+ \d+, \d{4})?\.?$")
+ALLEG = re.compile(r"^(?:Releases|Announces)\b[^.]*?\breport on allegations relating to Representative (?P<name>[A-Z][\w.'’\- ]+?)(?:, released [A-Z][a-z]+ \d+, \d{4})?\.?$")
 
 
 def collapse_ethics(others):
@@ -415,8 +439,28 @@ def collapse_ethics(others):
     for d, xs in sorted(by_date.items()):
         names = [L(ALLEG.match(x["summary"])["name"], x["url"]) for x in xs]
         joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        out.append((d, f"{xs[0]['label']} released its reports on allegations relating to Reps. {joined}.", xs))
+        out.append((d, f"{xs[0]['label']} released its reports on allegations relating to Reps. {joined}." + closing(xs[0], _G["posted"]), xs))
     return out, [x for x in others if x not in hits]
+
+
+_SEVERAL = _topics.TEXT["lines"]["several_speakers"]
+
+
+def merge_meetings(others):
+    """Congress.gov lists one hearing under several event ids (one may be the canceled twin): one bullet, every link kept,
+    the canceled twin noted instead of dropped."""
+    out, groups = [], collections.OrderedDict()
+    for x in others:
+        if x["kind"] == "meeting":
+            groups.setdefault((x["committee"], x["date"], x["desc"], bool(x.get("scheduled"))), []).append(x)
+        else:
+            out.append(x)
+    for xs in groups.values():
+        live = [x for x in xs if not x.get("canceled")] or xs
+        rep = dict(live[0], ids=[x["id"] for x in xs], links=[x["link"] for x in xs],
+                   canceled=all(x.get("canceled") for x in xs), dup_canceled=len(live) < len(xs))
+        out.append(rep)
+    return out
 
 
 def item_rank(x):
@@ -460,10 +504,11 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
                 c = next((clauses.get(y["id"]) for y in bx if clauses.get(y["id"])), None)
                 sched = next((y["scheduled"] for y in bx if y.get("scheduled")), None)
                 day = max([y["date"] for y in bx if y.get("date")], default=None)
-                lead_text = f"{badge()} {sched} · " if sched else ""
+                lead_text = f"{badge()} {sched} · " if sched and not past_actions(bx) else ""
                 rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c)))
                 for y in bx:
                     used[y["id"]] += 1
+            others = merge_meetings(others)
             ethics_rows, others = collapse_ethics(others)
             for d, text_, hits in ethics_rows:
                 rows.append((True, d, text_))
@@ -471,7 +516,8 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
                     used[y["id"]] += 1
             for y in others:
                 rows.append((not y.get("scheduled"), y.get("date") or dt.date.max, item_line(y)))
-                used[y["id"]] += 1
+                for i in y.get("ids") or [y["id"]]:
+                    used[i] += 1
             seen, bullets = set(), []
             for _, _, text_ in sorted(rows, key=lambda r: (r[0], r[1])):
                 if text_ not in seen:                   # the same line twice (Congress.gov lists some hearings twice)
