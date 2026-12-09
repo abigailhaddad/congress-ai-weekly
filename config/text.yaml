@@ -124,5 +124,5 @@ grouped:
   key_actions: KEY CONGRESSIONAL ACTIONS
   also: ALSO THIS WEEK
   upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
-  # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled link to the bill or meeting
-  upcoming_style: "display:inline-block;background:#1d4ed8;color:#ffffff;font-size:11px;font-weight:bold;letter-spacing:0.06em;padding:2px 9px;border-radius:999px;text-decoration:none;vertical-align:1px"
+  # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled span (not a link: clients recolour link text)
+  upcoming_style: "display:inline-block;background:#1d4ed8;color:#ffffff !important;font-size:11px;font-weight:bold;letter-spacing:0.06em;padding:2px 9px;border-radius:999px;vertical-align:1px"

@@ -319,9 +319,10 @@ DESCRIPTIVE = re.compile(r"(?:An?|To|Providing|Authorizing|Expressing|Recognizin
                          r"Directing|Establishing|Amending|Making|Relating|Waiving|Disapproving)\b")
 
 
-def badge(url):
-    """The UPCOMING button: a link to the bill or meeting, styled as a pill (inline style, which is all email clients keep)."""
-    return f'<a href="{url}" style="{_G["upcoming_style"]}">{_G["upcoming"]}</a>'
+def badge():
+    """The UPCOMING button: a pill-shaped span (inline style, which is all email clients keep). Not a link: a mail client
+    paints a link's text in its own link colour, which made the white text blue on blue."""
+    return f'<span style="{_G["upcoming_style"]}">{_G["upcoming"]}</span>'
 
 
 def bill_sentence(xs, clause):
@@ -342,7 +343,7 @@ def bill_sentence(xs, clause):
         s = [f"{name}{who}."]
     sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
     if sched:       # a tag at the front, so what is on the schedule can be scanned for
-        s[0] = f"{badge(x['url'])} {sched}: {s[0]}"
+        s[0] = f"{badge()} {sched}: {s[0]}"
     acts = sorted({(d, t) for y in xs for d, t in (y.get("actions") or []) + (y.get("api_actions") or [])})
     seen = set()
     for d, t in acts:
@@ -363,7 +364,7 @@ def bill_sentence(xs, clause):
 def item_line(x):
     if x["kind"] == "meeting":
         lead = f"{x.get('when') or fdate(x['date'])}, {x['committee']}"
-        s = (badge(x["link"][1]) + " " if x.get("scheduled") else "") + f"{lead}: {x['desc']} ({L(*x['link'])})"
+        s = (badge() + " " if x.get("scheduled") else "") + f"{lead}: {x['desc']} ({L(*x['link'])})"
         return s + (f". {end(x['summary'])}" if x.get("summary") else "")
     if x["kind"] == "record":
         who = f"{x['speaker']}, " if x.get("speaker") else ""

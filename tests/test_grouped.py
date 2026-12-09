@@ -208,7 +208,7 @@ def test_scheduled_things_carry_an_upcoming_tag_and_each_bill_is_explained():
     xs = [bill_item("i01", "H.R. 1"), bill_item("i02", "H.R. 2"), meeting]
     subj = next(iter(grouped.subjects()))
     md, _ = grouped.assemble(xs, [], {i["id"]: subj for i in xs}, {i["id"]: "A" for i in xs}, {})
-    assert md.count(">UPCOMING</a>") == 3 and "style=" in md  # both bills and the meeting, each a styled link
+    assert md.count(">UPCOMING</span>") == 3 and "<a " not in md  # both bills and the meeting, each a styled span, not a link
     assert "does thing i01" in md and "does thing i02" in md       # every bill is explained, not just listed
     assert "scheduled for the House floor" not in md and "H.R. 1 scheduled" not in md
 
