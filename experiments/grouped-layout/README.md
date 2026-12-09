@@ -13,6 +13,5 @@ in the data-stories repo under previews/transparency-layout-*.md.
 ## v3 (the version behind the live preview pages)
 
 `v3/` holds the Dec 4 2026 generator (`v3.py`) rebuilt from the session transcript: the original file write plus the 14
-in-place patches applied afterwards, replayed in order. Not run end to end with a model since recovery; `parse` works on
-both weeks. `POSTS` was changed from a home-dir path to repo-relative; reader name removed from comments. Needs
+in-place patches applied afterwards, replayed in order. Re-run 2026-12-09 on Nov 16 and Nov 23 (one run each, ~$0.05 total, 0 problems, 0 rejected clauses): output is line-for-line identical to the live data-stories previews (transparency-layout-nov-16/-nov-23, body after front matter). `POSTS` was changed from a home-dir path to repo-relative; reader name removed from comments. Needs
 `congress-common` on PYTHONPATH and ANTHROPIC_API_KEY for `run`.
