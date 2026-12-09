@@ -11,13 +11,18 @@
 # out/<topic>/<week>.md is the email, <week>.json the counts/spend/problems, <week>.items.json every screened item
 # with Claude's verdict; all are uploaded as a run artifact.
 name: Weekly Congress topics
+# '[scheduled]' marks the run that counts as the scheduled one (the newsletter-cron Worker's dispatch, scheduled: true): the Worker's watchdog and topic-mail's missed-runs check count only marked runs, so a
+# manual test run doesn't hide a missed scheduled run.
+run-name: ${{ inputs.scheduled && format('{0} [scheduled]', github.workflow) || github.workflow }}
 
 # For the previous Monday–Sunday, Wednesdays 7:00 am Eastern (from 2026-12-02; it ran Tuesdays 21:00 UTC before): by
 # then the Record for the week is on GovInfo and Congress.gov has Monday's committee actions. There is no schedule:
 # trigger (GitHub started scheduled runs hours late or not at all). The newsletter-cron Worker (abigailhaddad/topic-mail
 # cron-trigger/) starts the run at 7:00 am Eastern with a dispatch, scheduled: true, which is the scheduled run: every
 # topic in the list below. That run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves
-# a draft. Fetch errors or unreviewed items also save a draft instead, and that run fails.
+# a draft. Fetch errors, unreviewed items, a missing ANTHROPIC_API_KEY or any Claude call that failed after its retries
+# (classification, the description retry, the subject line) also save a draft instead, and that run fails; a week that
+# looks quiet with failed calls or no key drafts nothing, saves no state and fails the same way.
 on:
   workflow_dispatch:
     inputs:
@@ -97,13 +102,14 @@ jobs:
       - name: Build the week
         # send-mode turns the event and inputs into the arguments: a scheduled run sends (SEND_ENABLED "true") or drafts,
         # with --save-state; a manual send also saves state, once Buttondown confirms it (otherwise a held week's items
-        # are never marked seen). Exit 3 = the send did not go out (held and saved as a draft, or Buttondown didn't
-        # confirm it): on-held continue records held=true and passes, so lists/ still get committed below, and the last
+        # are never marked seen). Exit 3 = the send did not go out (held and saved as a draft, including a failed Claude
+        # call or no key; a quiet-looking week whose calls failed; or Buttondown didn't confirm it): state is not
+        # saved, on-held continue records held=true and passes, so lists/ still get committed below, and the last
         # step fails the run. Any other non-zero exit (a crash; 2 is an argparse usage error; 4 the Claude spend cap was
         # reached, run.CAP_EXIT: nothing drafted or sent) fails here, and the notify job opens an issue.
         id: build
         if: ${{ !inputs.publish_example }}
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@15335284bae4b61bf3212f8d4fb349de39259eed
         env:
           WEEK: ${{ inputs.week }}
         with:
@@ -156,15 +162,17 @@ jobs:
           for p in state posts exploration lists; do if [ -e "$p" ]; then git add "$p"; fi; done
           if git diff --cached --quiet; then echo "Nothing to save."; exit 0; fi
           git commit -m "$TOPIC: $(git diff --cached --name-only | tr '\n' ' ')"
+          # five topics push at the same minute: wait a little longer after each rejected push so they don't collide again
           for attempt in 1 2 3 4 5; do
             git push origin HEAD:main && exit 0
+            sleep $((attempt * 3 + RANDOM % 5))
             git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }
           done
           exit 1
       - name: Fail the run if the send was held
         if: steps.build.outputs.held == 'true'
         run: |
-          echo "::error::The email was not sent (held and saved as a Buttondown draft; a quiet week with fetch errors, nothing drafted; or not confirmed); the reason is in the Build the week log"
+          echo "::error::The email was not sent (held and saved as a Buttondown draft: fetch errors, unreviewed items or a failed Claude call; a quiet-looking week with fetch errors or failed Claude calls, nothing drafted; or not confirmed); the reason is in the Build the week log"
           exit 1
 
   notify:
@@ -172,7 +180,7 @@ jobs:
     # Scheduled runs, and manual draft/send runs; never example, publish-example or dry-run test dispatches.
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@15335284bae4b61bf3212f8d4fb349de39259eed
     permissions:
       issues: write
     with:

@@ -106,6 +106,31 @@ CLOTURE = re.compile(r"^Cloture .*invoked", re.I)
 PASSAGE_RANK = 90   # actions.RANKS: passed, cleared, presented, signed, law
 
 
+# Rule (owner, 2026-12-05): a quiet week is only believed if Congress.gov's list of bills updated since the day before
+# the week (any change, to the time of the run) is not nearly empty. Under MIN_BILLS_UPDATED the API answered 200 with
+# an empty or near-empty list rather than the week being quiet, and the run fails. EXCEPT a recess week, where neither
+# chamber sat: GovInfo lists no daily Record issue (record_days is empty), and the floor does not apply.
+# A Record that could not be read (an error starting "record") is not a recess, so that still fails.
+# Evidence for the number (run logs, not the live API, which needs a key): 843 bills updated in Thanksgiving week 2026
+# (Nov 23, a short week with brief House and Senate sessions), 1,809 the week of Nov 16. 25 is far below both.
+MIN_BILLS_UPDATED = 25
+
+
+def api_problems(wk: dict) -> list[str]:
+    """Reasons a week that looks quiet may be an empty answer from Congress.gov. A 200 with an empty list is not an
+    error to http.get, so without this it was a quiet or recess week. See the rule above."""
+    n = (wk.get("counts") or {}).get("bills_updated")
+    if n is None or n >= MIN_BILLS_UPDATED:
+        return []
+    if any(e.startswith("record") for e in wk.get("errors", [])):
+        return [f"Congress.gov listed {n} updated bills for the week and the Record could not be read, "
+                f"so a recess cannot be told from an empty answer"]
+    if "record_days" in wk and not wk["record_days"]:
+        return []                                          # no Record issue for either chamber: a recess week
+    return [f"Congress.gov listed {n} updated bills for a week in session (a real week lists hundreds; under "
+            f"{MIN_BILLS_UPDATED} means an empty answer, not a quiet week)"]
+
+
 def floor_vote(a: dict) -> bool:
     t = a.get("text") or ""
     return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))
@@ -197,13 +222,34 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
 
 def section_errors(name: str, info: dict) -> list[str]:
     """A section's read failures (CRS, CBO, GAO, ethics: info["errors"]), for the week's errors, which become
-    fetch_errors and hold a scheduled send (run.main). Abigail's rule (Dec 2026): if a source can't be read, the email
-    does not go out; the run fails and the draft shows what the week had. A section with nothing in the week has no
+    fetch_errors (run.main sorts them with route_errors: a whole source that can't be read holds the send, one item
+    that can't be read does not unless more than half fail); the run fails and the draft shows what the week had. A section with nothing in the week has no
     errors, so a quiet week is never held. Each one is also an error annotation in the Actions log."""
     out = [" ".join(f"{name}: {e}".split()) for e in info.get("errors") or []]
     for e in out:
         print("::error::" + e, flush=True)
     return out
+
+
+ITEM_ERROR = re.compile(r"^(?:bill |text |titles |\w+: (?:CRS text |ethics\.senate\.gov text ))")
+
+
+def route_errors(errors: list[str], llm) -> list[str]:
+    """Records the week's fetch errors in the run's topic_mail.LLMCheck (owner's rule, 2026-12-05): one bill, text, CRS
+    report or letter that couldn't be read is an item failure (llm.item_failed: it holds only when more than half of
+    the items fail); anything else (a listing, a feed, the Record, the floor schedule) is a source that couldn't be
+    read (llm.source_down), which holds. Item failures are added to llm.items, since they never reached
+    classification. Returns the source-level errors."""
+    src = []
+    for e in errors:
+        inner = re.sub(r"^days since the week \([^)]*\): ", "", e)
+        if ITEM_ERROR.match(inner):
+            llm.items(1)
+            llm.item_failed(inner[:120], inner)
+        else:
+            llm.source_down(inner[:120], inner)
+            src.append(e)
+    return src
 
 
 def always_screened(m: dict) -> bool:

@@ -69,7 +69,7 @@ def test_no_cap_left_for_the_subject_raises_before_the_subject_call(monkeypatch)
         monkeypatch.setattr(run.week, "collect", lambda start, as_of, state: wk)
         monkeypatch.setattr(run.explore, "sample", lambda misses, seed: [])
 
-        def classify_(items, cap):
+        def classify_(items, cap, llm=None):
             for x in items:
                 kept(x, "Reviews whether agencies obligated amounts designated as an emergency requirement.")
             return {"spend": {"usd": 0.995}, "problems": []}
@@ -89,7 +89,7 @@ def test_cap_reached_sends_nothing_saves_nothing_and_fails(tmp_path, monkeypatch
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     monkeypatch.setattr(classify, "_call", lambda prompt: answer([item()], tokens_out=100_000))
 
-    def build(start, as_of, state_, use_llm, cap):      # the real classify, reached from build as in a real run
+    def build(start, as_of, state_, use_llm, cap, llm=None):   # the real classify, reached from build as in a real run
         classify.classify([item()], cap)
         pytest.fail("build went on past the cap")
     monkeypatch.setattr(run, "build", build)
