@@ -44,6 +44,11 @@ def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
          "introduced": _date(x.get("introduced")) if x.get("section") == "new" else None,
          "actions": [(_date(a["date"]), render.esc(render.plain_action(a, x))) for a in shown],
          "summary": _summary(x), "cbo": []}
+    # the date the bullet leads with: its latest action this week, else when it was introduced, else when its text came out
+    when = [d for d, _ in d["actions"]] or [_date(a.get("date")) for a in x.get("week_actions") or []]
+    when += [_date(x.get("introduced"))] if x.get("section") == "new" else []
+    when += [_date(x.get("text_issued"))] if x.get("section") == "late" else []
+    d["date"] = max([w for w in when if w], default=None)
     e = None if x.get("renamed") else render.cbo_for(x, start, start + dt.timedelta(days=6))
     if e:
         d["cbo"] = [render.cbo_line(e, year, x.get("label") or "")]
@@ -52,6 +57,8 @@ def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
 
 def _meeting(x: dict, section: str, bl: dict, skip) -> dict:
     desc = render.meeting_desc(x, bl, skip)
+    if x.get("status") and x["status"].lower() != "scheduled":
+        desc += f" ({x['status']})"                     # "Canceled": the standard email says so, and a grouped line must too
     return {"kind": "meeting", "section": section,
             "committee": render.committees_shown(x["committees"]) if x.get("committees") else (x.get("chamber") or ""),
             "date": _date(x["date"]), "desc": render.esc(desc), "link": (render.meeting_link_text(x), x["url"]),
@@ -86,7 +93,7 @@ def _coming_up(x: dict, skip) -> dict:
     w = _date(x["floor_week"])
     st = render.short_title(x)
     return {"kind": "bill", "section": COMING_UP, "label": x["label"], "url": x["url"], "title": render.esc(st or "").strip(),
-            "sponsor": None, "introduced": None, "actions": [], "cbo": [],
+            "sponsor": None, "introduced": None, "actions": [], "cbo": [], "date": w,
             "summary": render.esc(s) if s and (not st or render.adds_to(s, st)) else "",
             "scheduled": f"{render.upcoming.T['house_floor']}, " + (lambda t: t[:1].lower() + t[1:])(render.upcoming.T["floor_week"].format(date=f"{w:%b} {w.day}"))}
 

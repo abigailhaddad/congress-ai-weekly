@@ -221,3 +221,31 @@ def test_soft_flags_name_what_a_person_should_look_at():
     assert any("H.R. 10" in f and "rejected" in f for f in flags)
     assert any("S. 5" in f and "fits none" in f for f in flags)
     assert not any("H.R. 10" in f and "no description" in f for f in flags)
+
+
+def test_every_bullet_starts_with_a_date_or_the_upcoming_button_and_a_canceled_meeting_says_so():
+    d = dt.date
+    items = [
+        {"id": "i01", "kind": "bill", "label": "H.R. 1", "url": "u1", "title": "One Act", "sponsor": "Rep. A", "introduced": d(2026, 11, 24), "actions": [],
+         "summary": "Does one.", "facts": [], "section": "New bills", "date": d(2026, 11, 24)},
+        {"id": "i02", "kind": "bill", "label": "H.R. 2", "url": "u2", "title": "Two Act", "sponsor": None, "introduced": None, "actions": [(d(2026, 12, 1), "Passed the House.")],
+         "summary": "Does two.", "facts": [], "section": grouped.MOVED, "date": d(2026, 12, 1)},
+        {"id": "i03", "kind": "bill", "label": "H.R. 3", "url": "u3", "title": "Three Act", "sponsor": None, "introduced": None, "actions": [], "summary": "Does three.",
+         "facts": [], "section": "Coming up", "scheduled": "House floor, week of Dec 7", "date": d(2026, 12, 7)},
+        {"id": "i04", "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "A hearing (Canceled)", "link": ("House hearing", "m1"),
+         "summary": "", "scheduled": False, "section": "x"},
+        {"id": "i05", "kind": "record", "speaker": "Rep. B", "chamber": "House", "place": "House floor", "date": d(2026, 12, 2), "title": "", "link": ("Congressional Record", "r1"),
+         "summary": "Talks about it.", "section": "x"},
+        {"id": "i06", "kind": "crs", "label": "R1", "url": "c1", "title": "A report", "verb": "updated", "date": d(2026, 11, 24), "summary": "Explains.", "section": "x"},
+        {"id": "i07", "kind": "meeting", "committee": "Senate Rules", "date": d(2026, 12, 11), "when": "Fri Dec 11", "desc": "Markup", "link": ("Senate markup", "m2"),
+         "summary": "", "scheduled": True, "section": "Coming up"},
+    ]
+    subj = next(iter(grouped.subjects()))
+    md, used = grouped.assemble(items, [], {i["id"]: subj for i in items}, {i["id"]: "A" for i in items}, {})
+    bullets = [l[2:] for l in md.split("\n") if l.startswith("- ")]
+    assert len(bullets) == 7 and all(b.startswith(("**", "<span")) for b in bullets), bullets
+    assert all(b.startswith("<span") for b in bullets[:2]) and not any(b.startswith("<span") for b in bullets[2:])   # upcoming first
+    assert "(Canceled)" in next(b for b in bullets if "House Oversight" in b)
+    days = [dt.datetime.strptime(re.match(r"\*\*(\w+ \d+)\*\*", b)[1] + " 2026", "%b %d %Y") for b in bullets if b.startswith("**")]
+    assert days == sorted(days)                                         # then in date order
+    assert all(v == 1 for v in used.values()) and len(used) == 7
