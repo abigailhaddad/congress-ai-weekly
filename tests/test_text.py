@@ -54,8 +54,8 @@ def test_hub_posts_carry_their_topic_tag():
 
 
 def test_every_text_key_is_used():
-    # chambers: looked up by GovInfo's chamber code
-    assert not checks.unused_text_keys(topics.TEXT, CODE, skip=("chambers",))
+    # chambers: looked up by GovInfo's chamber code; gerunds: looked up by a speech summary's first word
+    assert not checks.unused_text_keys(topics.TEXT, CODE, skip=("chambers", "gerunds"))
 
 
 def test_no_text_typed_into_code():

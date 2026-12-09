@@ -272,3 +272,12 @@ def test_one_hearing_listed_three_times_is_one_bullet_and_no_member_means_the_pl
     assert any(b.startswith("House floor: Representatives debate a rule") and b.endswith("Dec 1.") for b in bullets)   # not "Several members: Representatives ..."
     assert any(b.startswith("Senate floor: Lists nominations") and b.endswith("Nov 30.") for b in bullets)
     assert all(v == 1 for v in used.values()) and len(used) == 5               # the canceled twin is counted as placed, and its listing is said in the bullet
+
+
+def test_speech_summaries_open_in_one_voice():
+    v = grouped.speech_voice
+    assert v("Floor speech warning of AI risks and urging a bill") == "Warns of AI risks and urges a bill"
+    assert v("criticizing Commerce Secretary Lutnick over chips") == "Criticizes Commerce Secretary Lutnick over chips"
+    assert v("Criticizes a proposed loan") == "Criticizes a proposed loan"          # already in that voice
+    assert v("Senators discuss AI's threats to jobs") == "Senators discuss AI's threats to jobs"
+    assert v("Floor speech welcoming the new members") == "Floor speech welcoming the new members"   # not on the list: left as written, never ungrammatical

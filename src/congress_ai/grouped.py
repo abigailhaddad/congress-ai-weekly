@@ -387,6 +387,16 @@ def lead(x):
     return ""
 
 
+def speech_voice(s):
+    """"Floor speech warning of X" and "criticizing Y" -> "Warns of X", "Criticizes Y", like the summaries that already read that way."""
+    m = re.match(r"^(?:Floor speech )?([A-Za-z]+)\b", s)
+    verb = _G["gerunds"].get(m[1].lower()) if m else None
+    if verb:
+        rest = re.sub(r"\band ([a-z]+ing)\b", lambda k: "and " + _G["gerunds"].get(k[1], k[1]), s[m.end():])   # "warns of X and urging Y" -> "and urges Y"
+        return cap(verb) + rest
+    return cap(s)
+
+
 def closing(x, what):
     """The way a bill's sentence ends ("Nov 30: Reported by Senate Commerce."), for everything else too: what it is, then
     'Mon D: what happened'."""
@@ -406,8 +416,7 @@ def item_line(x):
     if x["kind"] == "record":
         named = x.get("speaker") and not x["speaker"].startswith(_SEVERAL)      # one member: "Sen. Booker: ..., Dec 3: Senate floor."
         who = f"{x['speaker']}: " if named else f"{x['place']}: "              # no one member: the place leads and the date closes
-        what = x["summary"] or x["title"]
-        what = cap(re.sub(r"^Floor speech ", "", what))                         # "Senate floor: Floor speech urging" repeats itself
+        what = speech_voice(x["summary"] or x["title"])
         return f"{who}{end(what)[:-1]} ({L(*x['link'])})." + closing(x, x["place"] if named else "")
     if x["kind"] == "crs":
         return f"CRS report {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "") + "." + closing(x, cap(x["verb"]))
@@ -551,7 +560,7 @@ def verify(md, items, used, post_md):
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
-    allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']}"
+    allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']} {' '.join(v.capitalize() for v in _G['gerunds'].values())}"
     md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text
     plain = LINK.sub(r"\1", md_text).replace("*", "")
     for tok in set(re.findall(r"\b\d[\d,–\-]*\d\b|\b\d\b", plain)):

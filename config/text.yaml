@@ -125,6 +125,54 @@ grouped:
   also: ALSO THIS WEEK
   held: Held                                  # the closing "Dec 2: ..." on a hearing or markup that took place
   canceled: Canceled
+  # a speech summary that opens with an -ing word is put in the same voice as the rest ("Criticizes", not "criticizing"); a word not listed stays as written
+  gerunds:
+    criticizing: criticizes
+    warning: warns
+    setting: sets
+    asking: asks
+    arguing: argues
+    backing: backs
+    calling: calls
+    opposing: opposes
+    introducing: introduces
+    promoting: promotes
+    urging: urges
+    defending: defends
+    supporting: supports
+    praising: praises
+    highlighting: highlights
+    raising: raises
+    expressing: expresses
+    honoring: honors
+    recognizing: recognizes
+    discussing: discusses
+    pushing: pushes
+    demanding: demands
+    condemning: condemns
+    celebrating: celebrates
+    responding: responds
+    announcing: announces
+    explaining: explains
+    noting: notes
+    reporting: reports
+    questioning: questions
+    describing: describes
+    seeking: seeks
+    pressing: presses
+    decrying: decries
+    touting: touts
+    thanking: thanks
+    remembering: remembers
+    commending: commends
+    speaking: speaks
+    pointing: points
+    citing: cites
+    endorsing: endorses
+    outlining: outlines
+    reiterating: reiterates
+    emphasizing: emphasizes
+    stressing: stresses
   canceled_duplicate: a duplicate listing was canceled   # in brackets after Held, when Congress.gov lists one hearing more than once
   posted: Posted                              # the closing "Nov 23: ..." on an Ethics release or GAO decision
   upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
