@@ -1,0 +1,169 @@
+{
+    "actions": [
+        {
+            "actionDate": "2026-12-07",
+            "sourceSystem": {
+                "name": "Senate"
+            },
+            "text": "Message on House action received in Senate and at desk: House amendment to Senate bill.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H38310",
+            "actionDate": "2026-12-02",
+            "actionTime": "16:18:29",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Motion to reconsider laid on the table Agreed to without objection.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H37300",
+            "actionDate": "2026-12-02",
+            "actionTime": "16:18:26",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "8000",
+            "actionDate": "2026-12-02",
+            "actionTime": "16:18:26",
+            "sourceSystem": {
+                "code": 9,
+                "name": "Library of Congress"
+            },
+            "text": "Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H30000",
+            "actionDate": "2026-12-02",
+            "actionTime": "16:17:57",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Considered as unfinished business. (consideration: CR H6511)",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H37210",
+            "actionDate": "2026-11-30",
+            "actionTime": "15:05:25",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Grothman objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed. The point of no quorum was considered as withdrawn.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H8D000",
+            "actionDate": "2026-11-30",
+            "actionTime": "15:01:26",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "DEBATE - The House proceeded with forty minutes of debate on S. 4631.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H30000",
+            "actionDate": "2026-11-30",
+            "actionTime": "15:01:24",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Considered under suspension of the rules. (consideration: CR H6341-6343; text: CR H6341-6342)",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H30300",
+            "actionDate": "2026-11-30",
+            "actionTime": "15:01:14",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Mr. Grothman moved to suspend the rules and pass the bill, as amended.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H15000",
+            "actionDate": "2026-05-21",
+            "actionTime": "16:14:11",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Held at the desk.",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "H14000",
+            "actionDate": "2026-05-21",
+            "actionTime": "15:18:44",
+            "sourceSystem": {
+                "code": 2,
+                "name": "House floor actions"
+            },
+            "text": "Received in the House.",
+            "type": "Floor"
+        },
+        {
+            "actionDate": "2026-05-21",
+            "sourceSystem": {
+                "name": "Senate"
+            },
+            "text": "Message on Senate action sent to the House.",
+            "type": "Floor"
+        },
+        {
+            "actionDate": "2026-05-21",
+            "sourceSystem": {
+                "name": "Senate"
+            },
+            "text": "Introduced in the Senate, read twice, considered, read the third time, and passed without amendment by Unanimous Consent. (consideration: CR S2452-2454; text: CR S2452-2454)",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "17000",
+            "actionDate": "2026-05-21",
+            "sourceSystem": {
+                "code": 9,
+                "name": "Library of Congress"
+            },
+            "text": "Passed/agreed to in Senate: Introduced in the Senate, read twice, considered, read the third time, and passed without amendment by Unanimous Consent. (consideration: CR S2452-2454; text: CR S2452-2454)",
+            "type": "Floor"
+        },
+        {
+            "actionCode": "10000",
+            "actionDate": "2026-05-21",
+            "sourceSystem": {
+                "code": 9,
+                "name": "Library of Congress"
+            },
+            "text": "Introduced in Senate",
+            "type": "IntroReferral"
+        }
+    ],
+    "pagination": {
+        "count": 15
+    },
+    "request": {
+        "billNumber": "4631",
+        "billType": "s",
+        "billUrl": "https://api.congress.gov/v3/bill/119/s/4631?format=json",
+        "congress": "119",
+        "contentType": "application/json",
+        "format": "json"
+    }
+}
