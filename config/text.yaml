@@ -117,3 +117,64 @@ full_list:
   renamed_on_floor: "on the floor schedule as “{floor}”; Congress.gov's title: “{congress}”; judged on the floor title alone, not described"
   # a bill that moved, renamed since the newest text on hand (week.rename_check): judged on its current title alone
   renamed: "Congress.gov now names it “{title}”; the newest text on hand ({package}) is the earlier bill, “{old}”; judged on the current title alone, not described"
+
+# The grouped layout's section headings (grouped.py, topics with grouped_layout in their yaml).
+grouped:
+  floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
+  key_actions: KEY CONGRESSIONAL ACTIONS
+  also: ALSO THIS WEEK
+  held: Held                                  # the closing "Dec 2: ..." on a hearing or markup that took place
+  canceled: Canceled
+  # a speech summary that opens with an -ing word is put in the same voice as the rest ("Criticizes", not "criticizing"); a word not listed stays as written
+  gerunds:
+    criticizing: criticizes
+    warning: warns
+    setting: sets
+    asking: asks
+    arguing: argues
+    backing: backs
+    calling: calls
+    opposing: opposes
+    introducing: introduces
+    promoting: promotes
+    urging: urges
+    defending: defends
+    supporting: supports
+    praising: praises
+    highlighting: highlights
+    raising: raises
+    expressing: expresses
+    honoring: honors
+    recognizing: recognizes
+    discussing: discusses
+    pushing: pushes
+    demanding: demands
+    condemning: condemns
+    celebrating: celebrates
+    responding: responds
+    announcing: announces
+    explaining: explains
+    noting: notes
+    reporting: reports
+    questioning: questions
+    describing: describes
+    seeking: seeks
+    pressing: presses
+    decrying: decries
+    touting: touts
+    thanking: thanks
+    remembering: remembers
+    commending: commends
+    speaking: speaks
+    pointing: points
+    citing: cites
+    endorsing: endorses
+    outlining: outlines
+    reiterating: reiterates
+    emphasizing: emphasizes
+    stressing: stresses
+  canceled_duplicate: a duplicate listing was canceled   # in brackets after Held, when Congress.gov lists one hearing more than once
+  posted: Posted                              # the closing "Nov 23: ..." on an Ethics release or GAO decision
+  upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
+  # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled span (not a link: clients recolour link text)
+  upcoming_style: "display:inline-block;background:#1d4ed8;color:#ffffff !important;font-size:11px;font-weight:bold;letter-spacing:0.06em;padding:2px 9px;border-radius:999px;vertical-align:1px"

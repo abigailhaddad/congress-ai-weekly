@@ -54,13 +54,13 @@ def test_hub_posts_carry_their_topic_tag():
 
 
 def test_every_text_key_is_used():
-    # chambers: looked up by GovInfo's chamber code
-    assert not checks.unused_text_keys(topics.TEXT, CODE, skip=("chambers",))
+    # chambers: looked up by GovInfo's chamber code; gerunds: looked up by a speech summary's first word
+    assert not checks.unused_text_keys(topics.TEXT, CODE, skip=("chambers", "gerunds"))
 
 
 def test_no_text_typed_into_code():
-    # classify.py writes Claude's input ("Congressional Record section: ..."), not the email: left out
-    assert not checks.text_in_code_problems(topics.TEXT, [p for p in CODE if p.name != "classify.py"])
+    # classify.py writes Claude's input ("Congressional Record section: ..."), not the email: left out (grouped_prompts.py likewise)
+    assert not checks.text_in_code_problems(topics.TEXT, [p for p in CODE if p.name not in ("classify.py", "grouped_prompts.py")])
 
 
 def test_text_yaml_loads_as_read():

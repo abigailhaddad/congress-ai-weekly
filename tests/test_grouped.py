@@ -1,0 +1,283 @@
+"""grouped.py, grouped_items.py and run.apply_grouped, offline: Claude and Congress.gov are replaced by fakes, and the
+week is test_render's (bills, a meeting, a speech, Coming up)."""
+import datetime as dt
+import re
+
+import pytest
+
+from congress_ai import grouped, grouped_items, render, run, topics
+from test_render import AS_OF, START, bill, item, upcoming_floor, upcoming_meeting, week
+
+GAO = item("gao", id="gao-b-1", label="B-1", url="https://www.gao.gov/products/b-1", date="2026-11-19",
+           title="Applicability of the Congressional Review Act", summary="GAO finds the order is a rule.")
+
+
+def wk():
+    return {**week(), "gao": [GAO], "upcoming": [upcoming_meeting(1, "2026-12-02"), upcoming_floor(3741)], "as_of": AS_OF}
+
+
+@pytest.fixture(autouse=True)
+def transparency():
+    topics.use("congress-transparency").cfg["GROUPED_LAYOUT"]["min_items"] = 1     # these small test weeks are not what min_items is about
+
+
+def fake_call(system, user, max_tokens=4000):
+    if "Topics:" in user:       # one topic for every item
+        ids = re.findall(r"^(i\d\d) \|", user, re.M)
+        return {"assignments": {i: "Open Government and Public Information" for i in ids}}
+    return {"clauses": {}}      # no clause: the entry uses the bill's own summary
+
+
+def fake_bill_api(label):
+    return {"sponsor": "Rep. Test Member (R-XX)", "introduced": dt.date(2026, 11, 24), "type": "hr", "actions": [],
+            "source": "https://api.congress.gov/v3/bill/119/hr/1"}
+
+
+@pytest.fixture
+def fakes(monkeypatch):
+    monkeypatch.setattr(grouped, "call", fake_call)
+    monkeypatch.setattr(grouped, "bill_api", fake_bill_api)
+
+
+def test_items_are_the_emails_items_in_its_order():
+    w = wk()
+    items, intro, window = grouped_items.items_from_week(START, w)
+    assert {x["source_id"] for x in items} <= render.email_ids(w)
+    assert render.email_ids(w) - {x["source_id"] for x in items} <= {x.get("bill_key") for x in render.select(w)[0]} | set()
+    kinds = [x["kind"] for x in items]
+    assert {"bill", "meeting", "record", "gao"} <= set(kinds)
+    assert [x["id"] for x in items] == [f"i{n:02d}" for n in range(1, len(items) + 1)]
+    assert window == {"start": START, "end": START + dt.timedelta(days=6)}
+
+
+def test_item_fields_follow_the_standard_emails_rules():
+    items, _, _ = grouped_items.items_from_week(START, wk())
+    new = next(x for x in items if x["kind"] == "bill" and x["label"] == "H.R. 11064")
+    assert new["introduced"] == dt.date(2026, 11, 17) and new["sponsor"] == "Rep. Kat Cammack (R-FL)" and new["actions"] == []
+    moved = next(x for x in items if x["kind"] == "bill" and x["label"] == "H.R. 3741")
+    assert moved["introduced"] is None and moved["actions"] and all(isinstance(d, dt.date) for d, _ in moved["actions"])
+    sched = next(x for x in items if x.get("scheduled") and x["kind"] == "bill")
+    assert sched["scheduled"] == "House floor, week of Nov 30" and sched["section"] == grouped_items.COMING_UP
+    speech = next(x for x in items if x["kind"] == "record")
+    assert speech["speaker"] == "Sen. Charles E. Schumer (D-NY)" and speech["place"] == "Senate floor"
+
+
+def test_regroup_places_every_item_once_and_keeps_every_link(fakes):
+    w = wk()
+    body = render.body(START, w)
+    md, rep = grouped.regroup(START, w, body)
+    src_links = {u for _, u in grouped.LINK.findall(body)}
+    assert all(u in md for u in src_links if "data-stories" not in u and "github.com" not in u)
+    assert "## MEASURES ON THE FLOOR OR IN COMMITTEE" in md and "Written with Claude" in md
+    assert rep["items"] == len(grouped_items.items_from_week(START, w)[0])
+
+
+def test_regroup_fails_loudly_when_congress_gov_data_is_missing(monkeypatch):
+    monkeypatch.setattr(grouped, "call", fake_call)
+    def boom(label):
+        raise grouped.ApiError("bill/119/hr/1: HTTPError")
+    monkeypatch.setattr(grouped, "bill_api", boom)
+    w = wk()
+    with pytest.raises(grouped.GroupedError, match="Congress.gov data missing"):
+        grouped.regroup(START, w, render.body(START, w))
+
+
+def test_regroup_failure_of_claude_is_a_grouped_error(monkeypatch):
+    monkeypatch.setattr(grouped, "bill_api", fake_bill_api)
+    def down(*a, **k):
+        raise RuntimeError("overloaded")
+    monkeypatch.setattr(grouped, "call", down)
+    w = wk()
+    with pytest.raises(grouped.GroupedError):
+        grouped.regroup(START, w, render.body(START, w))
+
+
+def test_apply_grouped_keeps_standard_body_on_failure_and_says_so(monkeypatch, tmp_path, capsys):
+    def fail(s, w, b):
+        raise grouped.GroupedError("check failed: x")
+    monkeypatch.setattr(grouped, "regroup", fail)
+    e = {"body": "standard", "week": {}, "subject": "S", "meta": {}}
+    run.apply_grouped(e, topics.use("congress-transparency"), tmp_path / "2026-11-23", dt.date(2026, 11, 23))
+    assert e["body"] == "standard" and e["meta"]["grouped_layout"]["used"] is False
+    assert "::warning::" in capsys.readouterr().err
+
+
+def test_apply_grouped_only_for_topics_that_ask_for_it(monkeypatch, tmp_path):
+    monkeypatch.setattr(grouped, "regroup", lambda s, w, b: pytest.fail("called"))
+    e = {"body": "standard", "week": {}, "subject": "S", "meta": {}}
+    t = topics.use("congress-ai")
+    monkeypatch.setitem(t.cfg, "GROUPED_LAYOUT", None)       # a topic with no grouped_layout block
+    run.apply_grouped(e, t, tmp_path / "x", dt.date(2026, 11, 23))
+    assert e["body"] == "standard" and "grouped_layout" not in e["meta"]
+
+
+def test_an_item_claude_cannot_place_goes_under_other_not_a_failure(monkeypatch, fakes):
+    def partial(system, user, max_tokens=4000):
+        if "Topics:" in user:
+            ids = re.findall(r"^(i\d\d) \|", user, re.M)
+            return {"assignments": {i: ("Not A Subject" if n == 0 else "Open Government and Public Information") for n, i in enumerate(ids)}}
+        return {"clauses": {}}
+    monkeypatch.setattr(grouped, "call", partial)
+    w = wk()
+    md, rep = grouped.regroup(START, w, render.body(START, w))
+    assert rep["under_other"] and "**Other**" in md
+
+
+def test_code_subjects_and_the_subject_list_come_from_the_topic_yaml():
+    c = topics.use("congress-transparency").GROUPED_LAYOUT
+    assert set(c["code_subjects"].values()) <= set(c["subjects"]) and c["other"] not in c["subjects"]
+    with pytest.raises(SystemExit):
+        topics.grouped_layout({"subjects": {"A": "a"}, "code_subjects": {"gao": "Missing"}, "other": "Other"})
+    with pytest.raises(SystemExit):
+        topics.grouped_layout({"subjects": {"Other": "a"}, "other": "Other"})
+
+
+def test_the_full_list_note_and_cut_notes_survive_the_regrouping(fakes):
+    w = wk()
+    w["bills"] = w["bills"] + [bill(n, centrality="passing mention", title=f"Minor Act {n}") for n in (9001, 9002)]
+    body = render.body(START, w)
+    note = render.full_list_note(START, w)
+    assert note and note in body
+    md, _ = grouped.regroup(START, w, body)
+    assert note in md and md.rstrip().endswith(body.rstrip().split("\n")[-1])
+
+
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-transparency"])
+def test_topics_with_a_grouped_layout_have_a_valid_one(slug):
+    t = topics.use(slug)
+    c = t.GROUPED_LAYOUT
+    assert c and c["subjects"] and c["other"] not in c["subjects"] and c["min_items"] >= 1
+    if slug != "congress-transparency":
+        assert list(c["subjects"]) == list(t.LABELS)        # the narrower topics file items under their own labels
+
+
+@pytest.mark.parametrize("slug", ["congress-workforce", "congress-permitting", "congress-nuclear"])
+def test_the_other_topics_keep_the_standard_layout_for_now(slug):
+    assert topics.use(slug).GROUPED_LAYOUT is None
+
+
+def test_a_short_week_keeps_the_standard_layout_without_a_warning(fakes, tmp_path, capsys):
+    w = {"bills": [bill(1)], "meetings": [], "record": []}
+    t = topics.use("congress-transparency")
+    t.cfg["GROUPED_LAYOUT"]["min_items"] = 8                # as the yaml says
+    e = {"body": render.body(START, w), "week": w, "subject": "S", "meta": {}}
+    run.apply_grouped(e, t, tmp_path / "2026-11-16", START)
+    assert e["meta"]["grouped_layout"]["used"] is False and "failed" not in e["meta"]["grouped_layout"]
+    assert "::warning::" not in capsys.readouterr().err
+
+
+def test_a_scheduled_bill_does_not_pull_in_items_about_a_bill_its_summary_names():
+    sched = {"id": "i01", "kind": "bill", "label": "S. 5848", "title": "", "summary": "Technical fixes to the Bipartisan American Affordability and Jobs Act", "scheduled": "x", "actions": []}
+    other = {"id": "i02", "kind": "bill", "label": "H.R. 2347", "title": "Bipartisan American Affordability and Jobs Act of 2026", "summary": "", "actions": [], "section": grouped.MOVED}
+    speech = {"id": "i03", "kind": "record", "title": "", "summary": "Representatives debate the Bipartisan American Affordability and Jobs Act", "speaker": None}
+    topic = {i: "S" for i in ("i01", "i02", "i03")}
+    kind = grouped.sections([sched, other, speech], topic)
+    assert kind["i01"] == "A" and kind["i02"] == "B" and kind["i03"] == "B"
+
+
+def test_a_descriptive_title_is_not_called_the_something():
+    x = {"id": "i01", "kind": "bill", "label": "S. Res. 9", "url": "https://www.congress.gov/x", "title": "An executive resolution authorizing en bloc consideration of nominations",
+         "sponsor": None, "introduced": None, "actions": [], "summary": "", "facts": []}
+    assert grouped.bill_sentence([x], None).startswith("***An executive resolution")
+    y = {**x, "label": "H.R. 1", "title": "Stop Insider Trading Act"}
+    assert grouped.bill_sentence([y], None).startswith("The ***Stop Insider Trading Act***")
+
+
+def test_narrow_topics_file_each_item_under_its_own_highest_priority_label_without_asking_claude(monkeypatch):
+    t = topics.use("congress-ai")
+    monkeypatch.setattr(grouped, "call", lambda *a, **k: pytest.fail("Claude was asked"))
+    first, second = list(t.LABEL_PRIORITY)[:2]
+    items = [{"id": "i01", "kind": "bill", "labels": [second, first]}, {"id": "i02", "kind": "bill", "labels": [second]}]
+    got = grouped.topics_for(items)
+    assert got == {"i01": first, "i02": second}
+    topics.use("congress-transparency")
+
+
+def test_transparency_has_a_subject_for_member_pay():
+    assert "Member and Staff Pay and Staffing" in topics.use("congress-transparency").GROUPED_LAYOUT["subjects"]
+
+
+def test_scheduled_things_carry_an_upcoming_tag_and_each_bill_is_explained():
+    def bill_item(i, label):
+        return {"id": i, "kind": "bill", "label": label, "url": f"https://www.congress.gov/{label}", "title": f"Thing {i} Act", "sponsor": None,
+                "introduced": None, "actions": [], "summary": f"Does thing {i}.", "facts": [], "scheduled": "House floor, week of Dec 7",
+                "section": "Coming up"}
+    meeting = {"id": "i03", "kind": "meeting", "committee": "Senate Homeland Security", "date": dt.date(2026, 12, 11), "when": "Fri Dec 11",
+               "desc": "Markup of nominations", "link": ("Senate markup", "https://www.congress.gov/event/1"), "summary": "", "scheduled": True,
+               "section": "Coming up"}
+    xs = [bill_item("i01", "H.R. 1"), bill_item("i02", "H.R. 2"), meeting]
+    subj = next(iter(grouped.subjects()))
+    md, _ = grouped.assemble(xs, [], {i["id"]: subj for i in xs}, {i["id"]: "A" for i in xs}, {})
+    assert md.count(">UPCOMING</span>") == 3 and "<a " not in md  # both bills and the meeting, each a styled span, not a link
+    assert "does thing i01" in md and "does thing i02" in md       # every bill is explained, not just listed
+    assert "scheduled for the House floor" not in md and "H.R. 1 scheduled" not in md
+
+
+def test_soft_flags_name_what_a_person_should_look_at():
+    bare = {"id": "i01", "kind": "bill", "label": "H.R. 9", "summary": ""}
+    ok = {"id": "i02", "kind": "bill", "label": "H.R. 10", "summary": "Does a thing."}
+    flags = grouped.soft_flags([bare, ok], {}, {"i02": "adjective"}, ["S. 5"])
+    assert any("H.R. 9" in f and "no description" in f for f in flags)
+    assert any("H.R. 10" in f and "rejected" in f for f in flags)
+    assert any("S. 5" in f and "fits none" in f for f in flags)
+    assert not any("H.R. 10" in f and "no description" in f for f in flags)
+
+
+def test_only_upcoming_bullets_start_with_a_date_and_a_canceled_meeting_says_so():
+    d = dt.date
+    items = [
+        {"id": "i01", "kind": "bill", "label": "H.R. 1", "url": "u1", "title": "One Act", "sponsor": "Rep. A", "introduced": d(2026, 11, 24), "actions": [],
+         "summary": "Does one.", "facts": [], "section": "New bills", "date": d(2026, 11, 24)},
+        {"id": "i02", "kind": "bill", "label": "H.R. 2", "url": "u2", "title": "Two Act", "sponsor": None, "introduced": None, "actions": [(d(2026, 12, 1), "Passed the House.")],
+         "summary": "Does two.", "facts": [], "section": grouped.MOVED, "date": d(2026, 12, 1)},
+        {"id": "i03", "kind": "bill", "label": "H.R. 3", "url": "u3", "title": "Three Act", "sponsor": None, "introduced": None, "actions": [], "summary": "Does three.",
+         "facts": [], "section": "Coming up", "scheduled": "House floor, week of Dec 7", "date": d(2026, 12, 7)},
+        {"id": "i04", "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "A hearing", "link": ("House hearing", "m1"), "canceled": True,
+         "summary": "", "scheduled": False, "section": "x"},
+        {"id": "i05", "kind": "record", "speaker": "Rep. B", "chamber": "House", "place": "House floor", "date": d(2026, 12, 2), "title": "", "link": ("Congressional Record", "r1"),
+         "summary": "Talks about it.", "section": "x"},
+        {"id": "i06", "kind": "crs", "label": "R1", "url": "c1", "title": "A report", "verb": "updated", "date": d(2026, 11, 24), "summary": "Explains.", "section": "x"},
+        {"id": "i07", "kind": "meeting", "committee": "Senate Rules", "date": d(2026, 12, 11), "when": "Fri Dec 11", "desc": "Markup", "link": ("Senate markup", "m2"),
+         "summary": "", "scheduled": True, "section": "Coming up"},
+    ]
+    subj = next(iter(grouped.subjects()))
+    md, used = grouped.assemble(items, [], {i["id"]: subj for i in items}, {i["id"]: "A" for i in items}, {})
+    bullets = [l[2:] for l in md.split("\n") if l.startswith("- ")]
+    assert len(bullets) == 7
+    assert all(b.startswith("<span") for b in bullets[:2]) and not any(b.startswith(("<span", "**")) for b in bullets[2:])   # upcoming first; the rest start with what they are
+    assert "Fri Dec 11" in bullets[0] or "Fri Dec 11" in bullets[1]                  # the button says when
+    assert next(b for b in bullets if "House Oversight" in b).endswith("Dec 2: Canceled.")        # said at the end, like a bill's "Nov 30: Reported by ..."
+    assert next(b for b in bullets if b.startswith("Rep. B")).endswith("Dec 2: House floor.")   # a speech: what it is, then when and where
+    assert next(b for b in bullets if b.startswith("CRS report")).endswith("Nov 24: Updated.")
+    assert next(b for b in bullets if "H.R. 1]" in b).startswith("The ***One Act***")   # a bill starts with its name; its dates stay inside its sentence
+    assert all(v == 1 for v in used.values()) and len(used) == 7
+
+
+def test_one_hearing_listed_three_times_is_one_bullet_and_no_member_means_the_place_leads():
+    d = dt.date
+    def m(i, url, canceled=False):
+        return {"id": i, "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "Defend, Detect", "link": ("House hearing", url),
+                "summary": "", "scheduled": False, "canceled": canceled, "section": "x"}
+    items = [m("i01", "u1"), m("i02", "u2"), m("i03", "u3", True),
+             {"id": "i04", "kind": "record", "speaker": grouped._SEVERAL, "chamber": "House", "place": "House floor", "date": d(2026, 12, 1), "title": "",
+              "link": ("Congressional Record", "r1"), "summary": "Representatives debate a rule.", "section": "x"},
+             {"id": "i05", "kind": "record", "speaker": None, "chamber": "Senate", "place": "Senate floor", "date": d(2026, 11, 30), "title": "",
+              "link": ("Congressional Record", "r2"), "summary": "Lists nominations.", "section": "x"}]
+    subj = next(iter(grouped.subjects()))
+    md, used = grouped.assemble(items, [], {i["id"]: subj for i in items}, {i["id"]: "B" for i in items}, {})
+    bullets = [l[2:] for l in md.split("\n") if l.startswith("- ")]
+    hearing = [b for b in bullets if "House Oversight" in b]
+    assert len(hearing) == 1 and "](u1)" in hearing[0] and "](u2)" in hearing[0] and "](u3)" in hearing[0]       # every listing keeps its link
+    assert hearing[0].endswith("Dec 2: Held (a duplicate listing was canceled).")
+    assert any(b.startswith("House floor: Representatives debate a rule") and b.endswith("Dec 1.") for b in bullets)   # not "Several members: Representatives ..."
+    assert any(b.startswith("Senate floor: Lists nominations") and b.endswith("Nov 30.") for b in bullets)
+    assert all(v == 1 for v in used.values()) and len(used) == 5               # the canceled twin is counted as placed, and its listing is said in the bullet
+
+
+def test_speech_summaries_open_in_one_voice():
+    v = grouped.speech_voice
+    assert v("Floor speech warning of AI risks and urging a bill") == "Warns of AI risks and urges a bill"
+    assert v("criticizing Commerce Secretary Lutnick over chips") == "Criticizes Commerce Secretary Lutnick over chips"
+    assert v("Criticizes a proposed loan") == "Criticizes a proposed loan"          # already in that voice
+    assert v("Senators discuss AI's threats to jobs") == "Senators discuss AI's threats to jobs"
+    assert v("Floor speech welcoming the new members") == "Floor speech welcoming the new members"   # not on the list: left as written, never ungrammatical

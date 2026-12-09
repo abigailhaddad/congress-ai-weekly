@@ -40,7 +40,7 @@ from congress_common import http
 import topic_mail
 from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts
 
-from . import classify, explore, render, screen, sources, topics, week
+from . import classify, explore, grouped, render, screen, sources, topics, week
 
 http.UA = {"User-Agent": "congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"}
 
@@ -278,6 +278,35 @@ def build(start: dt.date, as_of: dt.datetime, state: dict, use_llm: bool, cap: f
     return {"meta": meta, "subject": subject, "body": body, "week": wk, "items": items, "explored": explored}
 
 
+def apply_grouped(e: dict, t, stem: Path, week_start: dt.date) -> None:
+    """Topics with `grouped_layout: true` in their config get the body regrouped by subject (grouped.py). Any failure
+    or failed check keeps the standard layout, says so in the run log and in the saved counts; nothing is held."""
+    if not t.GROUPED_LAYOUT or not e.get("body"):
+        return
+    try:
+        body, report = grouped.regroup(week_start, e["week"], e["body"])
+    except grouped.GroupedSkipped as exc:
+        print(f"grouped layout skipped: {exc}", file=sys.stderr)
+        e["meta"]["grouped_layout"] = {"used": False, "why": str(exc)}
+    except grouped.GroupedError as exc:
+        # the readers asked for this layout, so a week that falls back is shown on the run page, not just in the log
+        print(f"::warning::grouped layout not used, standard layout kept: {exc}", file=sys.stderr)
+        e["meta"]["grouped_layout"] = {"used": False, "why": str(exc), "failed": True}
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                f.write(f"**{t.NAME}: the grouped layout failed its check, so the standard layout was used.** {exc}\n\n")
+    else:
+        e["body"] = body
+        e["meta"]["grouped_layout"] = {"used": True, **report}
+        for f in report.get("flags", []):        # for whoever runs it: shown on the run page, never stops the send
+            print(f"::warning::grouped layout: {f}", file=sys.stderr)
+        if report.get("flags") and os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+                fh.write(f"**{t.NAME}: grouped layout, to look at**\n\n" + "".join(f"- {f}\n" for f in report["flags"]) + "\n")
+    stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
+    stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
+
+
 def already_sent(t, start: dt.date, root: Path = Path(".")) -> str | None:
     """Why this week's edition needs no second run, or None. A scheduled retry (the newsletter-cron Worker dispatches the
     run again a few hours later with the same inputs) must not rebuild a week that went out: state/ already holds the
@@ -420,6 +449,7 @@ def main(argv=None) -> int:
     a.lists.mkdir(parents=True, exist_ok=True)
     (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))
     if a.publish_example:
+        apply_grouped(e, t, stem, start)
         p = posts.write_post(Path("."), t.TAG, t.SLUG, str(start), e["subject"], e["body"], example=True)
         print(json.dumps({"example_post": str(p)}))
         return 0
@@ -432,6 +462,7 @@ def main(argv=None) -> int:
             e["body"] = render.body(start, e["week"])
             stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
         (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))   # record what Coming up said, and why
+    apply_grouped(e, t, stem, start)   # after the Coming up re-check, which re-renders the standard body
     if mode == "send":
         why = []
         if held_fetch:

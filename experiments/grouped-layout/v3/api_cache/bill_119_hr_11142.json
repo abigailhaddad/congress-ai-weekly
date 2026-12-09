@@ -1,0 +1,71 @@
+{
+    "bill": {
+        "actions": {
+            "count": 4,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/actions?format=json"
+        },
+        "committees": {
+            "count": 1,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/committees?format=json"
+        },
+        "congress": 119,
+        "constitutionalAuthorityStatementText": "<pre>\n[Congressional Record Volume 172, Number 178 (Tuesday, November 24, 2026)]\n[House]\nFrom the Congressional Record Online through the Government Publishing Office [<a href=\"https://www.gpo.gov\">www.gpo.gov</a>]\nBy Mr. STEIL:\nH.R. 11142.\nCongress has the power to enact this legislation pursuant\nto the following:\nArticle I, Section 4, Clause 1 of the Constitution.\n[Page H6333]\n</pre>",
+        "introducedDate": "2026-11-24",
+        "latestAction": {
+            "actionDate": "2026-12-01",
+            "actionTime": "10:15:06",
+            "text": "Rules Committee Resolution H. Res. 1679 Reported to House. Rule provides for consideration of H.R. 11142, H.R. 3495 and H.R. 5267. The resolution provides for consideration of H.R. 11142, H.R. 3495, and H.R. 5267 under a closed rule. The resolution provides for one hour of debate and one motion to recommit on each bill."
+        },
+        "legislationUrl": "https://www.congress.gov/bill/119th-congress/house-bill/11142",
+        "number": "11142",
+        "originChamber": "House",
+        "originChamberCode": "H",
+        "policyArea": {
+            "name": "Congress"
+        },
+        "relatedBills": {
+            "count": 5,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/relatedbills?format=json"
+        },
+        "sponsors": [
+            {
+                "bioguideId": "S001213",
+                "district": 1,
+                "firstName": "Bryan",
+                "fullName": "Rep. Steil, Bryan [R-WI-1]",
+                "isByRequest": "N",
+                "lastName": "Steil",
+                "party": "R",
+                "state": "WI",
+                "url": "https://api.congress.gov/v3/member/S001213?format=json"
+            }
+        ],
+        "subjects": {
+            "count": 7,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/subjects?format=json"
+        },
+        "summaries": {
+            "count": 1,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/summaries?format=json"
+        },
+        "textVersions": {
+            "count": 1,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/text?format=json"
+        },
+        "title": "Stop Insider Trading Act",
+        "titles": {
+            "count": 3,
+            "url": "https://api.congress.gov/v3/bill/119/hr/11142/titles?format=json"
+        },
+        "type": "HR",
+        "updateDate": "2026-12-04T09:06:16Z",
+        "updateDateIncludingText": "2026-12-04T09:06:16Z"
+    },
+    "request": {
+        "billNumber": "11142",
+        "billType": "hr",
+        "congress": "119",
+        "contentType": "application/json",
+        "format": "json"
+    }
+}
