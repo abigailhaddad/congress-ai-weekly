@@ -459,7 +459,13 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
         state["first_week"] = str(start)
     earliest = dt.date.fromisoformat(state.get("first_week") or str(start - dt.timedelta(days=LATE_DAYS)))
     lo = start if first_run else max(start - dt.timedelta(days=LATE_DAYS), earliest)
-    versions = [v for v in sources.published_versions(lo, end, congress) if v["package_id"] not in seen]
+    try:
+        listed = sources.published_versions(lo, end, congress)
+    except Exception as exc:  # noqa: BLE001 - GovInfo down: a source error (holds the send), not a crashed run
+        # the name must not start with "bill " or "text ": route_errors would count it as one unreadable item
+        errors.append(f"GovInfo bill text listing {lo}..{end}: {exc}")
+        listed = []
+    versions = [v for v in listed if v["package_id"] not in seen]
     log(f"bill text versions issued {lo}..{end} not seen before: {len(versions)}")
     text_by_key: dict[str, dict] = {}
     for v in versions:

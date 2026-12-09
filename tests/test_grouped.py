@@ -142,18 +142,13 @@ def test_the_full_list_note_and_cut_notes_survive_the_regrouping(fakes):
     assert note in md and md.rstrip().endswith(body.rstrip().split("\n")[-1])
 
 
-@pytest.mark.parametrize("slug", ["congress-ai", "congress-transparency"])
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-transparency", "congress-workforce", "congress-permitting", "congress-nuclear"])
 def test_topics_with_a_grouped_layout_have_a_valid_one(slug):
     t = topics.use(slug)
     c = t.GROUPED_LAYOUT
     assert c and c["subjects"] and c["other"] not in c["subjects"] and c["min_items"] >= 1
     if slug != "congress-transparency":
         assert list(c["subjects"]) == list(t.LABELS)        # the narrower topics file items under their own labels
-
-
-@pytest.mark.parametrize("slug", ["congress-workforce", "congress-permitting", "congress-nuclear"])
-def test_the_other_topics_keep_the_standard_layout_for_now(slug):
-    assert topics.use(slug).GROUPED_LAYOUT is None
 
 
 def test_a_short_week_keeps_the_standard_layout_without_a_warning(fakes, tmp_path, capsys):

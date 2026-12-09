@@ -4,6 +4,9 @@ committee system code. The meetings below are Congress.gov records (committee-me
 where noted: House Administration's Architect of the Capitol hearing (event 119339, June 3, 2026) and its committee
 funding hearing (117888, Feb 12, 2025) match no screen word at all."""
 import datetime as dt
+from types import SimpleNamespace as NS
+
+import pytest
 
 from congress_ai import screen, topics, week
 
@@ -104,3 +107,24 @@ def test_other_topics_still_screen_those_meetings(monkeypatch):
     assert wk["meetings"] == [] and wk["upcoming"] == []
     assert {m["id"] for m in wk["misses"]["meetings"]} == {"meeting-house-119339", "meeting-house-117888",
                                                            "meeting-house-900001"}
+
+
+def test_a_govinfo_outage_on_the_bill_text_listing_is_a_source_error_not_a_crash(monkeypatch):
+    """GovInfo timing out on the list of new bill text must not crash the run: it is recorded in the week's errors,
+    and route_errors counts it as a source that could not be read (which holds the send), not as one unreadable item."""
+    def down(lo, end, c):
+        raise RuntimeError("GET https://api.govinfo.gov/published/... failed: ReadTimeout")
+    monkeypatch.setattr(week.sources, "published_versions", down)
+    s = monkeypatch.setattr
+    s(week.sources, "updated_bills", lambda c, a, b: [])
+    s(week.sources, "meetings", lambda c, a, b: [])
+    s(week.upcoming, "floor_entries", lambda as_of, c, errors, votes=None: [])
+    s(week.sources, "house_floor_week", lambda monday, as_of_et, c: [])
+    s(week.sources, "record_days", lambda a, b: [])
+    s(week.cbo, "collect", lambda bills: {"feed_items": 0, "added_from_feed": 0, "errors": []})
+    s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "errors": []}))
+    wk = week.collect(WEEK, AS_OF, {"seen_versions": {"x": "2026-11-01"}})
+    assert any(e.startswith("GovInfo bill text listing") and "ReadTimeout" in e for e in wk["errors"])
+    llm = NS(items=lambda n: None, item_failed=lambda *a: pytest.fail("counted as one item"), source_down=lambda *a: down_calls.append(a))
+    down_calls = []
+    assert week.route_errors(wk["errors"], llm) == wk["errors"] and len(down_calls) == 1
