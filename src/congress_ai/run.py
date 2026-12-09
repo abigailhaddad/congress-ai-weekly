@@ -272,7 +272,7 @@ def apply_grouped(e: dict, t, stem: Path, week_start: dt.date) -> None:
     if not t.GROUPED_LAYOUT or not e.get("body"):
         return
     try:
-        body, report = grouped.regroup(e["body"], str(week_start))
+        body, report = grouped.regroup(week_start, e["week"], e["body"])
     except grouped.GroupedError as exc:
         print(f"::warning::grouped layout not used, standard layout kept: {exc}", file=sys.stderr)
         e["meta"]["grouped_layout"] = {"used": False, "why": str(exc)}

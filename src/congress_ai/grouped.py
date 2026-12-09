@@ -16,13 +16,12 @@ import datetime as dt
 import json
 import os
 import re
-import sys
 import urllib.request
-from pathlib import Path
 
 from congress_common import actions as A
 
 from . import topics as _topics
+from .grouped_items import BACK, SINCE, items_from_week
 from .grouped_prompts import CLAUSE_SYSTEM, TOPICS, TOPICS_SYSTEM
 
 MODEL = "claude-sonnet-5-5"
@@ -30,133 +29,16 @@ PRICE_IN, PRICE_OUT = 3.0, 15.0           # assumed $/M tokens, not verified for
 YEAR = 2026
 _SEC = _topics.TEXT["sections"]
 _LINE = _topics.TEXT["lines"]
-TOP, MOVED = _SEC["top"], _SEC["moved"]
-NEW_THIS_WEEK = re.escape(_topics.TEXT["lead"]["new_bill"].split("{", 1)[0])     # "New this week: "
+MOVED = _SEC["moved"]
 LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
-MON = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 SEC = {"A": "MEASURES ON THE FLOOR OR IN COMMITTEE", "B": "KEY CONGRESSIONAL ACTIONS", "C": "ALSO THIS WEEK"}
 
 CODE_TOPIC = {"ethics": "Ethics Committee Actions", "gao": "GAO Legal Decisions"}
 
 
 # ---------------------------------------------------------------- dates
-def pdate(s: str, year: int = YEAR) -> dt.date | None:
-    m = re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (\d{1,2})\b(?:, (\d{4}))?", s or "")
-    return dt.date(int(m.group(3) or year), MON[m.group(1)], int(m.group(2))) if m else None
-
-
 def fdate(d: dt.date, year: bool = False) -> str:
     return f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if year or d.year != YEAR else "")
-
-
-# ---------------------------------------------------------------- parse the post
-def links(s):
-    return [(t, u) for t, u in LINK.findall(s)]
-
-
-def strip_links(s):
-    return LINK.sub(r"\1", s)
-
-
-def split_items(body):
-    """(section, raw block) for every bullet, plus the top-item paragraph and the intro paragraphs."""
-    out, intro, section = [], [], ""
-    for block in re.split(r"\n(?=## |- )", body.strip()):
-        if block.startswith("## "):
-            head, _, rest = block.partition("\n")
-            section = head[3:].strip()
-            rest = rest.strip()
-            if section == TOP and rest:
-                out.append((section, rest.split("\n\n")[0]))
-            continue
-        if not section:
-            intro += [p.strip() for p in block.split("\n\n") if p.strip()]
-            continue
-        if block.startswith("- "):
-            keep = []
-            for ln in block.split("\n"):
-                if not ln.strip():
-                    break
-                keep.append(ln)
-            out.append((section, "\n".join(keep)[2:]))
-    return out, intro
-
-
-BILL_HEAD = re.compile(r"^\[(?P<label>(?:H\.R\.|S\.|H\. ?Res\.|S\. ?Res\.|H\.J\.Res\.|S\.J\.Res\.) ?\d+)\]\((?P<url>[^)]+)\) ?(?P<title>[^·]*?)\s*(?:· (?P<sponsor>(?:Rep|Sen|Del|Res)\. [^·]+?))?\s*(?:· introduced (?P<intro>[A-Z][a-z]{2} \d+))?\s*$")
-
-
-def parse_item(section, raw, n, week):
-    lines = [l.strip() for l in raw.split("\n")]
-    first, rest = lines[0], [l for l in lines[1:] if l]
-    x = {"id": f"{week[5:]}-{n:02d}", "section": section, "raw": raw, "links": links(raw), "facts": []}
-    if section == TOP:
-        m = re.match(NEW_THIS_WEEK + r"\[(?P<label>[^\]]+)\]\((?P<url>[^)]+)\), (?P<title>.+?) from (?P<sponsor>(?:Rep|Sen)\. .+?\)), introduced (?P<intro>[A-Z][a-z]{2} \d+)\. (?P<summary>.+)$", first)
-        if m:
-            return {**x, "kind": "bill", "label": m["label"], "url": m["url"], "title": m["title"].strip(), "sponsor": m["sponsor"],
-                    "introduced": pdate(m["intro"]), "actions": [], "summary": m["summary"].strip()}
-        m = re.match(r"(?P<committee>.+?) held an? (?P<kind>[a-z ]+?) on (?P<date>[A-Z][a-z]{2} \d+): (?P<desc>.+?) \((?P<link>\[[^\]]+\]\([^)]+\))\)\.\s*(?P<summary>.*)$", first)
-        if m:
-            t, u = links(m["link"])[0]
-            return {**x, "kind": "meeting", "committee": m["committee"], "date": pdate(m["date"]), "desc": m["desc"],
-                    "link": (t, u), "summary": m["summary"].strip(), "scheduled": False}
-        raise ValueError(f"top item not parsed: {first[:120]}")
-    if section == "Coming up":
-        m = re.match(r"(?P<when>Week of [A-Z][a-z]{2} \d+|[A-Z][a-z]{2} [A-Z][a-z]{2} \d+) · House floor · (?P<bill>.+)$", first)
-        if m:
-            b = BILL_HEAD.match(m["bill"])
-            return {**x, "kind": "bill", "label": b["label"], "url": b["url"], "title": b["title"].strip(), "sponsor": None,
-                    "introduced": None, "actions": [], "summary": " ".join(rest), "scheduled": f"for the House floor the {m['when'][0].lower() + m['when'][1:]}" if m["when"].startswith("Week") else f"for the House floor on {m['when']}"}
-        m = re.match(r"(?P<when>[A-Z][a-z]{2} [A-Z][a-z]{2} \d+|[A-Z][a-z]{2} \d+) · (?P<committee>[^·]+?) · (?P<desc>.+?) \((?P<link>\[[^\]]+\]\([^)]+\))\)$", first)
-        if m:
-            t, u = links(m["link"])[0]
-            return {**x, "kind": "meeting", "committee": m["committee"], "date": pdate(m["when"]), "when": m["when"], "desc": m["desc"],
-                    "link": (t, u), "summary": " ".join(rest), "scheduled": True}
-        raise ValueError(f"coming-up item not parsed: {first[:120]}")
-    b = BILL_HEAD.match(first)
-    if b:
-        acts, summ, extra = [], [], []
-        for l in rest:
-            m = re.match(r"^([A-Z][a-z]{2} \d+): (.+)$", l)
-            if m and not l.startswith("[CBO"):
-                acts.append((pdate(m[1]), m[2]))
-            elif l.startswith("[CBO"):
-                extra.append(l)
-            else:
-                summ.append(l)
-        return {**x, "kind": "bill", "label": b["label"], "url": b["url"], "title": b["title"].strip(), "sponsor": (b["sponsor"] or "").strip() or None,
-                "introduced": pdate(b["intro"]) if b["intro"] else None, "actions": acts, "summary": " ".join(summ), "cbo": extra}
-    m = re.match(r"^\[(?P<id>[A-Z0-9]+)\]\((?P<url>https://www\.congress\.gov/crs-product/[^)]+)\) (?P<title>.+) · (?P<verb>updated|published) (?P<date>[A-Z][a-z]{2} \d+)$", first)
-    if m:
-        return {**x, "kind": "crs", "label": m["id"], "url": m["url"], "title": m["title"], "verb": m["verb"], "date": pdate(m["date"]), "summary": " ".join(rest)}
-    m = re.match(r"^\[(?P<id>B-\d+)\]\((?P<url>[^)]+)\) (?P<title>.+) · posted (?P<date>[A-Z][a-z]{2} \d+)$", first)
-    if m:
-        return {**x, "kind": "gao", "label": m["id"], "url": m["url"], "title": m["title"], "date": pdate(m["date"]), "summary": " ".join(rest)}
-    m = re.match(r"^\[(?P<who>" + "|".join(re.escape(_LINE[k]) for k in ("ethics_house", "ethics_senate")) + r")\]\((?P<url>[^)]+)\) (?P<title>.+) · posted (?P<date>[A-Z][a-z]{2} \d+)$", first)
-    if m:
-        return {**x, "kind": "ethics", "label": m["who"], "url": m["url"], "title": m["title"], "date": pdate(m["date"]), "summary": " ".join(rest)}
-    m = re.match(r"^(?:(?P<speaker>.+?), )?(?P<chamber>House|Senate) floor, (?P<date>[A-Z][a-z]{2} \d+)(?:: (?P<title>.+?))? \((?P<link>\[" + re.escape(_LINE["record_link"]) + r"\]\([^)]+\))\)$", first)
-    if m:
-        t, u = links(m["link"])[0]
-        return {**x, "kind": "record", "speaker": m["speaker"], "chamber": m["chamber"], "date": pdate(m["date"]), "title": m["title"] or "",
-                "link": (t, u), "summary": " ".join(rest)}
-    m = re.match(r"^(?P<desc>.+?) · (?P<date>[A-Z][a-z]{2} \d+) · (?P<committee>[^·]+?) \((?P<link>\[[^\]]+\]\([^)]+\))\)$", first)
-    if m:
-        t, u = links(m["link"])[0]
-        return {**x, "kind": "meeting", "committee": m["committee"], "date": pdate(m["date"]), "desc": m["desc"], "link": (t, u),
-                "summary": " ".join(rest), "scheduled": False}
-    raise ValueError(f"item not parsed ({section}): {first[:140]}")
-
-
-def parse_body(body, week):
-    blocks, intro = split_items(body)
-    items = [parse_item(sec, r, i + 1, week) for i, (sec, r) in enumerate(blocks)]
-    start = dt.date.fromisoformat(week)
-    end = start + dt.timedelta(days=6)
-    for sec, _ in blocks:   # "Since Congress returned (Nov 30 and Dec 1)": the edition also covers those days
-        if sec.startswith("Since Congress returned"):
-            ds = re.findall(r"[A-Z][a-z]{2} \d+", sec)
-            end = max([end] + [pdate(d) for d in ds])
-    return items, intro, {"start": start, "end": end}
 
 
 # ---------------------------------------------------------------- Congress.gov (sponsor and actions of scheduled bills)
@@ -214,6 +96,7 @@ def enrich(items, window):
             x["facts"].append(("sponsor", info["sponsor"], info["source"]))
         if not x.get("introduced"):
             x["introduced"] = info["introduced"]
+            x["facts"].append(("introduced", fdate(info["introduced"]), info["source"]))
         # the same shape congress-ai-weekly's week.py gives the translator
         norm = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split()),
                  "committee": ((a.get("committees") or [{}])[0] or {}).get("name"),
@@ -338,7 +221,7 @@ def base_kind(x):
         return "B"            # procedural floor item (a discharged nomination), not a speech
     if x["kind"] in ("meeting", "ethics"):
         return "B"
-    if x["kind"] == "bill" and (x["actions"] or x["section"] == MOVED or x["section"].startswith("Since")):
+    if x["kind"] == "bill" and (x["actions"] or x["section"] in (MOVED, BACK, SINCE)):
         return "B"            # a bill with an action this week (not just introduced)
     return "C"                # new bills, speeches, CRS, GAO
 
@@ -435,7 +318,7 @@ def item_line(x):
         who = f"{x['speaker']}, " if x.get("speaker") else ""
         what = x["summary"] or x["title"]
         what = cap(re.sub(r"^Floor speech (?=on |urging |criticizing |introducing |calling |defending )", "", what))   # "House floor, Nov 19: Floor speech urging" repeats itself
-        return f"{who}{x['chamber']} floor, {fdate(x['date'])}: {end(what)[:-1]} ({L(*x['link'])})"
+        return f"{who}{x['place']}, {fdate(x['date'])}: {end(what)[:-1]} ({L(*x['link'])})"
     if x["kind"] == "crs":
         return f"CRS report {L(x['label'], x['url'])}, *{x['title']}*, {x['verb']} {fdate(x['date'])}" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
     if x["kind"] == "gao":
@@ -595,11 +478,12 @@ class GroupedError(Exception):
     pass
 
 
-def regroup(body, week):
-    """(grouped body, report). Raises GroupedError if the check finds any problem or a step fails."""
+def regroup(start, wk, body):
+    """(grouped body, report) for the week `wk` (run.build's e["week"]); `body` is the standard email, which the check
+    reads the allowed words and links from. Raises GroupedError if the check finds any problem or a step fails."""
     _usage.clear()
     try:
-        items, intro, window = parse_body(body, week)
+        items, intro, window = items_from_week(start, wk)
         enrich(items, window)
         topic = topics_for(items)
         unify_topics(items, topic)
