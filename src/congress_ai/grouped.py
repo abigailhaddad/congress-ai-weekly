@@ -560,6 +560,7 @@ def verify(md, items, used, post_md):
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
+    allowed += " " + " ".join(t for x in items for _, t in (x.get("actions") or []) + (x.get("api_actions") or []))   # a bill's own action text is printed on its line
     allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']} {' '.join(v.capitalize() for v in _G['gerunds'].values())}"
     md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text
     plain = LINK.sub(r"\1", md_text).replace("*", "")

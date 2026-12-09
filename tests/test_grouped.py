@@ -292,3 +292,13 @@ def test_the_grouped_email_has_no_floor_votes_since_section_but_a_recess_week_ke
     w["back"] = {**base, "recess": True, "session": [{"senate": "met", "house": "met"}]}
     items, _, _ = grouped_items.items_from_week(START, w)
     assert [x for x in items if x["section"] == grouped_items.BACK]
+
+
+def test_verify_allows_the_words_of_a_bills_own_action_text():
+    # H.R. 2347 (Nov 30 week): its week action "Signed by President." is printed on its line, in no post text or fact; the check
+    # rejected "Signed" and "President" and the whole topic fell back to the standard layout
+    x = {"id": "i01", "label": "H.R. 2347", "facts": [], "actions": [(dt.date(2026, 11, 26), "Signed by President.")], "api_actions": []}
+    md = "H.R. 2347\n- Signed by President."
+    assert grouped.verify(md, [x], {"i01": 1}, "H.R. 2347") == []
+    y = {**x, "actions": []}            # without that action text the words really are unsupported
+    assert any("Signed" in p for p in grouped.verify(md, [y], {"i01": 1}, "H.R. 2347"))
