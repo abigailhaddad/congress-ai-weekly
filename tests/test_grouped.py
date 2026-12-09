@@ -223,7 +223,7 @@ def test_soft_flags_name_what_a_person_should_look_at():
     assert not any("H.R. 10" in f and "no description" in f for f in flags)
 
 
-def test_every_bullet_starts_with_a_date_or_the_upcoming_button_and_a_canceled_meeting_says_so():
+def test_only_upcoming_bullets_start_with_a_date_and_a_canceled_meeting_says_so():
     d = dt.date
     items = [
         {"id": "i01", "kind": "bill", "label": "H.R. 1", "url": "u1", "title": "One Act", "sponsor": "Rep. A", "introduced": d(2026, 11, 24), "actions": [],
@@ -243,9 +243,10 @@ def test_every_bullet_starts_with_a_date_or_the_upcoming_button_and_a_canceled_m
     subj = next(iter(grouped.subjects()))
     md, used = grouped.assemble(items, [], {i["id"]: subj for i in items}, {i["id"]: "A" for i in items}, {})
     bullets = [l[2:] for l in md.split("\n") if l.startswith("- ")]
-    assert len(bullets) == 7 and all(b.startswith(("**", "<span")) for b in bullets), bullets
-    assert all(b.startswith("<span") for b in bullets[:2]) and not any(b.startswith("<span") for b in bullets[2:])   # upcoming first
+    assert len(bullets) == 7
+    assert all(b.startswith("<span") for b in bullets[:2]) and not any(b.startswith(("<span", "**")) for b in bullets[2:])   # upcoming first; the rest start with what they are
+    assert "Fri Dec 11" in bullets[0] or "Fri Dec 11" in bullets[1]                  # the button says when
     assert "(Canceled)" in next(b for b in bullets if "House Oversight" in b)
-    days = [dt.datetime.strptime(re.match(r"\*\*(\w+ \d+)\*\*", b)[1] + " 2026", "%b %d %Y") for b in bullets if b.startswith("**")]
-    assert days == sorted(days)                                         # then in date order
+    assert "(Dec 2)" in next(b for b in bullets if b.startswith("Rep. B"))          # a speech keeps its day, in parentheses
+    assert next(b for b in bullets if "H.R. 1]" in b).startswith("The ***One Act***")   # a bill starts with its name; its dates stay inside its sentence
     assert all(v == 1 for v in used.values()) and len(used) == 7

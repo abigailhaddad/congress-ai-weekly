@@ -359,35 +359,38 @@ def bill_sentence(xs, clause):
 
 
 def lead(x):
-    """How every bullet starts: a bold date, or for something scheduled the UPCOMING button and when. One shape, so a column of
-    bullets can be scanned down its left edge."""
+    """Only something scheduled starts with a date: the UPCOMING button and when. Everything else starts with what it is
+    (the bill, the speaker, the committee), so the list scans by subject, not by calendar."""
     if x.get("scheduled"):
         when = x.get("when") or (x["scheduled"] if isinstance(x["scheduled"], str) else "")
         return f"{badge()} {when} · " if when else f"{badge()} "
-    return f"**{fdate(x['date'])}** · " if x.get("date") else ""
+    return ""
+
+
+def on(x):
+    """A day for a speech or a hearing, in parentheses after who and where: ' (Dec 2)'."""
+    return f" ({fdate(x['date'])})" if x.get("date") and not x.get("scheduled") else ""
 
 
 def item_line(x):
     if x["kind"] == "meeting":
-        return lead(x) + f"{x['committee']}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])}" if x.get("summary") else "")
+        return lead(x) + f"{x['committee']}{on(x)}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])}" if x.get("summary") else "")
     if x["kind"] == "record":
         who = f"{x['speaker']}, " if x.get("speaker") else ""
         what = x["summary"] or x["title"]
         what = cap(re.sub(r"^Floor speech (?=on |urging |criticizing |introducing |calling |defending )", "", what))   # "House floor: Floor speech urging" repeats itself
-        return lead(x) + f"{who}{x['place']}: {end(what)[:-1]} ({L(*x['link'])})"
+        return f"{who}{x['place']}{on(x)}: {end(what)[:-1]} ({L(*x['link'])})"
     if x["kind"] == "crs":
-        return lead(x) + f"CRS report {L(x['label'], x['url'])}, *{x['title']}*, {x['verb']}" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
+        return f"CRS report {L(x['label'], x['url'])}, *{x['title']}* ({x['verb']})" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
     if x["kind"] == "gao":
-        return lead(x) + f"GAO decision {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
+        return f"GAO decision {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
     if x["kind"] == "ethics":
-        return lead(x) + f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}"
+        return f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}"
     if x["kind"] == "bill":
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
             bits.append(x["sponsor"])
-        if x.get("introduced"):
-            bits.append("introduced")
-        return lead(x) + " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "")
+        return " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "")
     raise ValueError(x["kind"])
 
 
@@ -407,7 +410,7 @@ def collapse_ethics(others):
     for d, xs in sorted(by_date.items()):
         names = [L(ALLEG.match(x["summary"])["name"], x["url"]) for x in xs]
         joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        out.append((d, f"**{fdate(d)}** · {xs[0]['label']} released its reports on allegations relating to Reps. {joined}.", xs))
+        out.append((d, f"{xs[0]['label']} released its reports on allegations relating to Reps. {joined}.", xs))
     return out, [x for x in others if x not in hits]
 
 
@@ -447,12 +450,12 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
             others = [x for x in xs if x["kind"] != "bill"]
             others.sort(key=lambda x: (not x.get("scheduled"), x.get("date") or dt.date.min, x["id"]))
             head = f"**{t}**"
-            rows = []                                   # (not scheduled, date, text): upcoming first, then in date order
+            rows = []                                   # (not scheduled, date, text): upcoming first, then in date order (the date only sorts)
             for k, bx in bills.items():
                 c = next((clauses.get(y["id"]) for y in bx if clauses.get(y["id"])), None)
                 sched = next((y["scheduled"] for y in bx if y.get("scheduled")), None)
                 day = max([y["date"] for y in bx if y.get("date")], default=None)
-                lead_text = f"{badge()} {sched} · " if sched else (f"**{fdate(day)}** · " if day else "")
+                lead_text = f"{badge()} {sched} · " if sched else ""
                 rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c)))
                 for y in bx:
                     used[y["id"]] += 1
