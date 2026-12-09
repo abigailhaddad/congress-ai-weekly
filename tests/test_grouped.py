@@ -232,7 +232,7 @@ def test_only_upcoming_bullets_start_with_a_date_and_a_canceled_meeting_says_so(
          "summary": "Does two.", "facts": [], "section": grouped.MOVED, "date": d(2026, 12, 1)},
         {"id": "i03", "kind": "bill", "label": "H.R. 3", "url": "u3", "title": "Three Act", "sponsor": None, "introduced": None, "actions": [], "summary": "Does three.",
          "facts": [], "section": "Coming up", "scheduled": "House floor, week of Dec 7", "date": d(2026, 12, 7)},
-        {"id": "i04", "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "A hearing (Canceled)", "link": ("House hearing", "m1"),
+        {"id": "i04", "kind": "meeting", "committee": "House Oversight", "date": d(2026, 12, 2), "desc": "A hearing", "link": ("House hearing", "m1"), "canceled": True,
          "summary": "", "scheduled": False, "section": "x"},
         {"id": "i05", "kind": "record", "speaker": "Rep. B", "chamber": "House", "place": "House floor", "date": d(2026, 12, 2), "title": "", "link": ("Congressional Record", "r1"),
          "summary": "Talks about it.", "section": "x"},
@@ -246,7 +246,8 @@ def test_only_upcoming_bullets_start_with_a_date_and_a_canceled_meeting_says_so(
     assert len(bullets) == 7
     assert all(b.startswith("<span") for b in bullets[:2]) and not any(b.startswith(("<span", "**")) for b in bullets[2:])   # upcoming first; the rest start with what they are
     assert "Fri Dec 11" in bullets[0] or "Fri Dec 11" in bullets[1]                  # the button says when
-    assert "(Canceled)" in next(b for b in bullets if "House Oversight" in b)
-    assert "(Dec 2)" in next(b for b in bullets if b.startswith("Rep. B"))          # a speech keeps its day, in parentheses
+    assert next(b for b in bullets if "House Oversight" in b).endswith("Dec 2: Canceled.")        # said at the end, like a bill's "Nov 30: Reported by ..."
+    assert next(b for b in bullets if b.startswith("Rep. B")).endswith("Dec 2: House floor.")   # a speech: what it is, then when and where
+    assert next(b for b in bullets if b.startswith("CRS report")).endswith("Nov 24: Updated.")
     assert next(b for b in bullets if "H.R. 1]" in b).startswith("The ***One Act***")   # a bill starts with its name; its dates stay inside its sentence
     assert all(v == 1 for v in used.values()) and len(used) == 7

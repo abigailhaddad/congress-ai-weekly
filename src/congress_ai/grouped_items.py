@@ -57,9 +57,9 @@ def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
 
 def _meeting(x: dict, section: str, bl: dict, skip) -> dict:
     desc = render.meeting_desc(x, bl, skip)
-    if x.get("status") and x["status"].lower() != "scheduled":
-        desc += f" ({x['status']})"                     # "Canceled": the standard email says so, and a grouped line must too
-    return {"kind": "meeting", "section": section,
+    # "Canceled": the standard email says so, and a grouped line must too
+    off = bool(x.get("status")) and x["status"].lower() in ("canceled", "cancelled", "postponed")
+    return {"kind": "meeting", "section": section, "canceled": off, "status": x.get("status") or "",
             "committee": render.committees_shown(x["committees"]) if x.get("committees") else (x.get("chamber") or ""),
             "date": _date(x["date"]), "desc": render.esc(desc), "link": (render.meeting_link_text(x), x["url"]),
             "summary": _summary(x, desc), "scheduled": False}

@@ -367,25 +367,30 @@ def lead(x):
     return ""
 
 
-def on(x):
-    """A day for a speech or a hearing, in parentheses after who and where: ' (Dec 2)'."""
-    return f" ({fdate(x['date'])})" if x.get("date") and not x.get("scheduled") else ""
+def closing(x, what):
+    """The way a bill's sentence ends ("Nov 30: Reported by Senate Commerce."), for everything else too: what it is, then
+    'Mon D: what happened'."""
+    return f" {fdate(x['date'])}: {end(what)}" if x.get("date") and not x.get("scheduled") else ""
 
 
 def item_line(x):
     if x["kind"] == "meeting":
-        return lead(x) + f"{x['committee']}{on(x)}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])}" if x.get("summary") else "")
+        what = _G["canceled"] if x.get("canceled") else _G["held"].format(committee=x["committee"])
+        head = f"{x['committee']}: {x['desc']} ({L(*x['link'])})" + (f". {end(x['summary'])[:-1]}" if x.get("summary") else "")
+        if x.get("scheduled"):
+            return lead(x) + head
+        return end(head) + closing(x, what)
     if x["kind"] == "record":
-        who = f"{x['speaker']}, " if x.get("speaker") else ""
+        who = f"{x['speaker']}: " if x.get("speaker") else ""
         what = x["summary"] or x["title"]
         what = cap(re.sub(r"^Floor speech (?=on |urging |criticizing |introducing |calling |defending )", "", what))   # "House floor: Floor speech urging" repeats itself
-        return f"{who}{x['place']}{on(x)}: {end(what)[:-1]} ({L(*x['link'])})"
+        return f"{who}{end(what)[:-1]} ({L(*x['link'])})." + closing(x, x["place"])
     if x["kind"] == "crs":
-        return f"CRS report {L(x['label'], x['url'])}, *{x['title']}* ({x['verb']})" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
+        return f"CRS report {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "") + "." + closing(x, cap(x["verb"]))
     if x["kind"] == "gao":
-        return f"GAO decision {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "")
+        return f"GAO decision {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "") + "." + closing(x, _G["posted"])
     if x["kind"] == "ethics":
-        return f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}"
+        return f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}." + closing(x, _G["posted"])
     if x["kind"] == "bill":
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
@@ -423,7 +428,7 @@ def item_rank(x):
     if x["kind"] == "ethics":
         return 75
     if x["kind"] == "meeting":
-        if re.search(r"\((?:Canceled|Cancelled|Postponed)\)", x["desc"]):
+        if x.get("canceled"):
             return 5
         return 68 if "markup" in x["link"][0].lower() else 45
     if x["kind"] == "record" and not x.get("speaker"):
@@ -500,7 +505,7 @@ def verify(md, items, used, post_md):
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
-    allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']}"
+    allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']}"
     md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text
     plain = LINK.sub(r"\1", md_text).replace("*", "")
     for tok in set(re.findall(r"\b\d[\d,–\-]*\d\b|\b\d\b", plain)):

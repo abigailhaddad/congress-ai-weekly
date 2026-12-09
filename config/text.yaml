@@ -123,6 +123,9 @@ grouped:
   floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
   key_actions: KEY CONGRESSIONAL ACTIONS
   also: ALSO THIS WEEK
+  held: Held by {committee}                   # the closing "Dec 2: ..." on a hearing or markup that took place
+  canceled: Canceled
+  posted: Posted                              # the closing "Nov 23: ..." on an Ethics release or GAO decision
   upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
   # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled span (not a link: clients recolour link text)
   upcoming_style: "display:inline-block;background:#1d4ed8;color:#ffffff !important;font-size:11px;font-weight:bold;letter-spacing:0.06em;padding:2px 9px;border-radius:999px;vertical-align:1px"
