@@ -105,7 +105,9 @@ def test_apply_grouped_keeps_standard_body_on_failure_and_says_so(monkeypatch, t
 def test_apply_grouped_only_for_topics_that_ask_for_it(monkeypatch, tmp_path):
     monkeypatch.setattr(grouped, "regroup", lambda s, w, b: pytest.fail("called"))
     e = {"body": "standard", "week": {}, "subject": "S", "meta": {}}
-    run.apply_grouped(e, topics.use("congress-ai"), tmp_path / "x", dt.date(2026, 11, 23))
+    t = topics.use("congress-ai")
+    monkeypatch.setitem(t.cfg, "GROUPED_LAYOUT", None)       # a topic with no grouped_layout block
+    run.apply_grouped(e, t, tmp_path / "x", dt.date(2026, 11, 23))
     assert e["body"] == "standard" and "grouped_layout" not in e["meta"]
 
 
@@ -124,7 +126,6 @@ def test_an_item_claude_cannot_place_goes_under_other_not_a_failure(monkeypatch,
 def test_code_subjects_and_the_subject_list_come_from_the_topic_yaml():
     c = topics.use("congress-transparency").GROUPED_LAYOUT
     assert set(c["code_subjects"].values()) <= set(c["subjects"]) and c["other"] not in c["subjects"]
-    assert topics.use("congress-ai").GROUPED_LAYOUT is None
     with pytest.raises(SystemExit):
         topics.grouped_layout({"subjects": {"A": "a"}, "code_subjects": {"gao": "Missing"}, "other": "Other"})
     with pytest.raises(SystemExit):
@@ -139,3 +140,12 @@ def test_the_full_list_note_and_cut_notes_survive_the_regrouping(fakes):
     assert note and note in body
     md, _ = grouped.regroup(START, w, body)
     assert note in md and md.rstrip().endswith(body.rstrip().split("\n")[-1])
+
+
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear", "congress-transparency"])
+def test_every_topic_has_a_valid_grouped_layout(slug):
+    t = topics.use(slug)
+    c = t.GROUPED_LAYOUT
+    assert c and c["subjects"] and c["other"] not in c["subjects"]
+    if slug != "congress-transparency":
+        assert list(c["subjects"]) == list(t.LABELS)        # the narrow topics file items under their own labels
