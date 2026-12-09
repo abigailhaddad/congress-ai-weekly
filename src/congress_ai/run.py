@@ -273,9 +273,16 @@ def apply_grouped(e: dict, t, stem: Path, week_start: dt.date) -> None:
         return
     try:
         body, report = grouped.regroup(week_start, e["week"], e["body"])
-    except grouped.GroupedError as exc:
-        print(f"::warning::grouped layout not used, standard layout kept: {exc}", file=sys.stderr)
+    except grouped.GroupedSkipped as exc:
+        print(f"grouped layout skipped: {exc}", file=sys.stderr)
         e["meta"]["grouped_layout"] = {"used": False, "why": str(exc)}
+    except grouped.GroupedError as exc:
+        # the readers asked for this layout, so a week that falls back is shown on the run page, not just in the log
+        print(f"::warning::grouped layout not used, standard layout kept: {exc}", file=sys.stderr)
+        e["meta"]["grouped_layout"] = {"used": False, "why": str(exc), "failed": True}
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                f.write(f"**{t.NAME}: the grouped layout failed its check, so the standard layout was used.** {exc}\n\n")
     else:
         e["body"] = body
         e["meta"]["grouped_layout"] = {"used": True, **report}

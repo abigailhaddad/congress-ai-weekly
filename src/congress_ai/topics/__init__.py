@@ -30,7 +30,7 @@ CONFIG_URL = REPO_URL + "/blob/main/config/{slug}.yaml"
 
 def grouped_layout(g, labels: list | None = None) -> dict | None:
     """A topic's grouped_layout block (None when it has none): subjects (name -> what belongs there), code_subjects
-    (item kind -> subject) and the subject for what fits none. `subjects: labels` takes the topic's labels."""
+    (item kind -> subject), the subject for what fits none, and min_items (a shorter email keeps the standard layout). `subjects: labels` takes the topic's labels."""
     if not g:
         return None
     # `subjects: labels` uses the topic's own closed label set (its names and definitions) as the subjects
@@ -38,7 +38,8 @@ def grouped_layout(g, labels: list | None = None) -> dict | None:
     bad = [k for k, v in (g.get("code_subjects") or {}).items() if v not in subjects]
     if bad or not subjects or str(g.get("other") or "") in subjects or not g.get("other"):
         raise SystemExit(f"grouped_layout: code_subjects must name listed subjects, `other` must be set and not a subject ({bad})")
-    return {"subjects": subjects, "code_subjects": dict(g.get("code_subjects") or {}), "other": str(g["other"])}
+    return {"subjects": subjects, "code_subjects": dict(g.get("code_subjects") or {}), "other": str(g["other"]),
+            "min_items": int(g.get("min_items", 8))}
 
 
 def load_config(slug: str) -> dict:

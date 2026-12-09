@@ -18,7 +18,7 @@ def wk():
 
 @pytest.fixture(autouse=True)
 def transparency():
-    topics.use("congress-transparency")
+    topics.use("congress-transparency").cfg["GROUPED_LAYOUT"]["min_items"] = 1     # these small test weeks are not what min_items is about
 
 
 def fake_call(system, user, max_tokens=4000):
@@ -142,10 +142,34 @@ def test_the_full_list_note_and_cut_notes_survive_the_regrouping(fakes):
     assert note in md and md.rstrip().endswith(body.rstrip().split("\n")[-1])
 
 
-@pytest.mark.parametrize("slug", ["congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear", "congress-transparency"])
-def test_every_topic_has_a_valid_grouped_layout(slug):
+@pytest.mark.parametrize("slug", ["congress-ai", "congress-transparency"])
+def test_topics_with_a_grouped_layout_have_a_valid_one(slug):
     t = topics.use(slug)
     c = t.GROUPED_LAYOUT
-    assert c and c["subjects"] and c["other"] not in c["subjects"]
+    assert c and c["subjects"] and c["other"] not in c["subjects"] and c["min_items"] >= 1
     if slug != "congress-transparency":
-        assert list(c["subjects"]) == list(t.LABELS)        # the narrow topics file items under their own labels
+        assert list(c["subjects"]) == list(t.LABELS)        # the narrower topics file items under their own labels
+
+
+@pytest.mark.parametrize("slug", ["congress-workforce", "congress-permitting", "congress-nuclear"])
+def test_the_other_topics_keep_the_standard_layout_for_now(slug):
+    assert topics.use(slug).GROUPED_LAYOUT is None
+
+
+def test_a_short_week_keeps_the_standard_layout_without_a_warning(fakes, tmp_path, capsys):
+    w = {"bills": [bill(1)], "meetings": [], "record": []}
+    t = topics.use("congress-transparency")
+    t.cfg["GROUPED_LAYOUT"]["min_items"] = 8                # as the yaml says
+    e = {"body": render.body(START, w), "week": w, "subject": "S", "meta": {}}
+    run.apply_grouped(e, t, tmp_path / "2026-11-16", START)
+    assert e["meta"]["grouped_layout"]["used"] is False and "failed" not in e["meta"]["grouped_layout"]
+    assert "::warning::" not in capsys.readouterr().err
+
+
+def test_a_scheduled_bill_does_not_pull_in_items_about_a_bill_its_summary_names():
+    sched = {"id": "i01", "kind": "bill", "label": "S. 5848", "title": "", "summary": "Technical fixes to the Bipartisan American Affordability and Jobs Act", "scheduled": "x", "actions": []}
+    other = {"id": "i02", "kind": "bill", "label": "H.R. 2347", "title": "Bipartisan American Affordability and Jobs Act of 2026", "summary": "", "actions": [], "section": grouped.MOVED}
+    speech = {"id": "i03", "kind": "record", "title": "", "summary": "Representatives debate the Bipartisan American Affordability and Jobs Act", "speaker": None}
+    topic = {i: "S" for i in ("i01", "i02", "i03")}
+    kind = grouped.sections([sched, other, speech], topic)
+    assert kind["i01"] == "A" and kind["i02"] == "B" and kind["i03"] == "B"

@@ -101,3 +101,4 @@ prompt: |-
 grouped_layout:
   subjects: labels
   other: Other
+  min_items: 8      # a shorter email keeps the standard layout

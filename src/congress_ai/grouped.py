@@ -221,16 +221,25 @@ def text_of(x):
     return " ".join(str(x.get(k) or "") for k in ("label", "title", "summary", "desc", "speaker"))
 
 
-def keys(x):
-    t = text_of(x)
-    ks = {f"bill:{a}{b}" for a, b in BILLNO.findall(t)}
+def _act_titles(t):
+    return {"title:" + a.lower() for a in re.findall(r"([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+| for| of| and| the)* Act)\b", t) if len(a.split()) >= 3}
+
+
+def identity(x):
+    """What a bill IS: its number and its own title, nothing in its summary. A bill whose summary mentions another bill or
+    Act (a technical-corrections bill, an appropriations rider) is not that bill."""
+    if x["kind"] != "bill":
+        return set()
+    return {"bill:" + x["label"].replace(" ", "")} | _act_titles(x.get("title") or "")
+
+
+def mentions(x):
+    """What a non-bill item (a speech, a CRS report, a meeting) is about: the bills, Acts and nominees its text names."""
     if x["kind"] == "bill":
-        ks.add("bill:" + x["label"].replace(" ", ""))
-    ks |= {f"person:{p}" for p in PERSON.findall(t)}
-    for title in re.findall(r"([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+| for| of| and| the)* Act)\b", t):
-        if len(title.split()) >= 3:
-            ks.add("title:" + title.lower())
-    return {k.replace(" ", "") for k in ks}
+        return set()
+    t = text_of(x)
+    return ({f"bill:{a}{b}".replace(" ", "") for a, b in BILLNO.findall(t)} | _act_titles(t)
+            | {f"person:{p}" for p in PERSON.findall(t)})
 
 
 def base_kind(x):
@@ -258,14 +267,21 @@ def unify_topics(items, topic):
 
 
 def sections(items, topic):
+    """A = scheduled, plus whatever is about a scheduled bill or nominee; B = actions; C = the rest, which moves up to its
+    subject's highest section."""
     kind = {x["id"]: base_kind(x) for x in items}
     by_topic = collections.defaultdict(list)
     for x in items:
         by_topic[topic[x["id"]]].append(x)
     for xs in by_topic.values():
-        a_keys = set().union(*[keys(x) for x in xs if kind[x["id"]] == "A"])
+        sched = [x for x in xs if kind[x["id"]] == "A"]
+        a_ids = set().union(set(), *[identity(x) for x in sched])
+        a_people = set().union(set(), *[{k for k in mentions(x) if k.startswith("person:")} for x in sched])
         for x in xs:
-            if kind[x["id"]] != "A" and a_keys & keys(x):
+            if kind[x["id"]] == "A":
+                continue
+            m = mentions(x)
+            if identity(x) & a_ids or m & a_ids or (m & a_people):
                 kind[x["id"]] = "A"
         top = min(kind[x["id"]] for x in xs)
         for x in xs:
@@ -374,15 +390,13 @@ def collapse_ethics(others):
 
 
 def lead_status(xs):
-    """the reader's opener after the topic phrase: what is scheduled."""
+    """The opener after the subject: which bills are scheduled for the floor. A scheduled meeting is not said here: its
+    bullet already gives the day and the committee."""
     bits = []
-    sched_bills = [x for x in xs if x.get("scheduled") and x["kind"] == "bill"]
     for x in xs:
         if x.get("scheduled") and x["kind"] == "bill":
             many = len({y["label"] for y in xs if y["kind"] == "bill"}) > 1
             bits.append((f"{x['label']} " if many else "") + f"scheduled {x['scheduled']}")
-        elif x.get("scheduled") and x["kind"] == "meeting":
-            bits.append(f"{x['committee']} {('markup' if 'markup' in x['link'][0].lower() else 'meeting')} scheduled for {x.get('when') or fdate(x['date'])}")
     return "; ".join(bits)
 
 
@@ -497,12 +511,18 @@ class GroupedError(Exception):
     pass
 
 
+class GroupedSkipped(GroupedError):
+    """Not a failure: the week is too short to group (grouped_layout.min_items)."""
+
+
 def regroup(start, wk, body):
     """(grouped body, report) for the week `wk` (run.build's e["week"]); `body` is the standard email, which the check
     reads the allowed words and links from. Raises GroupedError if the check finds any problem or a step fails."""
     _usage.clear()
     try:
         items, intro, window = items_from_week(start, wk)
+        if len(items) < cfg()["min_items"]:
+            raise GroupedSkipped(f"{len(items)} items, fewer than the {cfg()['min_items']} that make grouping worth it")
         enrich(items, window)
         topic = topics_for(items)
         unify_topics(items, topic)
