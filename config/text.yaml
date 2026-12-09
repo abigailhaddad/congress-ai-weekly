@@ -67,6 +67,11 @@ lead:
   floor_senate_changes: "Coming up: the House floor schedule for the week of {date} lists a vote on the Senate's changes to {name}. {summary}"
   floor_bill: "Coming up: the House floor schedule for the week of {date} lists {name}. {summary}"
 
+# Record headings that carry a House vehicle's original title instead of the bill's real one (render.record_title):
+# the heading's old title (any case) is replaced by the new. Add a pair when a bill is renamed by a Senate amendment.
+shell_titles:
+  "Survivor Justice Tax Prevention Act": "Bipartisan American Affordability and Jobs Act of 2026"
+
 # Item lines.
 lines:
   introduced: "introduced {date}"

@@ -276,3 +276,19 @@ def test_speech_summaries_open_in_one_voice():
     assert v("Criticizes a proposed loan") == "Criticizes a proposed loan"          # already in that voice
     assert v("Senators discuss AI's threats to jobs") == "Senators discuss AI's threats to jobs"
     assert v("Floor speech welcoming the new members") == "Floor speech welcoming the new members"   # not on the list: left as written, never ungrammatical
+
+
+def test_the_grouped_email_has_no_floor_votes_since_section_but_a_recess_week_keeps_its_own():
+    # Dec 9, 2026: the grouped emails are organized by theme, so the standard layout's "Floor votes since the week
+    # ended" section is not carried over; a recess week's "Since Congress returned" still is
+    voted = bill(2347, section="moved")
+    voted["week_actions"] = [{"date": "2026-12-01", "text": "On motion that the House agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176 (Roll no. 332)."}]
+    w = wk()
+    base = {"bills": [voted], "meetings": [], "record": [], "session": [], "start": START + dt.timedelta(days=7), "end": START + dt.timedelta(days=8)}
+    w["back"] = {**base, "recess": False}
+    items, _, window = grouped_items.items_from_week(START, w)
+    assert not [x for x in items if x["section"] == grouped_items.SINCE]
+    assert window["end"] == START + dt.timedelta(days=6)
+    w["back"] = {**base, "recess": True, "session": [{"senate": "met", "house": "met"}]}
+    items, _, _ = grouped_items.items_from_week(START, w)
+    assert [x for x in items if x["section"] == grouped_items.BACK]

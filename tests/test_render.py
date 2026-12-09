@@ -1022,3 +1022,16 @@ def test_a_real_top_item_still_gets_the_model_subject():
         return ["Biosecurity Act reported"], 0.001
     subj, rec = render.subject(START, wk, ask_fn=ask)
     assert seen and seen[0].startswith("H.R. 3741") and rec["how"] == "model option, checked"
+
+
+def test_record_headings_show_the_bills_real_title_not_the_house_vehicles():
+    """Dec 9, 2026: the permitting and nuclear emails showed 'Survivor Justice Tax Prevention Act' (H.R. 2347's original
+    title, which GPO still heads the House debate with) and 'H.r. 2347'."""
+    assert render.record_title("PROVIDING FOR CONSIDERATION OF SENATE AMENDMENT TO H.R. 2347, SURVIVOR JUSTICE TAX PREVENTION ACT") \
+        .endswith("H.R. 2347, Bipartisan American Affordability and Jobs Act of 2026")
+    assert render.record_title("Providing for Consideration of Senate Amendment to H.r. 2347, Survivor Justice Tax Prevention Act") \
+        .endswith("H.R. 2347, Bipartisan American Affordability and Jobs Act of 2026")
+    sections = speech(1, title="SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)   # printed bill text: no speaker
+    line = render.record_line(sections, 2026)
+    assert "Survivor" not in line and ": Bipartisan American Affordability and Jobs Act of 2026 (" in line
+    assert render.record_title("AI CHIPS") == "AI chips"                                  # other headings unchanged
