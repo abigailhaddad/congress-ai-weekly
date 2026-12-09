@@ -168,21 +168,24 @@ def test_late_text_is_not_looked_for_before_the_first_week(monkeypatch):
     # Dec 2, 2026 previews: state began with the Nov 23 week, so text from Nov 10-20 looked "found late"
     asked = {}
 
+    class Stopped(BaseException):      # collect() turns an Exception from the listing into a source error and goes on
+        pass
+
     def fake_versions(lo, end, congress):
         asked["lo"] = lo
-        raise RuntimeError("stop here")
+        raise Stopped()
     monkeypatch.setattr(week.sources, "published_versions", fake_versions)
     state = {"seen_versions": {"BILLS-119hr1ih": "2026-11-24"}, "first_week": "2026-11-23"}
     for start, lo in ((dt.date(2026, 11, 30), dt.date(2026, 11, 23)), (dt.date(2026, 12, 14), dt.date(2026, 11, 30))):
         try:
             week.collect(start, dt.datetime(2026, 12, 20, tzinfo=week.EASTERN), state)
-        except RuntimeError:
+        except Stopped:
             pass
         assert asked["lo"] == lo
     fresh = {}
     try:
         week.collect(dt.date(2026, 11, 23), dt.datetime(2026, 12, 2, tzinfo=week.EASTERN), fresh)
-    except RuntimeError:
+    except Stopped:
         pass
     assert asked["lo"] == dt.date(2026, 11, 23) and fresh["first_week"] == "2026-11-23"
 
