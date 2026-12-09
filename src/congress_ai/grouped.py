@@ -162,6 +162,12 @@ def topics_for(items):
     and anything it leaves out or invents goes under `other` (reported by regroup, never a failure)."""
     c = cfg()
     pre = {x["id"]: c["code_subjects"][x["kind"]] for x in items if x["kind"] in c["code_subjects"]}
+    if c["file_by_label"]:      # the subjects are the topic's labels: the item's own label decides, the same way every run
+        rank = {l: i for i, l in enumerate(_topics.active().LABEL_PRIORITY)}
+        for x in items:
+            ls = [l for l in x.get("labels") or [] if l in subjects()]
+            if ls and x["id"] not in pre:
+                pre[x["id"]] = min(ls, key=lambda l: rank.get(l, len(rank)))
     todo = [x for x in items if x["id"] not in pre]
     got = {}
     if todo:

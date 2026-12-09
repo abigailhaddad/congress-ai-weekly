@@ -70,6 +70,11 @@ grouped_layout:
     "Oversight Powers and Executive Power": "Congress's investigative and subpoena powers, Speech or Debate, court cases on executive power and civil service protections, the Congressional Review Act."
     "Conflicts of Interest, Lobbying and Foreign Agents": "Conflict-of-interest and ethics rules for officials and detailees, foreign-agent lobbying, special government employees' outside income."
     "GAO Legal Decisions": "GAO legal decisions."
+    "Legislative Branch Funding": "Spending for the legislative branch (House, Senate, Capitol Police, Architect of the Capitol, support agencies) in a legislative branch bill, division or continuing resolution."
+    "Member and Staff Pay and Staffing": "Pay for members of Congress and their staff (including CRS reports on member salaries), staffing levels, hiring, retention and turnover of congressional staff, office budgets."
+    "Support Agencies of Congress": "The Congressional Research Service, GAO, CBO, GPO and the Library of Congress as institutions: their funding, staffing, leadership and independence. GAO legal decisions and CBO scoring have their own subjects."
+    "Modernization, Continuity and Security of Congress": "Modernizing Congress's operations and technology, the continuity of Congress, filling vacancies, and the security of members, staff and the Capitol."
+    "Power of the Purse and Impoundment": "Congress's control of spending against the executive branch: impoundment, rescission requests, pocket rescissions, apportionment, withholding appropriated funds."
   code_subjects:
     ethics: Ethics Committee Actions
     gao: GAO Legal Decisions

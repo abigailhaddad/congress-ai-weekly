@@ -181,3 +181,17 @@ def test_a_descriptive_title_is_not_called_the_something():
     assert grouped.bill_sentence([x], None).startswith("***An executive resolution")
     y = {**x, "label": "H.R. 1", "title": "Stop Insider Trading Act"}
     assert grouped.bill_sentence([y], None).startswith("The ***Stop Insider Trading Act***")
+
+
+def test_narrow_topics_file_each_item_under_its_own_highest_priority_label_without_asking_claude(monkeypatch):
+    t = topics.use("congress-ai")
+    monkeypatch.setattr(grouped, "call", lambda *a, **k: pytest.fail("Claude was asked"))
+    first, second = list(t.LABEL_PRIORITY)[:2]
+    items = [{"id": "i01", "kind": "bill", "labels": [second, first]}, {"id": "i02", "kind": "bill", "labels": [second]}]
+    got = grouped.topics_for(items)
+    assert got == {"i01": first, "i02": second}
+    topics.use("congress-transparency")
+
+
+def test_transparency_has_a_subject_for_member_pay():
+    assert "Member and Staff Pay and Staffing" in topics.use("congress-transparency").GROUPED_LAYOUT["subjects"]
