@@ -552,7 +552,10 @@ def verify(md, items, used, post_md):
     for x in items:
         if used[x["id"]] != 1:
             problems.append(f"item {x['id']} placed {used[x['id']]} times")
-    src_links = set(u for _, u in LINK.findall(post_md))
+    # the standard post's "Floor votes since" section is not carried into the grouped email (its items are dropped in
+    # grouped_items), so its links are not expected; a recess week's "Since Congress returned" section is a different heading
+    post_links = re.sub(rf"^## {re.escape(SINCE)}.*?(?=^## |\Z)", "", post_md, flags=re.M | re.S)
+    src_links = set(u for _, u in LINK.findall(post_links))
     for u in [u for _, u in LINK.findall(md)] + re.findall(r'href="([^"]+)"', md):
         if u not in src_links:
             problems.append(f"link not in the post: {u}")

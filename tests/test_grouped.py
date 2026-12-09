@@ -302,3 +302,15 @@ def test_verify_allows_the_words_of_a_bills_own_action_text():
     assert grouped.verify(md, [x], {"i01": 1}, "H.R. 2347") == []
     y = {**x, "actions": []}            # without that action text the words really are unsupported
     assert any("Signed" in p for p in grouped.verify(md, [y], {"i01": 1}, "H.R. 2347"))
+
+
+def test_verify_does_not_expect_links_from_the_dropped_floor_votes_since_section():
+    # Nov 16 workforce/transparency dry-runs fell back to the standard layout: every "post link missing" was a link in the
+    # "Floor votes since the week ended" section, which the grouped email does not carry (PR 12)
+    x = {"id": "i01", "label": "H.R. 1", "facts": [], "actions": [], "api_actions": []}
+    post = ("## Bills that moved\n- [H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)\n\n"
+            f"## {grouped.SINCE} (Dec 1)\n- [S. 572](https://www.congress.gov/bill/119th-congress/senate-bill/572)\n\n## Coming up\n")
+    md = "[H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)"
+    assert not [p for p in grouped.verify(md, [x], {"i01": 1}, post) if "link" in p]
+    post_back = post.replace(grouped.SINCE, "Since Congress returned")      # a recess week's own section is still expected
+    assert any("senate-bill/572" in p for p in grouped.verify(md, [x], {"i01": 1}, post_back))
