@@ -71,7 +71,7 @@ def _record(x: dict, section: str, year: int, bill_titles) -> dict:
         (render.esc(render.LINES["several_speakers"]) if x.get("speakers_mixed") else None)
     title = ""
     line = render.record_line(x, year, bill_titles)      # the title shows only when the standard email shows it
-    t = render.nice_case(x.get("title") or "", bill_titles)
+    t = render.record_title(x.get("title") or "", bill_titles)
     if render.esc(render.truncate(t)) in line:
         title = render.esc(render.truncate(t))
     where = render.CHAMBER.get(x.get("chamber"), x.get("chamber") or "")
@@ -150,11 +150,13 @@ def items_from_week(start: dt.date, wk: dict) -> tuple[list[dict], list[str], di
             add(x, _S[kind])
     back = render.back_shown(wk)
     back_end = None
-    if back:
+    # A recess week keeps its "Since Congress returned" section. Any other week has no "Floor votes since the
+    # week ended" section in the grouped email: it is organized by theme, not by when something happened.
+    if back and wk["back"].get("recess", True):
         b = wk["back"]
         bl_back = render._bills_by_label({"bills": b.get("bills", [])})
         for x in back:
-            out.append((x, _any(x, BACK if b.get("recess", True) else SINCE, b["start"], year, bl_back, {}, list(bl_back.values()))))
+            out.append((x, _any(x, BACK, b["start"], year, bl_back, {}, list(bl_back.values()))))
         back_end = _date(b["end"])
     for x in plan["coming_up"]:
         out.append((x, _coming_up(x, skip.get(x["id"], frozenset()))))

@@ -331,6 +331,43 @@ def rename_check(k: str, pkg: str | None, text: str, display: str, floor_entry: 
     return {"renamed": False, "title": upcoming.title_for_text(display, rows, pkg), "why": "", "old": old}
 
 
+def retitle_record_headings(bills: list[dict], record: list[dict], errors: list) -> int:
+    """Replace a listed bill's former title in a Record heading with its current one. GPO heads a debate with the
+    title the bill had when the House introduced it ('Providing for consideration of Senate amendment to H.R. 2347,
+    Survivor Justice Tax Prevention Act', or the bill's printed text under that title alone), though the bill has
+    since been renamed (here, the Bipartisan American Affordability and Jobs Act of 2026); a reader of a permitting
+    email is left asking what a tax bill is doing there. The former titles are the ones Congress.gov lists for each
+    bill that is in the email's data (sources.bill_title_rows), nothing written down here. Only a title of three
+    or more words counts, and one that is another listed bill's current title is skipped, so a heading is never
+    pointed at the wrong bill. The heading as printed stays in x["heading_as_printed"]. Returns how many changed."""
+    if not record:
+        return 0
+    current = {" ".join(b["title"].lower().split()) for b in bills}
+    former = {}
+    for b in bills:
+        try:
+            rows = sources.bill_title_rows(b["id"])
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"titles {b['id']}: {exc}")
+            continue
+        now = " ".join(b["title"].lower().split())
+        for r in rows:
+            t = " ".join(r["title"].split())
+            low = t.lower()
+            if len(t.split()) >= 3 and low != now and low not in current:
+                former.setdefault(low, b["title"])
+    n = 0
+    for x in record:
+        head = x.get("title") or ""
+        for low, new in former.items():
+            fixed = re.sub(rf"(?<![\w]){re.escape(low)}(?![\w])", lambda _m: new, " ".join(head.split()), flags=re.I)
+            if fixed != " ".join(head.split()):
+                x["heading_as_printed"], x["title"] = head, fixed
+                n += 1
+                break
+    return n
+
+
 def renamed_fields(check: dict, display: str, pkg: str | None) -> dict:
     """What a renamed bill carries: shown under its current title with no description (render), judged on that title
     alone (classify.item_prompt)."""
@@ -683,6 +720,8 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
             f"info: { {k: v for k, v in info.items() if k != 'errors'} }; errors: {info['errors']}")
         errors += section_errors(name, info)
 
+    n_retitled = retitle_record_headings(bills, record, errors)
+    log(f"Record headings carrying a listed bill's former title, now its current one: {n_retitled}")
     return {"start": start, "end": end, "congress": congress, "bills": bills, "meetings": meetings, **docs,
             "upcoming": upcoming, "floor_votes": floor_votes, "as_of": as_of, "crs": crs_items, "crs_info": crs_info, "cbo_info": cbo_info,
             "record": record, "misses": misses, "record_days": [str(d) for d in days], "session": session, "versions": versions, "first_run": first_run, "excluded": excluded,

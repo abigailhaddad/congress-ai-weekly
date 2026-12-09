@@ -815,6 +815,13 @@ def is_speech(s: dict) -> bool:
     return bool(s.get("speaker") or s.get("speakers_mixed"))
 
 
+def record_title(title: str, bill_titles=()) -> str:
+    """A Record heading as the email shows it: sentence case (nice_case) and 'H.r.' written 'H.R.'. (A bill's former
+    title in a heading is already replaced at collection: week.retitle_record_headings.)"""
+    t = nice_case(title or "", bill_titles)
+    return re.sub(r"\b([HS])\.(r|res|j\. ?res|con\. ?res)\.", lambda m: f"{m.group(1)}.{m.group(2).title()}.", t)
+
+
 def record_line(s: dict, year: int, bill_titles=()) -> str:
     """bill_titles: titles of the bills listed this week (title_describes). A member is named only when the whole
     line comes from their remarks (run.attribute); a line drawn from several members' remarks says so instead."""
@@ -824,7 +831,7 @@ def record_line(s: dict, year: int, bill_titles=()) -> str:
     elif s.get("speakers_mixed"):
         who = esc(LINES["several_speakers"]) + ", "
     where = CHAMBER.get(s.get("chamber"), s.get("chamber") or "")
-    title = nice_case(s.get("title") or "", bill_titles)
+    title = record_title(s.get("title") or "", bill_titles)
     am = AMENDMENT_TITLE.match(title)
     a = s.get("amendment") or {}
     if am and am.group(1) and a.get("bill"):
