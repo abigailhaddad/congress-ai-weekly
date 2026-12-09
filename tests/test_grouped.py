@@ -173,3 +173,11 @@ def test_a_scheduled_bill_does_not_pull_in_items_about_a_bill_its_summary_names(
     topic = {i: "S" for i in ("i01", "i02", "i03")}
     kind = grouped.sections([sched, other, speech], topic)
     assert kind["i01"] == "A" and kind["i02"] == "B" and kind["i03"] == "B"
+
+
+def test_a_descriptive_title_is_not_called_the_something():
+    x = {"id": "i01", "kind": "bill", "label": "S. Res. 9", "url": "https://www.congress.gov/x", "title": "An executive resolution authorizing en bloc consideration of nominations",
+         "sponsor": None, "introduced": None, "actions": [], "summary": "", "facts": []}
+    assert grouped.bill_sentence([x], None).startswith("***An executive resolution")
+    y = {**x, "label": "H.R. 1", "title": "Stop Insider Trading Act"}
+    assert grouped.bill_sentence([y], None).startswith("The ***Stop Insider Trading Act***")

@@ -309,13 +309,18 @@ def end(s):
     return s if s.endswith((".", "?", "!")) else s + "."
 
 
+DESCRIPTIVE = re.compile(r"(?:An?|To|Providing|Authorizing|Expressing|Recognizing|Condemning|Supporting|Honoring|Designating|"
+                         r"Directing|Establishing|Amending|Making|Relating|Waiving|Disapproving)\b")
+
+
 def bill_sentence(xs, clause, schedule_in_lead=False):
     """One bill, from all items about it: title, number, sponsor, purpose, schedule, this window's actions, earlier step."""
     x = next((y for y in xs if y.get("title")), xs[0])
     label, url = x["label"], x["url"]
     sponsor = next((y["sponsor"] for y in xs if y.get("sponsor")), None)
     intro = next((y["introduced"] for y in xs if y.get("introduced")), None)
-    name = f"The ***{x['title']}*** ({L(label, url)})" if x.get("title") else L(label, url)
+    the = "" if DESCRIPTIVE.match(x.get("title") or "") else "The "      # "The Stop Insider Trading Act", not "The An executive resolution ..."
+    name = f"{the}***{x['title']}*** ({L(label, url)})" if x.get("title") else L(label, url)
     who = f", introduced by {sponsor}" + (f" on {fdate(intro)}" if intro else "") if sponsor else ""
     summ = next((y["summary"] for y in xs if y.get("summary")), "")
     if clause:
