@@ -286,6 +286,11 @@ def apply_grouped(e: dict, t, stem: Path, week_start: dt.date) -> None:
     else:
         e["body"] = body
         e["meta"]["grouped_layout"] = {"used": True, **report}
+        for f in report.get("flags", []):        # for whoever runs it: shown on the run page, never stops the send
+            print(f"::warning::grouped layout: {f}", file=sys.stderr)
+        if report.get("flags") and os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+                fh.write(f"**{t.NAME}: grouped layout, to look at**\n\n" + "".join(f"- {f}\n" for f in report["flags"]) + "\n")
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=1, ensure_ascii=False))
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
 

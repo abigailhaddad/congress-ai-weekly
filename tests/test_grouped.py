@@ -57,7 +57,7 @@ def test_item_fields_follow_the_standard_emails_rules():
     moved = next(x for x in items if x["kind"] == "bill" and x["label"] == "H.R. 3741")
     assert moved["introduced"] is None and moved["actions"] and all(isinstance(d, dt.date) for d, _ in moved["actions"])
     sched = next(x for x in items if x.get("scheduled") and x["kind"] == "bill")
-    assert sched["scheduled"] == "for the House floor the week of Nov 30" and sched["section"] == grouped_items.COMING_UP
+    assert sched["scheduled"] == "House floor, week of Nov 30" and sched["section"] == grouped_items.COMING_UP
     speech = next(x for x in items if x["kind"] == "record")
     assert speech["speaker"] == "Sen. Charles E. Schumer (D-NY)" and speech["place"] == "Senate floor"
 
@@ -195,3 +195,29 @@ def test_narrow_topics_file_each_item_under_its_own_highest_priority_label_witho
 
 def test_transparency_has_a_subject_for_member_pay():
     assert "Member and Staff Pay and Staffing" in topics.use("congress-transparency").GROUPED_LAYOUT["subjects"]
+
+
+def test_scheduled_things_carry_an_upcoming_tag_and_each_bill_is_explained():
+    def bill_item(i, label):
+        return {"id": i, "kind": "bill", "label": label, "url": f"https://www.congress.gov/{label}", "title": f"Thing {i} Act", "sponsor": None,
+                "introduced": None, "actions": [], "summary": f"Does thing {i}.", "facts": [], "scheduled": "House floor, week of Dec 7",
+                "section": "Coming up"}
+    meeting = {"id": "i03", "kind": "meeting", "committee": "Senate Homeland Security", "date": dt.date(2026, 12, 11), "when": "Fri Dec 11",
+               "desc": "Markup of nominations", "link": ("Senate markup", "https://www.congress.gov/event/1"), "summary": "", "scheduled": True,
+               "section": "Coming up"}
+    xs = [bill_item("i01", "H.R. 1"), bill_item("i02", "H.R. 2"), meeting]
+    subj = next(iter(grouped.subjects()))
+    md, _ = grouped.assemble(xs, [], {i["id"]: subj for i in xs}, {i["id"]: "A" for i in xs}, {})
+    assert md.count("**UPCOMING**") == 3                       # both bills and the meeting
+    assert "does thing i01" in md and "does thing i02" in md       # every bill is explained, not just listed
+    assert "scheduled for the House floor" not in md and "H.R. 1 scheduled" not in md
+
+
+def test_soft_flags_name_what_a_person_should_look_at():
+    bare = {"id": "i01", "kind": "bill", "label": "H.R. 9", "summary": ""}
+    ok = {"id": "i02", "kind": "bill", "label": "H.R. 10", "summary": "Does a thing."}
+    flags = grouped.soft_flags([bare, ok], {}, {"i02": "adjective"}, ["S. 5"])
+    assert any("H.R. 9" in f and "no description" in f for f in flags)
+    assert any("H.R. 10" in f and "rejected" in f for f in flags)
+    assert any("S. 5" in f and "fits none" in f for f in flags)
+    assert not any("H.R. 10" in f and "no description" in f for f in flags)

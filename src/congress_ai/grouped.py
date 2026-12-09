@@ -319,7 +319,7 @@ DESCRIPTIVE = re.compile(r"(?:An?|To|Providing|Authorizing|Expressing|Recognizin
                          r"Directing|Establishing|Amending|Making|Relating|Waiving|Disapproving)\b")
 
 
-def bill_sentence(xs, clause, schedule_in_lead=False):
+def bill_sentence(xs, clause):
     """One bill, from all items about it: title, number, sponsor, purpose, schedule, this window's actions, earlier step."""
     x = next((y for y in xs if y.get("title")), xs[0])
     label, url = x["label"], x["url"]
@@ -335,9 +335,9 @@ def bill_sentence(xs, clause, schedule_in_lead=False):
         s = [f"{name}{who}: {lower_first(end(summ))}"]
     else:
         s = [f"{name}{who}."]
-    for y in xs:
-        if y.get("scheduled") and not schedule_in_lead:
-            s.append(f"It is scheduled {y['scheduled']}.")
+    sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
+    if sched:       # a tag at the front, so what is on the schedule can be scanned for
+        s[0] = f"**{_G['upcoming']}** ({sched}): {s[0]}"
     acts = sorted({(d, t) for y in xs for d, t in (y.get("actions") or []) + (y.get("api_actions") or [])})
     seen = set()
     for d, t in acts:
@@ -358,7 +358,7 @@ def bill_sentence(xs, clause, schedule_in_lead=False):
 def item_line(x):
     if x["kind"] == "meeting":
         lead = f"{x.get('when') or fdate(x['date'])}, {x['committee']}"
-        s = f"{lead}: {x['desc']} ({L(*x['link'])})"
+        s = (f"**{_G['upcoming']}** " if x.get("scheduled") else "") + f"{lead}: {x['desc']} ({L(*x['link'])})"
         return s + (f". {end(x['summary'])}" if x.get("summary") else "")
     if x["kind"] == "record":
         who = f"{x['speaker']}, " if x.get("speaker") else ""
@@ -400,17 +400,6 @@ def collapse_ethics(others):
     return (" ".join(parts), hits), [x for x in others if x not in hits]
 
 
-def lead_status(xs):
-    """The opener after the subject: which bills are scheduled for the floor. A scheduled meeting is not said here: its
-    bullet already gives the day and the committee."""
-    bits = []
-    for x in xs:
-        if x.get("scheduled") and x["kind"] == "bill":
-            many = len({y["label"] for y in xs if y["kind"] == "bill"}) > 1
-            bits.append((f"{x['label']} " if many else "") + f"scheduled {x['scheduled']}")
-    return "; ".join(bits)
-
-
 def item_rank(x):
     """How much an item matters, for ordering entries (congress_common.actions.rank for bill actions)."""
     if x["kind"] == "bill":
@@ -445,11 +434,10 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
             others = [x for x in xs if x["kind"] != "bill"]
             others.sort(key=lambda x: (not x.get("scheduled"), x.get("date") or dt.date.min, x["id"]))
             head = f"**{t}**"
-            status = lead_status(xs) if s == "A" else ""
             sentences = []
             for k, bx in bills.items():
                 c = next((clauses.get(y["id"]) for y in bx if clauses.get(y["id"])), None)
-                sentences.append(bill_sentence(bx, c, schedule_in_lead=bool(status)))
+                sentences.append(bill_sentence(bx, c))
                 for y in bx:
                     used[y["id"]] += 1
             ethics_line, others = collapse_ethics(others)
@@ -458,11 +446,9 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
                 for y in ethics_line[1]:
                     used[y["id"]] += 1
             bullets = []
-            if len(bills) > 1:            # several bills: each its own bullet, after the opener
+            if s == "A" or len(bills) > 1:      # scheduled things and several bills: one bullet each, tagged and explained
                 bullets, sentences = [b for b in sentences], []
-            if status:
-                text = " ".join([f"{head}, {status}."] + sentences)
-            elif sentences:
+            if sentences:
                 text = f"{head}: " + " ".join(sentences)
             else:
                 text = head
@@ -498,7 +484,7 @@ def verify(md, items, used, post_md):
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
-    allowed += " CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps"
+    allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']}"
     plain = LINK.sub(r"\1", md).replace("*", "")
     for tok in set(re.findall(r"\b\d[\d,–\-]*\d\b|\b\d\b", plain)):
         if tok not in allowed:
@@ -518,6 +504,19 @@ def verify(md, items, used, post_md):
 
 
 # ---------------------------------------------------------------- run
+def soft_flags(items, clauses, rejected, placed_other):
+    """Things a person should look at, none of which stops the layout: a bill the entry cannot explain (no description from
+    the pipeline and no clause), a bill's clause rejected (its summary is used word for word), what landed under Other."""
+    flags = []
+    for label in dict.fromkeys(x["label"] for x in items if x["kind"] == "bill"):
+        xs = [x for x in items if x["kind"] == "bill" and x["label"] == label]
+        if not any(x.get("summary") or clauses.get(x["id"]) for x in xs):
+            flags.append(f"{label} is named with no description of what it does")
+    flags += [f"{next(x for x in items if x['id'] == i)['label']}: Claude's one-line description was rejected, its summary is used instead" for i in rejected]
+    flags += [f"{p} was filed under {cfg()['other']}: it fits none of the subjects" for p in placed_other]
+    return flags
+
+
 class GroupedError(Exception):
     pass
 
@@ -559,6 +558,7 @@ def regroup(start, wk, body):
     if problems:
         raise GroupedError("check failed: " + "; ".join(problems[:5]))
     placed_other = [x.get("label") or x["id"] for x in items if topic[x["id"]] == cfg()["other"]]
+    flags = soft_flags(items, clauses, rejected, placed_other)
     cost = (_usage["in"] * PRICE_IN + _usage["out"] * PRICE_OUT) / 1e6
     return md, {"items": len(items), "rejected_clauses": rejected, "calls": _usage["calls"], "tokens_in": _usage["in"],
-                "tokens_out": _usage["out"], "usd_assumed": round(cost, 3), "model": MODEL, "under_other": placed_other}
+                "tokens_out": _usage["out"], "usd_assumed": round(cost, 3), "model": MODEL, "under_other": placed_other, "flags": flags}

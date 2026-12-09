@@ -123,3 +123,4 @@ grouped:
   floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
   key_actions: KEY CONGRESSIONAL ACTIONS
   also: ALSO THIS WEEK
+  upcoming: UPCOMING                          # tag on a scheduled bill or meeting, so a reader can scan what is on the schedule

@@ -88,7 +88,7 @@ def _coming_up(x: dict, skip) -> dict:
     return {"kind": "bill", "section": COMING_UP, "label": x["label"], "url": x["url"], "title": render.esc(st or "").strip(),
             "sponsor": None, "introduced": None, "actions": [], "cbo": [],
             "summary": render.esc(s) if s and (not st or render.adds_to(s, st)) else "",
-            "scheduled": f"for the House floor the week of {w:%b} {w.day}"}
+            "scheduled": f"{render.upcoming.T['house_floor']}, " + (lambda t: t[:1].lower() + t[1:])(render.upcoming.T["floor_week"].format(date=f"{w:%b} {w.day}"))}
 
 
 def _doc(x: dict, section: str) -> dict:
