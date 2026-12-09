@@ -1024,14 +1024,32 @@ def test_a_real_top_item_still_gets_the_model_subject():
     assert seen and seen[0].startswith("H.R. 3741") and rec["how"] == "model option, checked"
 
 
-def test_record_headings_show_the_bills_real_title_not_the_house_vehicles():
-    """Dec 9, 2026: the permitting and nuclear emails showed 'Survivor Justice Tax Prevention Act' (H.R. 2347's original
-    title, which GPO still heads the House debate with) and 'H.r. 2347'."""
-    assert render.record_title("PROVIDING FOR CONSIDERATION OF SENATE AMENDMENT TO H.R. 2347, SURVIVOR JUSTICE TAX PREVENTION ACT") \
-        .endswith("H.R. 2347, Bipartisan American Affordability and Jobs Act of 2026")
-    assert render.record_title("Providing for Consideration of Senate Amendment to H.r. 2347, Survivor Justice Tax Prevention Act") \
-        .endswith("H.R. 2347, Bipartisan American Affordability and Jobs Act of 2026")
-    sections = speech(1, title="SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)   # printed bill text: no speaker
-    line = render.record_line(sections, 2026)
-    assert "Survivor" not in line and ": Bipartisan American Affordability and Jobs Act of 2026 (" in line
-    assert render.record_title("AI CHIPS") == "AI chips"                                  # other headings unchanged
+
+def test_record_headings_show_the_bills_current_title_not_its_former_one(monkeypatch):
+    """Dec 9, 2026: the permitting and nuclear emails showed 'Survivor Justice Tax Prevention Act' (H.R. 2347's title
+    when introduced, which GPO still heads the House debate with) and 'H.r. 2347'. The former titles come from
+    Congress.gov's title list for each listed bill, not from anything written down."""
+    from congress_ai import week
+    new = "Bipartisan American Affordability and Jobs Act of 2026"
+    rows = {"119-hr-2347": [{"title": new, "type": "Display Title", "version": None},
+                            {"title": "Survivor Justice Tax Prevention Act", "type": "Short Title", "version": "IH"},
+                            {"title": "To amend the Internal Revenue Code of 1986", "type": "Official Title", "version": "IH"}],
+            "119-hr-11": [{"title": "Sample Act", "type": "Display Title", "version": None}]}
+    monkeypatch.setattr(week.sources, "bill_title_rows", lambda k: rows[k])
+    bills = [bill(2347, title=new), bill(11, title="Sample Act")]
+    rule = speech(1, title="PROVIDING FOR CONSIDERATION OF SENATE AMENDMENT TO H.r. 2347, SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)
+    text = speech(2, title="SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)       # the bill's printed text
+    other = speech(3, title="AI CHIPS")
+    errors = []
+    assert week.retitle_record_headings(bills, [rule, text, other], errors) == 2 and not errors
+    assert other["title"] == "AI CHIPS" and "heading_as_printed" not in other
+    assert text["heading_as_printed"] == "SURVIVOR JUSTICE TAX PREVENTION ACT"
+    for x in (rule, text):
+        line = render.record_line(x, 2026, [new])
+        assert "Survivor" not in line and "Bipartisan American Affordability and Jobs Act of 2026" in line
+    assert "H.R. 2347" in render.record_line(rule, 2026, [new])
+    # a former title that is another listed bill's current title is never used to repoint a heading
+    swap = [bill(1, title="Survivor Justice Tax Prevention Act"), bill(2347, title=new)]
+    monkeypatch.setattr(week.sources, "bill_title_rows", lambda k: rows.get(k, []))
+    again = speech(4, title="SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)
+    assert week.retitle_record_headings(swap, [again], []) == 0 and again["title"] == "SURVIVOR JUSTICE TAX PREVENTION ACT"

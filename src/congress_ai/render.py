@@ -816,16 +816,10 @@ def is_speech(s: dict) -> bool:
 
 
 def record_title(title: str, bill_titles=()) -> str:
-    """A Record heading as the email shows it: sentence case (nice_case), 'H.r.' written 'H.R.', and a bill's
-    shell title swapped for its current one. GPO heads a House debate on a Senate amendment with the House vehicle's
-    original title ('H.r. 2347, Survivor Justice Tax Prevention Act' for the Bipartisan American Affordability and
-    Jobs Act); text.yaml shell_titles maps each such title to the bill's real one, so a reader isn't left asking
-    what a tax bill is doing in a permitting email."""
+    """A Record heading as the email shows it: sentence case (nice_case) and 'H.r.' written 'H.R.'. (A bill's former
+    title in a heading is already replaced at collection: week.retitle_record_headings.)"""
     t = nice_case(title or "", bill_titles)
-    t = re.sub(r"\b([HS])\.(r|res|j\. ?res|con\. ?res)\.", lambda m: f"{m.group(1)}.{m.group(2).title()}.", t)
-    for old, new in (TEXT.get("shell_titles") or {}).items():
-        t = re.sub(re.escape(old), new, t, flags=re.I)
-    return t
+    return re.sub(r"\b([HS])\.(r|res|j\. ?res|con\. ?res)\.", lambda m: f"{m.group(1)}.{m.group(2).title()}.", t)
 
 
 def record_line(s: dict, year: int, bill_titles=()) -> str:
