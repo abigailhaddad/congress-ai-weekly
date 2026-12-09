@@ -319,6 +319,11 @@ DESCRIPTIVE = re.compile(r"(?:An?|To|Providing|Authorizing|Expressing|Recognizin
                          r"Directing|Establishing|Amending|Making|Relating|Waiving|Disapproving)\b")
 
 
+def badge(url):
+    """The UPCOMING button: a link to the bill or meeting, styled as a pill (inline style, which is all email clients keep)."""
+    return f'<a href="{url}" style="{_G["upcoming_style"]}">{_G["upcoming"]}</a>'
+
+
 def bill_sentence(xs, clause):
     """One bill, from all items about it: title, number, sponsor, purpose, schedule, this window's actions, earlier step."""
     x = next((y for y in xs if y.get("title")), xs[0])
@@ -337,7 +342,7 @@ def bill_sentence(xs, clause):
         s = [f"{name}{who}."]
     sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
     if sched:       # a tag at the front, so what is on the schedule can be scanned for
-        s[0] = f"**{_G['upcoming']}** ({sched}): {s[0]}"
+        s[0] = f"{badge(x['url'])} {sched}: {s[0]}"
     acts = sorted({(d, t) for y in xs for d, t in (y.get("actions") or []) + (y.get("api_actions") or [])})
     seen = set()
     for d, t in acts:
@@ -358,7 +363,7 @@ def bill_sentence(xs, clause):
 def item_line(x):
     if x["kind"] == "meeting":
         lead = f"{x.get('when') or fdate(x['date'])}, {x['committee']}"
-        s = (f"**{_G['upcoming']}** " if x.get("scheduled") else "") + f"{lead}: {x['desc']} ({L(*x['link'])})"
+        s = (badge(x["link"][1]) + " " if x.get("scheduled") else "") + f"{lead}: {x['desc']} ({L(*x['link'])})"
         return s + (f". {end(x['summary'])}" if x.get("summary") else "")
     if x["kind"] == "record":
         who = f"{x['speaker']}, " if x.get("speaker") else ""
@@ -477,7 +482,7 @@ def verify(md, items, used, post_md):
         if used[x["id"]] != 1:
             problems.append(f"item {x['id']} placed {used[x['id']]} times")
     src_links = set(u for _, u in LINK.findall(post_md))
-    for t, u in LINK.findall(md):
+    for u in [u for _, u in LINK.findall(md)] + re.findall(r'href="([^"]+)"', md):
         if u not in src_links:
             problems.append(f"link not in the post: {u}")
     for u in src_links:
@@ -485,7 +490,8 @@ def verify(md, items, used, post_md):
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
     allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']}"
-    plain = LINK.sub(r"\1", md).replace("*", "")
+    md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text
+    plain = LINK.sub(r"\1", md_text).replace("*", "")
     for tok in set(re.findall(r"\b\d[\d,–\-]*\d\b|\b\d\b", plain)):
         if tok not in allowed:
             problems.append(f"number not in sources: {tok}")
@@ -493,7 +499,7 @@ def verify(md, items, used, post_md):
     for tok in set(re.findall(r"\b[A-Z][a-zA-Z'’\-]{2,}\b", plain)):
         if tok.lower() not in allowed_lower:       # a source word recapitalized by a template is not a new fact
             problems.append(f"capitalized word not in sources: {tok}")
-    bare = LINK.sub(r"\1", md)
+    bare = LINK.sub(r"\1", md_text)
     for pat, what in ((r"[{}]", "brace"), (r"\bNone\b", "None"), (r"https?://", "bare URL"), (r"\[\s*\]|\(\s*\)", "empty brackets"),
                       (r"'[a-zA-Z]+':", "dict key")):
         if re.search(pat, bare):
