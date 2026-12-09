@@ -292,3 +292,35 @@ def test_the_grouped_email_has_no_floor_votes_since_section_but_a_recess_week_ke
     w["back"] = {**base, "recess": True, "session": [{"senate": "met", "house": "met"}]}
     items, _, _ = grouped_items.items_from_week(START, w)
     assert [x for x in items if x["section"] == grouped_items.BACK]
+
+
+def test_verify_allows_the_words_of_a_bills_own_action_text():
+    # H.R. 2347 (Nov 30 week): its week action "Signed by President." is printed on its line, in no post text or fact; the check
+    # rejected "Signed" and "President" and the whole topic fell back to the standard layout
+    x = {"id": "i01", "label": "H.R. 2347", "facts": [], "actions": [(dt.date(2026, 11, 26), "Signed by President.")], "api_actions": []}
+    md = "H.R. 2347\n- Signed by President."
+    assert grouped.verify(md, [x], {"i01": 1}, "H.R. 2347") == []
+    y = {**x, "actions": []}            # without that action text the words really are unsupported
+    assert any("Signed" in p for p in grouped.verify(md, [y], {"i01": 1}, "H.R. 2347"))
+
+
+def test_verify_does_not_expect_links_from_the_dropped_floor_votes_since_section():
+    # Nov 16 workforce/transparency dry-runs fell back to the standard layout: every "post link missing" was a link in the
+    # "Floor votes since the week ended" section, which the grouped email does not carry (PR 12)
+    x = {"id": "i01", "label": "H.R. 1", "facts": [], "actions": [], "api_actions": []}
+    post = ("## Bills that moved\n- [H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)\n\n"
+            f"## {grouped.SINCE} (Dec 1)\n- [S. 572](https://www.congress.gov/bill/119th-congress/senate-bill/572)\n\n## Coming up\n")
+    md = "[H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)"
+    assert not [p for p in grouped.verify(md, [x], {"i01": 1}, post) if "link" in p]
+    post_back = post.replace(grouped.SINCE, "Since Congress returned")      # a recess week's own section is still expected
+    assert any("senate-bill/572" in p for p in grouped.verify(md, [x], {"i01": 1}, post_back))
+
+
+def test_a_bill_that_became_law_leads_and_is_not_also_signed_on_the_same_day():
+    law = {"id": "i01", "kind": "bill", "actions": [(dt.date(2026, 12, 3), "Became law (Public Law 119-155)."),
+                                                      (dt.date(2026, 12, 3), "Signed by the President.")]}
+    assert grouped.item_rank(law) == 100
+    assert grouped.item_rank({"id": "i02", "kind": "bill", "actions": [(dt.date(2026, 12, 3), "Passed the Senate by unanimous consent.")]}) < 100
+    assert [t for _, t in grouped.past_actions([law])] == ["Became law (Public Law 119-155)."]
+    signed_only = {**law, "actions": [(dt.date(2026, 12, 4), "Signed by the President.")]}
+    assert [t for _, t in grouped.past_actions([signed_only])] == ["Signed by the President."]

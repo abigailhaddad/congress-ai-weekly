@@ -343,7 +343,8 @@ def past_actions(xs):
             continue
         seen.add(t.lower())
         out.append((d, t))
-    return out
+    law_days = {d for d, t in out if t.startswith("Became law")}
+    return [(d, t) for d, t in out if not (t.startswith("Signed by the President") and d in law_days)]   # "Became law" already says it
 
 
 def bill_sentence(xs, clause):
@@ -476,7 +477,10 @@ def item_rank(x):
     """How much an item matters, for ordering entries (congress_common.actions.rank for bill actions)."""
     if x["kind"] == "bill":
         acts = [t for _, t in (x.get("actions") or []) + (x.get("api_actions") or [])]
-        r = max([A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20])
+        # A.rank scores the translated "Became law (Public Law ...)" and "Signed by the President." at 10, so a bill that
+        # became law in the window ranked last in its section (permitting, Nov 30 week: H.R. 2347)
+        r = max([100 if t.startswith(("Became law", "Signed by the President")) else
+                 A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20])
         return max(r, 85) if x.get("scheduled") else r     # scheduled for a floor vote
     if x["kind"] == "ethics":
         return 75
@@ -552,7 +556,10 @@ def verify(md, items, used, post_md):
     for x in items:
         if used[x["id"]] != 1:
             problems.append(f"item {x['id']} placed {used[x['id']]} times")
-    src_links = set(u for _, u in LINK.findall(post_md))
+    # the standard post's "Floor votes since" section is not carried into the grouped email (its items are dropped in
+    # grouped_items), so its links are not expected; a recess week's "Since Congress returned" section is a different heading
+    post_links = re.sub(rf"^## {re.escape(SINCE)}.*?(?=^## |\Z)", "", post_md, flags=re.M | re.S)
+    src_links = set(u for _, u in LINK.findall(post_links))
     for u in [u for _, u in LINK.findall(md)] + re.findall(r'href="([^"]+)"', md):
         if u not in src_links:
             problems.append(f"link not in the post: {u}")
@@ -560,6 +567,7 @@ def verify(md, items, used, post_md):
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
     allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
+    allowed += " " + " ".join(t for x in items for _, t in (x.get("actions") or []) + (x.get("api_actions") or []))   # a bill's own action text is printed on its line
     allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']} {' '.join(v.capitalize() for v in _G['gerunds'].values())}"
     md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text
     plain = LINK.sub(r"\1", md_text).replace("*", "")
