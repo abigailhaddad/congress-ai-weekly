@@ -28,7 +28,7 @@ def test_the_scheduled_run_does_every_topic_in_separate_queues():
     assert "concurrency" not in WF                          # no workflow-wide queue shared by both topics
 
 
-PIN = "@15335284bae4b61bf3212f8d4fb349de39259eed"   # GitHub needs the full commit in uses:
+PIN = "@afd5ffc1268f0646b2521dcafe2fdf4045a1b34c"   # GitHub needs the full commit in uses:
 
 
 def step(name):
@@ -126,4 +126,4 @@ def test_every_topic_mail_pin_is_the_same_commit():
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "weekly.yml").read_text() \
         + (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
     pins = set(re.findall(r"topic-mail[^@\s]*@([0-9a-f]{40})", text))
-    assert pins == {"15335284bae4b61bf3212f8d4fb349de39259eed"}, pins
+    assert pins == {"afd5ffc1268f0646b2521dcafe2fdf4045a1b34c"}, pins
