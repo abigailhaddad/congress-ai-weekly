@@ -316,6 +316,18 @@ def test_verify_does_not_expect_links_from_the_dropped_floor_votes_since_section
     assert any("senate-bill/572" in p for p in grouped.verify(md, [x], {"i01": 1}, post_back))
 
 
+def test_verify_still_expects_the_footer_links_when_the_floor_votes_since_section_is_last():
+    # Dec 18, 2026 transparency rerun fell back to the standard layout: the section was the last "## " heading, so the
+    # old pattern ran to the end of the post and removed the coverage line and footer links with it
+    x = {"id": "i01", "label": "H.R. 1", "facts": [], "actions": [], "api_actions": []}
+    foot = "[full list](https://github.com/o/r/blob/main/lists/x.md) and [Code](https://github.com/o/r)"
+    post = ("## Bills that moved\n- [H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)\n\n"
+            f"## {grouped.SINCE} (Dec 9)\n- [S. 572](https://www.congress.gov/bill/119th-congress/senate-bill/572)  \n  Dec 9: Passed.\n\n"
+            f"Week of Nov 30.\n\n{foot}\n")
+    md = "[H.R. 1](https://www.congress.gov/bill/119th-congress/house-bill/1)\n\n" + foot
+    assert not [p for p in grouped.verify(md, [x], {"i01": 1}, post) if "link" in p]
+
+
 def test_a_bill_that_became_law_leads_and_is_not_also_signed_on_the_same_day():
     law = {"id": "i01", "kind": "bill", "actions": [(dt.date(2026, 12, 3), "Became law (Public Law 119-155)."),
                                                       (dt.date(2026, 12, 3), "Signed by the President.")]}
@@ -324,3 +336,13 @@ def test_a_bill_that_became_law_leads_and_is_not_also_signed_on_the_same_day():
     assert [t for _, t in grouped.past_actions([law])] == ["Became law (Public Law 119-155)."]
     signed_only = {**law, "actions": [(dt.date(2026, 12, 4), "Signed by the President.")]}
     assert [t for _, t in grouped.past_actions([signed_only])] == ["Signed by the President."]
+
+
+def test_the_glance_block_and_coverage_line_carry_into_the_grouped_email_and_pass_its_check(fakes):
+    w = {**wk(), "counts": {"bills_acting": 1234, "meetings_in_week": 21, "record_granules": 784}}
+    body = render.body(START, w)
+    gl, cv = render.glance(START, w, with_top=True), render.coverage(START, w)
+    assert gl and cv and cv in body
+    md, _ = grouped.regroup(START, w, body)                      # regroup raises GroupedError if its own check finds a problem
+    assert md.startswith("## At a glance") and cv in md
+    assert md.index("## At a glance") < md.index("## MEASURES ON THE FLOOR OR IN COMMITTEE") < md.index(cv)

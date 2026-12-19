@@ -32,13 +32,14 @@ def test_methods_page_hard_codes_nothing_that_changes(slug):
     assert not re.search(r"\\b|\(\?[:i-]|\\w", raw), "regex syntax"
     assert f"config/{slug}.yaml" in raw and f"src/congress_ai/topics/" in raw and f"lists/{slug}" in raw
     assert "src/congress_ai/crs.py" in raw and "src/congress_ai/cbo.py" in raw   # one bullet per step, linking its file
-    extra = {"congress-transparency": ["- GAO legal decisions", "- Ethics committees"]}.get(slug, [])   # sources: in its yaml
+    extra = {"congress-transparency": ["- GAO legal decisions", "- Ethics committees", "- Legislative branch offices"]}.get(slug, [])   # sources: in its yaml
     assert len(text.split()) < 120 + 20 * len(extra)                     # each source of the topic's own adds one short bullet
     lines = [l for l in raw.strip().splitlines() if l.strip()]
     assert not lines[0].startswith("-") and all(l.startswith("- ") for l in lines[1:])   # one sentence, then bullets
     assert [l.split(":")[0] for l in lines[1:]] == ["- Data", "- Keyword screen", "- Claude", "- Checks",
                                               "- CRS reports", "- CBO estimates", *extra, "- Full lists"]
-    for step, f in (("- GAO legal decisions", "src/congress_ai/gao.py"), ("- Ethics committees", "src/congress_ai/ethics.py")):
+    for step, f in (("- GAO legal decisions", "src/congress_ai/gao.py"), ("- Ethics committees", "src/congress_ai/ethics.py"),
+                    ("- Legislative branch offices", "src/congress_ai/pages.py")):
         assert (f in raw) == (step in extra)
 
 

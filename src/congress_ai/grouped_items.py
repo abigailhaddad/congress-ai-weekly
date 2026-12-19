@@ -168,4 +168,5 @@ def items_from_week(start: dt.date, wk: dict) -> tuple[list[dict], list[str], di
     end = start + dt.timedelta(days=6)
     if back_end:
         end = max(end, back_end)
-    return items, ([rn] if rn else []), {"start": start, "end": end}
+    gl = render.glance(start, wk, plan, with_top=True)        # the same block the standard email has (render.glance)
+    return items, ([rn] if rn else []) + (["\n".join(gl).rstrip()] if gl else []), {"start": start, "end": end}

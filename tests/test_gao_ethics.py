@@ -239,7 +239,7 @@ def test_every_document_goes_to_claude_with_hit_passages_or_its_opening():
 
 
 def test_sources_are_switched_on_per_topic_in_yaml():
-    assert topics.get("congress-transparency").SOURCES == ("gao", "ethics")
+    assert topics.get("congress-transparency").SOURCES == ("gao", "ethics", "pages")
     for slug in ("congress-ai", "congress-workforce", "congress-permitting", "congress-nuclear"):
         assert topics.get(slug).SOURCES == ()
 

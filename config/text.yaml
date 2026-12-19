@@ -26,6 +26,26 @@ sections:
   crs: CRS reports                          # Congressional Research Service reports published in the week
   gao: GAO legal decisions                  # topics with `sources: [gao]` in their yaml (gao.py)
   ethics: Ethics committees                 # topics with `sources: [ethics]` (ethics.py)
+  pages: Legislative branch offices         # topics with `sources: [pages]` (pages.py: Architect of the Capitol, Congressional Data Task Force)
+# The block under the top item (render.glance): the next few items of the email as one line each, built from
+# the same checked descriptions the sections use (no new text is written). Nothing when fewer than `min` items qualify.
+at_a_glance:
+  heading: At a glance
+  max: 5
+  min: 3
+  bill: "{link} {title}: {summary}"
+  meeting: "{what} ({link}, {date}): {summary}"
+  meeting_unnamed: A committee meeting
+  doc: "{link}: {summary}"                  # a GAO decision, ethics release or legislative-branch page
+# What the week's scan covered (render.coverage): numbers the run counted, nothing about quality. A count the run did
+# not record is left out of its sentence; with none, the note is not shown.
+coverage:
+  line: "Week of {week}, {year}. {scanned} {reviewed}"
+  scanned: "Scanned {parts}."
+  scanned_bills: "{n} bills with a recorded action on or after {date}"
+  scanned_meetings: "{n} committee meetings in the week (canceled ones left out)"
+  scanned_record: "{n} sections of the Congressional Record"
+  reviewed: "{n} {items} passed the keyword screen and were each judged for relevance."
 # Said when something that qualified is left out of the email (render.cut_notes); nothing when all fit.
 explore_cut: "{n} more {items} found outside the usual keyword search {were} judged in scope but not shown: the email shows at most {max} a week."
 # Above the footer when the full list has items the email leaves out (passing mentions, items with no checked
@@ -97,6 +117,7 @@ lines:
   # not a version line (a letter, 2026-12-01): never its quoted title; only what the title says, else the bare line
   cbo_preliminary: CBO preliminary estimate # link text when the title says "Preliminary Estimate"
   cbo_amendment: "of an amendment to the bill"   # the title says "an Amendment (in the Nature of a Substitute) to <this bill>"
+  held: "held {date}"                       # a Congressional Data Task Force event: the day it took place
   posted: "posted {date}"                   # a GAO decision or an ethics committee release: the day it was posted
   ethics_house: House Ethics                # link text for a House Committee on Ethics release
   ethics_senate: Senate Ethics              # link text for a Senate Select Committee on Ethics release
@@ -174,6 +195,7 @@ grouped:
     emphasizing: emphasizes
     stressing: stresses
   canceled_duplicate: a duplicate listing was canceled   # in brackets after Held, when Congress.gov lists one hearing more than once
+  held: Held                                  # the closing on an event that took place in the week
   posted: Posted                              # the closing "Nov 23: ..." on an Ethics release or GAO decision
   upcoming: UPCOMING                          # the button on a scheduled bill or meeting, so a reader can scan what is on the schedule
   # inline styles only: email clients drop <style> blocks and <button> elements, so the button is a styled span (not a link: clients recolour link text)

@@ -92,6 +92,7 @@ def kind_head(item: dict) -> str:
     """What the item is, as Claude is told it."""
     return {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
             "crs": "CRS report", "gao": "GAO legal decision",
+            "pages": {"aoc": "Architect of the Capitol notice", "cdtf": "Congressional Data Task Force event"}.get(item.get("chamber"), ""),
             "ethics": {"house": "House Ethics Committee release", "senate": "Senate Ethics Committee release"}.get(item.get("chamber"), "")}[item["kind"]]
 
 
@@ -118,7 +119,7 @@ def item_prompt(item: dict) -> str:
         lines.append("Only this title, from Congress.gov, is known: the bill number now carries new text that is not "
                      "given here. Judge from the title alone.")
     if item["kind"] == "meeting" and item.get("committees"):
-        lines.append("Committee: " + "; ".join(item["committees"]))
+        lines.append("Committee: " + "; ".join(str(c) for c in item["committees"] if c))
     for i, p in enumerate(item.get("passages") or [], 1):
         lines.append(f"[{i}] {p['text']}")
     lines.append("</item>")

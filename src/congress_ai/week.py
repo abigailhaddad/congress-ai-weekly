@@ -16,7 +16,7 @@ from congress_common import actions, upcoming
 from congress_common import congress as cc
 from congress_common.upcoming import UPCOMING_DAYS, meeting_item  # noqa: F401
 
-from . import cbo, crs, ethics, gao, screen, sources
+from . import cbo, crs, ethics, gao, pages, screen, sources
 from .topics import active
 
 EASTERN = ZoneInfo("America/New_York")
@@ -133,7 +133,8 @@ def api_problems(wk: dict) -> list[str]:
 
 def floor_vote(a: dict) -> bool:
     t = a.get("text") or ""
-    return actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))
+    return (actions.rank(t) >= PASSAGE_RANK or bool(CLOTURE.search(t) or RECORDED_VOTE.search(t))
+            or bool(re.match(r"\s*Vetoed by President", t, re.I)))   # a veto is a step the votes block must show
 
 
 def last_full_week(today: dt.date) -> dt.date:
@@ -642,7 +643,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
         item = screen.screen_item(raw)
         (misses["meetings"] if item is None else meetings).append(item or raw)
         (item or raw).update({"date": when.date().isoformat(), "type": m.get("type"), "status": m.get("meetingStatus"),
-                     "chamber": m.get("chamber"), "committees": [c.get("name") for c in m.get("committees") or []],
+                     "chamber": m.get("chamber"), "committees": [c["name"] for c in m.get("committees") or [] if c.get("name")],
                      "related_bills": related, "url": sources.meeting_url(m)})
     log(f"committee meetings checked: {len(ms)}; in the week and passing the screen: {len(meetings)}")
 
@@ -711,7 +712,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     # ---- GAO legal decisions and ethics committee releases, for the topics that read them (gao.py, ethics.py); like CRS,
     # a failure holds the send (section_errors)
     docs = {}
-    for name, mod in (("gao", gao), ("ethics", ethics)):
+    for name, mod in (("gao", gao), ("ethics", ethics), ("pages", pages)):
         if name not in active().SOURCES or "docs" not in parts:
             continue
         raw, info = mod.collect(start, end)

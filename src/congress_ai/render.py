@@ -44,7 +44,25 @@ from topic_mail import footer, how_url
 from congress_common import subject as subject_line
 from congress_common import upcoming
 from congress_common import actions
-from congress_common.actions import rank as action_rank
+from congress_common.actions import rank as _common_rank
+
+# Veto and override actions (H.R. 185, Dec 16-17, 2026). congress-common ranks "Vetoed by President" as 10 and words
+# "Passed House over veto" as a plain passage, so the post-week votes block dropped the veto and showed an override
+# as "Passed the House". Handled here until congress-common knows them (a change to a repo other projects use).
+VETOED = re.compile(r"^Vetoed by President", re.I)
+OVERRIDE = re.compile(r"^(?:Passed/agreed to in (?:House|Senate): )?Passed (House|Senate) over veto", re.I)
+VETO_PROCEDURE = re.compile(r"^Veto message received|veto message(?: from the President)?\.?$|"
+                            r"^Veto Message considered|^Two-thirds of the Members present|"
+                            r"objections of the President to .* would be spread|^POSTPONED CONSIDERATION OF VETO", re.I)
+
+
+def action_rank(text: str) -> int:
+    t = " ".join(str(text or "").split())
+    if VETOED.match(t):
+        return 97
+    if m := OVERRIDE.match(t):
+        return 94 if m.group(1).title() == "House" else 93
+    return _common_rank(text)
 from congress_common.checks import OFFICIAL_TITLE, adds_to, short_title  # noqa: F401
 from congress_common.markdown import TITLE_MAX, esc, link, short_date, truncate, url  # noqa: F401
 from congress_common.upcoming import (BILL_REF, NOMINEE, committee_short, dedupe_joint, meeting_kind,  # noqa: F401
@@ -247,6 +265,14 @@ CENT = {"main subject": 2, "substantial part": 1, "passing mention": 0}
 def plain_action(a: dict, b: dict | None = None) -> str | None:
     """One action in plain English (congress_common.actions); None for procedure that is never shown. An action no
     rule covers keeps its text, minus Record cites, vote and calendar numbers."""
+    t = " ".join(str(a.get("text") or "").split())
+    if VETO_PROCEDURE.search(t):                       # bookkeeping around a veto; the veto and the override lines say it
+        return None
+    if m := OVERRIDE.match(t):
+        line = actions.plain(a, "")
+        chamber = m.group(1).title()
+        votes = line[1].split(",", 1)[1] if line and "," in line[1] else ""
+        return f"Passed the {chamber} over the President's veto{',' if votes else ''}{votes}"
     bill_type = str((b or {}).get("bill_key") or (b or {}).get("id") or "").split("-")[1:2]
     p = actions.plain(a, bill_type[0] if bill_type else "")
     if p:
@@ -873,7 +899,7 @@ def crs_block(x: dict, year: int) -> list[str]:
     return [f"{line}  \n  {esc(x['verdict']['summary'])}"]
 
 
-DOC_KINDS = ("gao", "ethics")                           # wk keys and item kinds; section headings in text.yaml
+DOC_KINDS = ("gao", "ethics", "pages")                           # wk keys and item kinds; section headings in text.yaml
 _STATEMENT = re.compile(r"^Statement of the (?:Chairman and Ranking Member of the )?Committee on Ethics Regarding (.+)$", re.I)
 
 
@@ -890,7 +916,7 @@ def doc_line(x: dict, year: int) -> str:
     '[House Ethics](...) Statement regarding Representative Mike Collins · posted Nov 23'."""
     label = x.get("label") or {"house": LINES["ethics_house"], "senate": LINES["ethics_senate"]}[x["chamber"]]
     return (f"{link(label, x['url'])} {esc(truncate(doc_title(x)))} · "
-            f"{LINES['posted'].format(date=short_date(x.get('date'), year))}")
+            f"{LINES[x.get('when') or 'posted'].format(date=short_date(x.get('date'), year))}")
 
 
 def docs_shown(wk: dict, kind: str) -> list[dict]:
@@ -1208,6 +1234,87 @@ def cut_notes(wk: dict) -> list[str]:
     return out
 
 
+def _glance_text(x: dict, year: int, bl: dict, skip) -> str | None:
+    """One At a glance bullet for a bill or meeting: its identifier and the checked description its section shows,
+    or None when it has no description of its own to show (a renamed bill, a meeting whose description only restates
+    its title)."""
+    G = TEXT["at_a_glance"]
+    summ = ((x.get("verdict") or {}).get("summary") or "").strip()
+    if not summ or x.get("renamed"):
+        return None
+    summ = esc(summ if summ.endswith((".", "!", "?")) else summ + ".")
+    if x["kind"] == "bill":
+        st = short_title(x)
+        return G["bill"].format(link=link(x["label"], x["url"]), title=esc(st) if st else "", summary=summ).replace("  ", " ").replace(" :", ":")
+    if x["kind"] in DOC_KINDS:
+        if x["verdict"].get("status") != "kept" or x["verdict"].get("centrality") not in ("main subject", "substantial part") \
+                or not adds_to(summ, doc_title(x)):
+            return None
+        label = x.get("label") or {"house": LINES["ethics_house"], "senate": LINES["ethics_senate"]}.get(x.get("chamber"), "")
+        return G["doc"].format(link=link(label, x["url"]), summary=summ)
+    if x["kind"] == "meeting":
+        if not adds_to(x["verdict"]["summary"], meeting_desc(x, bl, skip)):
+            return None
+        return G["meeting"].format(what=esc(committees_shown(x["committees"])) if x.get("committees") else G["meeting_unnamed"],
+                                   link=link(meeting_link_text(x), x["url"]), date=short_date(x["date"], year), summary=summ)
+    return None
+
+
+def glance(start: dt.date, wk: dict, plan: dict | None = None, with_top: bool = False) -> list[str]:
+    """The At a glance block, under the top item: up to `max` of the other bills and meetings the email shows, by the order
+    the sections use (order_key), one line each from the item's checked description. [] when fewer than `min` qualify."""
+    G = TEXT["at_a_glance"]
+    plan = plan or email_plan(wk)
+    year = (start + dt.timedelta(days=6)).year
+    top = plan["top"]
+    cands = sorted([x for _, xs in plan["sections"] for x in xs if x is not top]
+                   + [x for k in DOC_KINDS for x in docs_shown(wk, k)], key=order_key)
+    if with_top and top is not None:
+        cands.insert(0, top)
+    out = []
+    seen = {top.get("bill_key") or top["id"]} if top is not None and not with_top else set()   # else the top item is already the opening
+    for x in cands:
+        if x["kind"] not in ("bill", "meeting", *DOC_KINDS):
+            continue
+        key = x.get("bill_key") or x["id"]
+        if key in seen:
+            continue
+        text = _glance_text(x, year, plan["bl"], plan["skip"].get(x["id"], frozenset()))
+        if text:
+            seen.add(key)
+            out.append((x, text))
+        if len(out) == G["max"]:
+            break
+    lines = []
+    for x, text in out:       # two bills with the same short title are told apart by sponsor (text is code-built, so the sponsor is checked data)
+        if x["kind"] == "bill" and x.get("sponsor") and not x.get("renamed") and short_title(x) and len({y.get("sponsor") for y, _ in out if y["kind"] == "bill" and short_title(y) == short_title(x)}) > 1:
+            text = text.replace(esc(short_title(x)), f"{esc(short_title(x))} ({esc(x['sponsor'])})", 1)
+        lines.append(f"- {text}")
+    out = lines
+    return [f"## {G['heading']}", "", *out, ""] if len(out) >= G["min"] else []
+
+
+def coverage(start: dt.date, wk: dict) -> str | None:
+    """What the week's scan covered, from the counts the run recorded (week.collect) and the verdicts: how many bills,
+    meetings and Record sections were scanned, and how many items passed the keyword screen and were judged. A count
+    the run did not record is left out; None when there is nothing to say. Says nothing about what was kept or shown
+    (the line above the footer does)."""
+    C = TEXT["coverage"]
+    n = wk.get("counts") or {}
+    parts = [f for f in (
+        C["scanned_bills"].format(n=f"{n['bills_acting']:,}", date=short_date(start, start.year)) if "bills_acting" in n else None,
+        C["scanned_meetings"].format(n=f"{n['meetings_in_week']:,}") if "meetings_in_week" in n else None,
+        C["scanned_record"].format(n=f"{n['record_granules']:,}") if "record_granules" in n else None) if f]
+    judged = [x for k in ("bills", "meetings", "record", "crs", *DOC_KINDS) for x in wk.get(k, [])
+              if not x.get("explored_in_email") and (x.get("verdict") or {}).get("status") in ("kept", "dropped")]
+    reviewed = C["reviewed"].format(n=f"{len(judged):,}", items="item" if len(judged) == 1 else "items") if judged else ""
+    scanned = C["scanned"].format(parts=", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]) if parts else ""
+    if not (scanned or reviewed):
+        return None
+    year = (start + dt.timedelta(days=6)).year
+    return C["line"].format(week=week_label(start), year=year, scanned=scanned, reviewed=reviewed).strip()
+
+
 def body(start: dt.date, wk: dict) -> str:
     year = (start + dt.timedelta(days=6)).year
     plan = email_plan(wk)
@@ -1219,6 +1326,7 @@ def body(start: dt.date, wk: dict) -> str:
     ld = lead(featured, year, crs_shown(wk), bl, floor_items(wk))
     if ld:
         out += [f"## {_S['top']}", "", with_cbo(ld, top, start, year), ""]
+    out += glance(start, wk, plan)
     for head, xs in plan["sections"]:
         if xs:
             out += [f"## {head}", ""] + [with_cbo(l, x, start, year) for x in xs
@@ -1233,6 +1341,9 @@ def body(start: dt.date, wk: dict) -> str:
     cu = plan["coming_up"]
     if cu:
         out += [f"## {upcoming.HEADING}", ""] + [l for x in cu for l in coming_up_block(x, skip.get(x["id"], frozenset()))] + [""]
+    cv = coverage(start, wk)
+    if cv:
+        out += [cv, ""]
     notes = cut_notes(wk)
     if notes:
         out += [" ".join(notes), ""]

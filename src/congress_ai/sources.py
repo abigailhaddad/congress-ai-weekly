@@ -120,7 +120,8 @@ def member_label(m: dict) -> str:
     full = m.get("fullName") or ""
     title = "Sen." if full.startswith("Sen.") else "Del." if full.startswith("Del.") else \
         "Res. Comm." if full.startswith("Res") else "Rep."
-    name = " ".join(x for x in (m.get("firstName"), m.get("lastName")) if x)
+    nick = re.search(r'"([^"]+)"', f"{m.get('middleName') or ''} {full}")   # Eric A. "Rick" Crawford goes by Rick
+    name = " ".join(x for x in (nick.group(1) if nick else m.get("firstName"), m.get("lastName")) if x)
     return f"{title} {name} ({m.get('party')}-{m.get('state')})"
 
 

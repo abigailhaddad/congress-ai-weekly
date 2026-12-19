@@ -21,7 +21,7 @@ import urllib.request
 from congress_common import actions as A
 from topic_mail import footer, how_url
 
-from . import render
+from . import render, sources
 from . import topics as _topics
 from .grouped_items import BACK, SINCE, items_from_week
 from .grouped_prompts import CLAUSE_SYSTEM, TOPICS_SYSTEM
@@ -90,9 +90,7 @@ def bill_api(label):
     sp = b["sponsors"][0] if b.get("sponsors") else None
     sponsor = None
     if sp:   # "Sen. Peters, Gary C. [D-MI]" -> "Sen. Gary Peters (D-MI)"
-        first = sp.get("firstName", "").split()[0] if sp.get("firstName") else ""
-        title = "Sen." if t in ("s", "sres") else "Rep."
-        sponsor = f"{title} {first} {sp['lastName']} ({sp['party']}-{sp['state']})"
+        sponsor = sources.member_label(sp)
     return {"sponsor": sponsor, "introduced": dt.date.fromisoformat(b["introducedDate"]), "type": t, "actions": acts,
             "source": f"https://api.congress.gov/v3/bill/119/{t}/{m[2]}"}
 
@@ -425,6 +423,8 @@ def item_line(x):
         return f"GAO decision {L(x['label'], x['url'])}, *{x['title']}*" + (f": {end(x['summary'])[:-1]}" if x["summary"] else "") + "." + closing(x, _G["posted"])
     if x["kind"] == "ethics":
         return f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}." + closing(x, _G["posted"])
+    if x["kind"] == "pages":
+        return f"{L(x['label'], x['url'])}: {end(x['summary'] or x['title'])[:-1]}." + closing(x, _G[x.get("when") or "posted"])
     if x["kind"] == "bill":
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
@@ -484,6 +484,8 @@ def item_rank(x):
         return max(r, 85) if x.get("scheduled") else r     # scheduled for a floor vote
     if x["kind"] == "ethics":
         return 75
+    if x["kind"] == "pages":
+        return 40
     if x["kind"] == "meeting":
         if x.get("canceled"):
             return 5
@@ -558,7 +560,7 @@ def verify(md, items, used, post_md):
             problems.append(f"item {x['id']} placed {used[x['id']]} times")
     # the standard post's "Floor votes since" section is not carried into the grouped email (its items are dropped in
     # grouped_items), so its links are not expected; a recess week's "Since Congress returned" section is a different heading
-    post_links = re.sub(rf"^## {re.escape(SINCE)}.*?(?=^## |\Z)", "", post_md, flags=re.M | re.S)
+    post_links = re.sub(rf"^## {re.escape(SINCE)}[^\n]*\n(?:(?:[-\t ][^\n]*)?\n)*", "", post_md, flags=re.M)   # the heading and its bullets only: the coverage line and footer after it stay
     src_links = set(u for _, u in LINK.findall(post_links))
     for u in [u for _, u in LINK.findall(md)] + re.findall(r'href="([^"]+)"', md):
         if u not in src_links:
@@ -634,7 +636,7 @@ def regroup(start, wk, body):
                 clauses[x["id"]] = c
             else:
                 rejected[x["id"]] = why
-        md, used = assemble(items, intro, topic, kind, clauses, notes=[" ".join(render.cut_notes(wk)), render.full_list_note(start, wk)])
+        md, used = assemble(items, intro, topic, kind, clauses, notes=[render.coverage(start, wk), " ".join(render.cut_notes(wk)), render.full_list_note(start, wk)])
     except GroupedError:
         raise
     except Exception as exc:  # noqa: BLE001 - any failure leaves the standard layout in place
