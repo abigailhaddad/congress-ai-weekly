@@ -27,6 +27,7 @@ def pages_never_live(monkeypatch):
     first = {pages.AOC_URL: aoc, pages.CDTF_URL: cdtf, pages.SDEM_URL: sdem, pages.LEADERS["sgop"][2]: sgop,
              pages.LEADERS["hdem"][2]: hdem, pages.LEADERS["hmaj"][2]: hmaj, pages.LEADERS["spkr"][2]: spkr,
              pages.OCC_URL: (d / "occ_press_advisories_2026-12-19.html").read_text(),
+             pages.USCP_URL: (d / "uscp_press_2026-12-19.html").read_text(),
              pages.CHA_URL: (d / "cha_modernization_2026-12-19.html").read_text()}
     real = pages.collect
     monkeypatch.setattr(pages, "ONE_PAGE", set())     # old weeks would otherwise hold on democraticleader (test_pages checks that rule itself)

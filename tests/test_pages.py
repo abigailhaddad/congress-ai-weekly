@@ -39,6 +39,8 @@ def fake(aoc_pages=None):
             return CDTF
         if url == pages.OCC_URL:
             return (D / "occ_press_advisories_2026-12-19.html").read_text() if not params else "<html></html>"
+        if url == pages.USCP_URL:
+            return (D / "uscp_press_2026-12-19.html").read_text() if not params else "<html></html>"
         if url == pages.CHA_URL:
             return (D / "cha_modernization_2026-12-19.html").read_text()
         if url == pages.OCWR_API:
@@ -69,7 +71,7 @@ def test_collect_week_with_a_notice_and_an_event():
 
 
 def test_a_quiet_week_is_not_an_error():
-    items, info = pages.collect(dt.date(2026, 8, 24), dt.date(2026, 8, 30), fake())
+    items, info = pages.collect(dt.date(2026, 8, 17), dt.date(2026, 8, 23), fake())
     assert items == [] and info["errors"] == []
 
 
@@ -83,7 +85,7 @@ def test_empty_first_page_or_changed_layout_holds():
     def get(url, params=None, **kw):
         return "<html><body>maintenance</body></html>"
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 11 and all("layout changed" in e or "ocwr.gov" in e for e in info["errors"])
+    assert items == [] and len(info["errors"]) == 12 and all("layout changed" in e or "ocwr.gov" in e for e in info["errors"])
 
 
 def test_unreadable_date_is_an_error_not_a_skip():
@@ -98,7 +100,7 @@ def test_fetch_failure_holds():
     def get(url, params=None, **kw):
         raise RuntimeError("down")
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 11
+    assert items == [] and len(info["errors"]) == 12
 
 
 def test_the_line_says_held_for_an_event_and_posted_for_a_notice():
@@ -225,3 +227,11 @@ def test_ocwr_board_decisions_are_read_too():
     assert info["errors"] == [] or all("democraticleader" in e for e in info["errors"])
     b = [x for x in items if x["chamber"] == "ocwr"]
     assert [x["date"] for x in b] == ["2026-12-16"] and "U.S. Capitol Police" in b[0]["title"]
+
+
+def test_uscp_every_row_is_parsed():
+    html = (D / "uscp_press_2026-12-19.html").read_text()
+    rows = pages.parse_uscp(html, dt.date(2026, 12, 20))
+    assert len(rows) == html.count("evo-media-object") == 10
+    assert rows[0]["title"] == "USCP Arrests Driver with Guillotine in Truckbed" and rows[0]["date"] == dt.date(2026, 8, 25)
+    assert all(r["url"].startswith("https://www.uscp.gov/media-center/press-releases/") for r in rows)

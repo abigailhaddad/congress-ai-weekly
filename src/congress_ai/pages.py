@@ -42,6 +42,7 @@ AOC_LINK = "https://www.aoc.gov"
 CDTF_URL = "https://usgpo.github.io/innovation/events/"
 CDTF_LINK = "https://usgpo.github.io"
 SDEM_URL = "https://www.democrats.senate.gov/newsroom/press-releases"
+USCP_URL = "https://www.uscp.gov/media-center/press-releases"
 OCC_URL = "https://conduct.house.gov/news/press-advisories"
 OCWR_API = "https://www.ocwr.gov/wp-json/wp/v2/posts"
 OCWR_BOARD_API = "https://www.ocwr.gov/wp-json/wp/v2/board-decisions"
@@ -261,6 +262,19 @@ def parse_occ(page: str, end: dt.date) -> list[dict]:
     return rows
 
 
+def parse_uscp(page: str, end: dt.date) -> list[dict]:
+    """U.S. Capitol Police press releases: the same Drupal layout, on uscp.gov."""
+    rows = parse_occ(page, end)
+    for r in rows:
+        r["url"] = r["url"].replace("https://conduct.house.gov", "https://www.uscp.gov", 1)
+    return rows
+
+
+def uscp(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    return paged("uscp.gov press releases", lambda n: (USCP_URL, {"page": n - 1} if n > 1 else None),
+                 parse_uscp, start, end, get, info, "uscp")
+
+
 def occ(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
     return paged("conduct.house.gov press advisories", lambda n: (OCC_URL, {"page": n - 1} if n > 1 else None),
                  parse_occ, start, end, get, info, "occ")
@@ -318,7 +332,7 @@ def cha(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
 def item(r: dict, source: str, text: str, when: str) -> dict:
     slug = re.sub(r"[^a-z0-9]+", "-", r["url"].lower()).strip("-")
     label = {"aoc": "Architect of the Capitol", "cdtf": "Congressional Data Task Force", "sdem": "Senate Democratic Leader",
-             "occ": "Office of Congressional Conduct", "ocwr": "Office of Congressional Workplace Rights",
+             "occ": "Office of Congressional Conduct", "uscp": "U.S. Capitol Police", "ocwr": "Office of Congressional Workplace Rights",
              "cha": "Committee on House Administration"}.get(source) \
         or LEADERS[source][1]
     return {"id": f"pages-{slug[-80:]}", "kind": "pages", "chamber": source, "title": r["title"], "label": label,
@@ -331,7 +345,7 @@ def collect(start: dt.date, end: dt.date, get=None) -> tuple[list[dict], dict]:
     get = get or http.get
     info = {"errors": []}
     a, c, d, ld = aoc(start, end, get, info), cdtf(start, end, get, info), sdem(start, end, get, info), leaders(start, end, get, info)
-    ex = occ(start, end, get, info) + ocwr(start, end, get, info) + cha(start, end, get, info)
+    ex = occ(start, end, get, info) + uscp(start, end, get, info) + ocwr(start, end, get, info) + cha(start, end, get, info)
     info.update(aoc=len(a), cdtf=len(c), sdem=len(d), **{k: sum(x["chamber"] == k for x in ld) for k in LEADERS},
-                **{k: sum(x["chamber"] == k for x in ex) for k in ("occ", "ocwr", "cha")})
+                **{k: sum(x["chamber"] == k for x in ex) for k in ("occ", "uscp", "ocwr", "cha")})
     return sorted(a + c + d + ld + ex, key=lambda x: (x["date"], x["id"])), info
