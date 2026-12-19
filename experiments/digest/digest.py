@@ -1,4 +1,4 @@
-"""Experimental ranked digest: a ranked list of ~9 numbered items, each with a headline, a short paragraph and a
+"""Experimental ranked digest: a ranked list of up to 15 numbered items, each with a headline, a short paragraph and a
 "Why it matters" line, plus an "At a glance" block. Sends nothing; writes a local .md and .html.
 
 Everything is written only from the checked item facts and verified in code (same loose word/number test as
@@ -7,7 +7,7 @@ appears in the facts of the items that text cites. A piece that still fails afte
 output says how many were dropped. "Why it matters" is limited to what the facts support (stage, vote, what is
 pending); it cannot add background the facts do not contain.
 
-usage: python experiments/digest/digest.py ITEMS_JSON OUT_STEM [MODEL]   (repo root; needs ANTHROPIC_API_KEY)
+usage: python experiments/digest/digest.py ITEMS_JSON OUT_STEM [MODEL]  (up to 15 ranked entries, 6 in "At a glance")   (repo root; needs ANTHROPIC_API_KEY)
 """
 import html
 import json
@@ -22,7 +22,7 @@ SYSTEM = """You write a ranked weekly digest on Congress, institutions, ethics, 
 Background notes (hand-written, true, cite as [[ctx:key]]):
 {ctx}
 
-Choose the {n} most important developments (fewer if fewer matter) and rank them, most important first. Importance means, in this order: ethics findings about members; floor passage or enactment of bills about Congress itself or its oversight; other changes to how Congress is run or overseen; committee work and reports; bill introductions last. Several items about one development belong in one entry. Leave out routine items.
+Choose the {n} most important developments (fewer if fewer matter) and rank them, most important first. Importance means, in this order: (1) legislative-branch appropriations and Congress's power of the purse (impoundment, rescissions, apportionment, withheld or redirected funds, spending directions and reporting mandates); (2) oversight and information access (subpoenas, testimony, access to records, enforcement); (3) ethics findings about members; (4) floor passage or enactment of bills about Congress itself or its oversight, and changes to how Congress is run, staffed or overseen; (5) committee work and reports; bill introductions last. Within a tier, put floor action and enactment above committee steps, and newer above older. Several items about one development belong in one entry. Leave out routine items.
 For each entry give:
 - "headline": a plain sentence, at most 14 words, saying what happened.
 - "body": 2 to 4 sentences, at most 90 words: what happened, in order, and what is still pending only if a fact says so.
@@ -111,7 +111,7 @@ def render_md(entries, by, glance_n, meta):
     def cites(t):
         return re.sub(r"\s*\[\[([^\]]+)\]\]", lambda m: f" ({link_of(by[m[1]])})" if m[1] in by else "", t)
     out = [f"# Congress Digest (experimental), week of {meta['week_start']} to {meta['week_end']}\n",
-           "Congressional institutions, ethics, transparency and capacity, ranked by importance.\n",
+           "Congressional institutions, ethics, transparency and capacity, ranked by importance: appropriations and the power of the purse first.\n",
            "## At a glance\n"]
     out += [f"- {e['glance']}" for e in entries[:glance_n]]
     out.append("")
@@ -144,7 +144,7 @@ def md_to_html(md):
             "<body style='font:16px/1.5 Georgia,serif;max-width:720px;margin:2em auto;padding:0 1em;color:#222'>" + h)
 
 
-def main(items_path, out_stem, model="claude-sonnet-5-5", n=9, g=5):
+def main(items_path, out_stem, model="claude-sonnet-5-5", n=15, g=6):
     meta_path = items_path.replace(".items.json", ".json")
     m = json.load(open(meta_path))
     raw = json.load(open(items_path))
