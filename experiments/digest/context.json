@@ -1,14 +1,14 @@
 {
- "suspension": "Under suspension of the rules the House limits debate to 40 minutes, allows no floor amendments, and needs a two-thirds vote to pass the bill.",
+ "suspension": "Under suspension of the rules the House limits debate to 40 minutes, allows no floor amendments, and needs a two-thirds vote of members present and voting to pass the bill.",
  "second_chamber": "A House-originated bill (H.R.) that has passed the House must also pass the Senate in identical form before it goes to the President.",
  "house_rule": "A House special rule from the Rules Committee sets the terms of floor debate for a bill, and the House must adopt it before the bill is debated.",
- "cloture": "Cloture is the Senate motion that ends debate on a question so the Senate can move to a vote.",
+ "cloture": "Cloture is the Senate motion that limits further debate on a question so the Senate can move toward a vote.",
  "en_bloc": "Considering nominations en bloc means the Senate votes on a group of nominations together instead of one at a time.",
- "cra": "The Congressional Review Act lets Congress overturn a federal agency rule by passing a joint resolution of disapproval, with expedited procedures in the Senate.",
+ "cra": "The Congressional Review Act lets Congress overturn a federal agency rule by passing a joint resolution of disapproval, with expedited procedures in the Senate; the resolution also needs the President's signature or a veto override.",
  "point_of_order": "A point of order is an objection that the chamber is breaking its own rules; the presiding officer rules on it.",
  "ethics_committee": "The House Committee on Ethics is the committee that investigates alleged violations of House rules and federal law by members and staff.",
  "interim_final_rule": "An interim final rule is an agency rule that can take effect without a prior public comment period.",
- "referral": "A newly introduced bill is referred to a committee, and most introduced bills receive no further action.",
+ "referral": "A newly introduced bill is referred to a committee.",
  "voice_vote": "A voice vote records no individual member's position.",
  "sent_to_president": "After a bill is presented to the President, the President has 10 days, not counting Sundays, to sign or veto it, and if Congress is in session and the President does nothing, it becomes law.",
  "amended_return": "When the House amends a Senate bill (S.), the Senate must agree to the House amendment before the bill goes to the President."
