@@ -1,5 +1,6 @@
 """pages.py against the real pages saved 2026-12-18 (tests/data)."""
 import datetime as dt
+import json
 import pathlib
 import re
 
@@ -36,6 +37,14 @@ def fake(aoc_pages=None):
     def get(url, params=None, **kw):
         if url == pages.CDTF_URL:
             return CDTF
+        if url == pages.OCC_URL:
+            return (D / "occ_press_advisories_2026-12-19.html").read_text() if not params else "<html></html>"
+        if url == pages.CHA_URL:
+            return (D / "cha_modernization_2026-12-19.html").read_text()
+        if url == pages.OCWR_API:
+            return (D / "ocwr_posts_2026-12-19.json").read_text()
+        if url == pages.OCWR_BOARD_API:
+            return (D / "ocwr_board_2026-12-19.json").read_text()
         if url in LEADER_HTML:
             return LEADER_HTML[url] if not params else "<html></html>"
         if url == pages.SDEM_URL:
@@ -74,7 +83,7 @@ def test_empty_first_page_or_changed_layout_holds():
     def get(url, params=None, **kw):
         return "<html><body>maintenance</body></html>"
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 7 and all("layout changed" in e for e in info["errors"])
+    assert items == [] and len(info["errors"]) == 11 and all("layout changed" in e or "ocwr.gov" in e for e in info["errors"])
 
 
 def test_unreadable_date_is_an_error_not_a_skip():
@@ -89,7 +98,7 @@ def test_fetch_failure_holds():
     def get(url, params=None, **kw):
         raise RuntimeError("down")
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 7
+    assert items == [] and len(info["errors"]) == 11
 
 
 def test_the_line_says_held_for_an_event_and_posted_for_a_notice():
@@ -178,3 +187,41 @@ def test_rows_repeated_across_pages_are_kept_once():
     items, info = pages.collect(dt.date(2026, 1, 1), dt.date(2026, 12, 31), lambda u, p=None, **k: page if u in LEADER_HTML or u.startswith("https://www.speaker.gov") else "<html></html>")
     urls = [x["url"] for x in items if x["chamber"] == "spkr"]
     assert len(urls) == len(set(urls)) == 20
+
+
+def test_occ_ocwr_cha_are_parsed_and_dated():
+    occ = pages.parse_occ((D / "occ_press_advisories_2026-12-19.html").read_text(), dt.date(2026, 12, 20))
+    assert len(occ) == 10 and occ[0]["title"] == "Third Quarter 2026 Press Advisory" and occ[0]["date"] == dt.date(2026, 10, 22)
+    assert occ[0]["url"] == "https://conduct.house.gov/news/press-advisories/third-quarter-2026-press-advisory"
+    posts = pages.parse_ocwr((D / "ocwr_posts_2026-12-19.json").read_text())
+    assert [p["date"] for p in posts][:2] == [dt.date(2026, 12, 9), dt.date(2026, 12, 8)] and "&#8211;" not in "".join(p["title"] for p in posts)
+    assert pages.parse_ocwr(json.loads((D / "ocwr_posts_2026-12-19.json").read_text())) == posts      # already-parsed JSON, as http.get returns
+    with pytest.raises(ValueError):
+        pages.parse_ocwr('[{"title": {"rendered": "x"}, "link": "https://x"}]')
+
+
+def test_collect_includes_occ_ocwr_cha_when_dated_in_the_week():
+    items, info = pages.collect(dt.date(2026, 12, 7), dt.date(2026, 12, 13))
+    assert info["errors"] == [] and info["ocwr"] == 2 and info["occ"] == 0 and info["cha"] == 0
+    assert {x["title"] for x in items if x["chamber"] == "ocwr"} == {"Slips, Trips, and Falls", "ADA Biennial Inspection Report for the 118th Congress"}
+    items, info = pages.collect(dt.date(2026, 10, 26), dt.date(2026, 11, 1))
+    ch = [x for x in items if x["chamber"] == "cha"]
+    assert len(ch) == 1 and ch[0]["date"] == "2026-10-31" and "does not say which" in ch[0]["source"]
+    items, info = pages.collect(dt.date(2026, 10, 19), dt.date(2026, 10, 25))
+    assert [x["date"] for x in items if x["chamber"] == "occ"] == ["2026-10-22"]
+
+
+def test_ocwr_failure_holds_the_send():
+    def get(url, params=None, **kw):
+        if url == pages.OCWR_API:
+            raise OSError("down")
+        return "<html></html>"
+    items, info = pages.collect(dt.date(2026, 12, 7), dt.date(2026, 12, 13), get)
+    assert any("ocwr.gov posts" in e for e in info["errors"])
+
+
+def test_ocwr_board_decisions_are_read_too():
+    items, info = pages.collect(dt.date(2026, 12, 14), dt.date(2026, 12, 20))
+    assert info["errors"] == [] or all("democraticleader" in e for e in info["errors"])
+    b = [x for x in items if x["chamber"] == "ocwr"]
+    assert [x["date"] for x in b] == ["2026-12-16"] and "U.S. Capitol Police" in b[0]["title"]

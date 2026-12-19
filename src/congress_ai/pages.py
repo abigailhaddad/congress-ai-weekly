@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import json
 import re
 from urllib.parse import urljoin
 
@@ -41,6 +42,10 @@ AOC_LINK = "https://www.aoc.gov"
 CDTF_URL = "https://usgpo.github.io/innovation/events/"
 CDTF_LINK = "https://usgpo.github.io"
 SDEM_URL = "https://www.democrats.senate.gov/newsroom/press-releases"
+OCC_URL = "https://conduct.house.gov/news/press-advisories"
+OCWR_API = "https://www.ocwr.gov/wp-json/wp/v2/posts"
+OCWR_BOARD_API = "https://www.ocwr.gov/wp-json/wp/v2/board-decisions"
+CHA_URL = "https://cha.house.gov/modernization-reports"
 MAX_PAGES = 10
 
 ROW = re.compile(r'<div class="views-row">(.*?)(?=<div class="views-row">|<nav class="pager|</section>|\Z)', re.S)
@@ -247,9 +252,74 @@ def cdtf(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
     return [item(r, "cdtf", "", "held") for r in rows if start <= r["date"] <= end]
 
 
+def parse_occ(page: str, end: dt.date) -> list[dict]:
+    """Office of Congressional Conduct press advisories (same Drupal layout as democraticleader.house.gov)."""
+    rows = cards(page, "div.evo-media-object", ".h3 a", lambda c: _day(c.select_one(".col-auto").get_text(" "), "%B %d, %Y"),
+                 ".evo-press-release__body")
+    for r in rows:
+        r["url"] = urljoin("https://conduct.house.gov", r["url"])
+    return rows
+
+
+def occ(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    return paged("conduct.house.gov press advisories", lambda n: (OCC_URL, {"page": n - 1} if n > 1 else None),
+                 parse_occ, start, end, get, info, "occ")
+
+
+def parse_ocwr(text: str) -> list[dict]:
+    """Posts from the OCWR WordPress API (the news page shows no dates). A post with no date or link raises."""
+    out = []
+    for p in (json.loads(text) if isinstance(text, (str, bytes)) else text):   # http.get returns parsed JSON; saved files are text
+        if not p.get("date") or not p.get("link"):
+            raise ValueError("an OCWR post has no date or link")
+        out.append({"title": squash(p["title"]["rendered"]), "url": p["link"], "date": dt.date.fromisoformat(p["date"][:10]),
+                    "blurb": squash(p.get("excerpt", {}).get("rendered", ""))})
+    return out
+
+
+def ocwr(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    """Every OCWR post (news, reports, awards and settlements, newsletters) and every Board decision published in the week.
+    Asks for up to 100 of each and holds the send if either has that many. Other OCWR types (events, rules) are not read."""
+    rows = []
+    for name, url in (("posts", OCWR_API), ("board decisions", OCWR_BOARD_API)):
+        try:
+            got = parse_ocwr(get(url, {"per_page": 100, "after": f"{start}T00:00:00", "before": f"{end + dt.timedelta(days=1)}T00:00:00",
+                                       "_fields": "date,link,title,excerpt"}))
+        except (Exception, SystemExit) as exc:  # noqa: BLE001
+            info["errors"].append(f"ocwr.gov {name}: {type(exc).__name__}: {exc}")
+            continue
+        if len(got) >= 100:
+            info["errors"].append(f"ocwr.gov {name}: 100 in one week, more may exist")
+        rows += got
+    info["ocwr_listed"] = len(rows)
+    return [item(r, "ocwr", r["blurb"], "posted") for r in rows if start <= r["date"] <= end]
+
+
+def cha(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    """The House Administration modernization reports page lists reports with their due dates, not posting dates. All the page
+    says about change is its modified time; when that falls in the week, one item says so (it can't say which report changed)."""
+    try:
+        page = get(CHA_URL)
+        m = re.search(r'property="article:modified_time" content="(\d{4}-\d\d-\d\d)', page)
+        if not m:
+            raise ValueError("no modified time on the page (layout changed?)")
+        day = dt.date.fromisoformat(m.group(1))
+    except (Exception, SystemExit) as exc:  # noqa: BLE001
+        info["errors"].append(f"cha.house.gov modernization reports: {type(exc).__name__}: {exc}")
+        return []
+    info["cha_listed"] = 1
+    if not start <= day <= end:
+        return []
+    return [item({"title": "Modernization Reports page updated", "url": CHA_URL, "date": day}, "cha",
+                 "The Committee on House Administration's list of modernization reports was modified this day; "
+                 "the page does not say which report was added or changed.", "posted")]
+
+
 def item(r: dict, source: str, text: str, when: str) -> dict:
     slug = re.sub(r"[^a-z0-9]+", "-", r["url"].lower()).strip("-")
-    label = {"aoc": "Architect of the Capitol", "cdtf": "Congressional Data Task Force", "sdem": "Senate Democratic Leader"}.get(source) \
+    label = {"aoc": "Architect of the Capitol", "cdtf": "Congressional Data Task Force", "sdem": "Senate Democratic Leader",
+             "occ": "Office of Congressional Conduct", "ocwr": "Office of Congressional Workplace Rights",
+             "cha": "Committee on House Administration"}.get(source) \
         or LEADERS[source][1]
     return {"id": f"pages-{slug[-80:]}", "kind": "pages", "chamber": source, "title": r["title"], "label": label,
             "source": r["title"] + "\n\n" + text, "has_text": bool(text), "url": r["url"], "date": r["date"].isoformat(),
@@ -261,5 +331,7 @@ def collect(start: dt.date, end: dt.date, get=None) -> tuple[list[dict], dict]:
     get = get or http.get
     info = {"errors": []}
     a, c, d, ld = aoc(start, end, get, info), cdtf(start, end, get, info), sdem(start, end, get, info), leaders(start, end, get, info)
-    info.update(aoc=len(a), cdtf=len(c), sdem=len(d), **{k: sum(x["chamber"] == k for x in ld) for k in LEADERS})
-    return sorted(a + c + d + ld, key=lambda x: (x["date"], x["id"])), info
+    ex = occ(start, end, get, info) + ocwr(start, end, get, info) + cha(start, end, get, info)
+    info.update(aoc=len(a), cdtf=len(c), sdem=len(d), **{k: sum(x["chamber"] == k for x in ld) for k in LEADERS},
+                **{k: sum(x["chamber"] == k for x in ex) for k in ("occ", "ocwr", "cha")})
+    return sorted(a + c + d + ld + ex, key=lambda x: (x["date"], x["id"])), info
