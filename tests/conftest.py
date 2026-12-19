@@ -27,6 +27,7 @@ def pages_never_live(monkeypatch):
     first = {pages.AOC_URL: aoc, pages.CDTF_URL: cdtf, pages.SDEM_URL: sdem, pages.LEADERS["sgop"][2]: sgop,
              pages.LEADERS["hdem"][2]: hdem, pages.LEADERS["hmaj"][2]: hmaj, pages.LEADERS["spkr"][2]: spkr}
     real = pages.collect
+    monkeypatch.setattr(pages, "ONE_PAGE", set())     # old weeks would otherwise hold on democraticleader (test_pages checks that rule itself)
 
     def saved_get(url, params=None, **kw):
         return first[url] if url in first and not params else "<html></html>"       # page 2 and later: empty, which ends the read

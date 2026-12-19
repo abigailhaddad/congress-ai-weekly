@@ -157,3 +157,24 @@ def test_a_yearless_date_takes_the_latest_year_not_after_the_weeks_end():
     # never reaches back a year, so a card that would land after the week's end belongs to the year before
     assert pages.parse_gop_leader(html, dt.date(2027, 1, 3))[0]["date"] == dt.date(2026, 12, 18)
     assert pages.parse_gop_leader(html, dt.date(2026, 12, 10))[0]["date"] == dt.date(2025, 12, 18)
+
+
+def test_house_democratic_leader_reads_only_page_one_and_holds_when_it_is_not_enough(monkeypatch):
+    monkeypatch.setattr(pages, "ONE_PAGE", {"hdem"})
+    seen = []
+
+    def get(url, params=None, **kw):
+        seen.append((url, params))
+        return LEADER_HTML[url] if url in LEADER_HTML and not params else "<html></html>"
+    items, info = pages.collect(dt.date(2026, 12, 14), dt.date(2026, 12, 20), get)
+    assert not [e for e in info["errors"] if "democraticleader" in e]          # page 1 reaches Dec 10
+    assert [u for u, p in seen if "democraticleader" in u] == [pages.LEADERS["hdem"][2]]    # and nothing else was requested
+    items, info = pages.collect(dt.date(2026, 12, 1), dt.date(2026, 12, 7), get)
+    assert [e for e in info["errors"] if "democraticleader" in e and "repeat and skip" in e]
+
+
+def test_rows_repeated_across_pages_are_kept_once():
+    page = LEADER_HTML[pages.LEADERS["spkr"][2]]
+    items, info = pages.collect(dt.date(2026, 1, 1), dt.date(2026, 12, 31), lambda u, p=None, **k: page if u in LEADER_HTML or u.startswith("https://www.speaker.gov") else "<html></html>")
+    urls = [x["url"] for x in items if x["chamber"] == "spkr"]
+    assert len(urls) == len(set(urls)) == 20

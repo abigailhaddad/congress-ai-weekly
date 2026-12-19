@@ -14,7 +14,8 @@
   leadership pages are read too (next item).
 - Four more leadership offices, same treatment (every item to Claude): republicanleader.senate.gov (Elementor cards,
   "Dec" and "18" in separate tags, NO year: the year is the latest one that puts the date on or before the week's end),
-  democraticleader.house.gov (?page=N, "December 19, 2026"), majorityleader.gov (documentquery, Page=N, <time datetime>)
+  democraticleader.house.gov (page 1 only: its ?page=N pages repeat and skip items, so a week that page 1 does not reach
+  holds the send; "December 19, 2026"), majorityleader.gov (documentquery, Page=N, <time datetime>)
   and speaker.gov (/category/press-releases/page/N/, "Dec 16, 2026"). Most majorityleader.gov items are floor
   schedules and weekly recaps; Claude judges them like the rest.
 
@@ -96,10 +97,11 @@ def parse_sdem(page: str) -> list[dict]:
     return out
 
 
-def paged(name: str, page_url, parse, start: dt.date, end: dt.date, get, info: dict, key: str) -> list[dict]:
-    """Read a newest-first list page by page back to `start`; every failure holds the send (info["errors"])."""
+def paged(name: str, page_url, parse, start: dt.date, end: dt.date, get, info: dict, key: str, max_pages: int = MAX_PAGES) -> list[dict]:
+    """Read a newest-first list page by page back to `start`; every failure holds the send (info["errors"]).
+    Rows repeated across pages (a list that shifts while it is read) are kept once, by link."""
     rows = []
-    for n in range(1, MAX_PAGES + 1):
+    for n in range(1, max_pages + 1):
         try:
             got = parse(get(*page_url(n)), end)
         except (Exception, SystemExit) as exc:  # noqa: BLE001
@@ -109,11 +111,12 @@ def paged(name: str, page_url, parse, start: dt.date, end: dt.date, get, info: d
             if n == 1:
                 info["errors"].append(f"{name}: no entries on the first page (layout changed?)")
             break
-        rows += got
+        rows += [r for r in got if r["url"] not in {x["url"] for x in rows}]
         if min(r["date"] for r in got) < start:
             break
     else:
-        info["errors"].append(f"{name}: {MAX_PAGES} pages read without reaching {start}")
+        info["errors"].append(f"{name}: {max_pages} page{'s' if max_pages > 1 else ''} read without reaching {start}"
+                              + ("; this site's page numbers repeat and skip items, so later pages are not read" if max_pages == 1 else ""))
     info[key + "_listed"] = len(rows)
     return [item(r, key, r["blurb"], "posted") for r in rows if start <= r["date"] <= end]
 
@@ -196,6 +199,9 @@ LEADERS = {   # key: (name for errors, label, first page, page-N params, parser)
 }
 
 
+ONE_PAGE = {"hdem"}      # democraticleader.house.gov: ?page=N pages overlap and skip items (tied dates), checked 2026-12-19
+
+
 def leaders(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
     out = []
     for key, (name, _label, url, params, parse) in LEADERS.items():
@@ -203,7 +209,7 @@ def leaders(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
             if key == "spkr":
                 return (url if n == 1 else f"{url}page/{n}/", None)
             return (url, params(n) if n > 1 else None)
-        out += paged(name, page_url, parse, start, end, get, info, key)
+        out += paged(name, page_url, parse, start, end, get, info, key, max_pages=1 if key in ONE_PAGE else MAX_PAGES)
     return out
 
 
