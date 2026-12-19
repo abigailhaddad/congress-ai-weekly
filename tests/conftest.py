@@ -10,3 +10,22 @@ def no_live_subject_call(monkeypatch):
     def refuse(*a, **k):
         raise RuntimeError("no model call in tests")
     monkeypatch.setattr(subject, "ask", refuse)
+
+
+@pytest.fixture(autouse=True)
+def pages_never_live(monkeypatch):
+    """pages.collect reads the saved AOC, CDTF and Senate Democrats pages (tests/data) unless a test passes its own get:
+    no test depends on the live sites, or on how far back a live list happens to reach."""
+    import pathlib
+
+    from congress_ai import pages
+    d = pathlib.Path(__file__).parent / "data"
+    aoc, cdtf, sdem = [(d / n).read_text() for n in ("aoc_news_notices_2026-12-18.html", "cdtf_events_2026-12-18.html",
+                                                     "senate_dems_press_2026-12-19.html")]
+    real = pages.collect
+
+    def saved_get(url, params=None, **kw):
+        first = not (params or {}).get("page") and not (params or {}).get("pagenum_rs")
+        return {pages.AOC_URL: aoc, pages.CDTF_URL: cdtf, pages.SDEM_URL: sdem}[url] if first or url == pages.CDTF_URL else "<html></html>"
+
+    monkeypatch.setattr(pages, "collect", lambda start, end, get=None: real(start, end, get or saved_get))

@@ -92,7 +92,8 @@ def kind_head(item: dict) -> str:
     """What the item is, as Claude is told it."""
     return {"bill": "Bill", "meeting": "Committee meeting", "record": "Congressional Record section",
             "crs": "CRS report", "gao": "GAO legal decision",
-            "pages": {"aoc": "Architect of the Capitol notice", "cdtf": "Congressional Data Task Force event"}.get(item.get("chamber"), ""),
+            "pages": {"aoc": "Architect of the Capitol notice", "cdtf": "Congressional Data Task Force event",
+                      "sdem": "Senate Democratic Leader press release"}.get(item.get("chamber"), ""),
             "ethics": {"house": "House Ethics Committee release", "senate": "Senate Ethics Committee release"}.get(item.get("chamber"), "")}[item["kind"]]
 
 
