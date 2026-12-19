@@ -20,12 +20,15 @@ def pages_never_live(monkeypatch):
 
     from congress_ai import pages
     d = pathlib.Path(__file__).parent / "data"
-    aoc, cdtf, sdem = [(d / n).read_text() for n in ("aoc_news_notices_2026-12-18.html", "cdtf_events_2026-12-18.html",
-                                                     "senate_dems_press_2026-12-19.html")]
+    aoc, cdtf, sdem, sgop, hdem, hmaj, spkr = [(d / n).read_text() for n in (
+        "aoc_news_notices_2026-12-18.html", "cdtf_events_2026-12-18.html", "senate_dems_press_2026-12-19.html",
+        "senate_gop_leader_press_2026-12-19.html", "house_dem_leader_press_2026-12-19.html",
+        "house_majority_leader_press_2026-12-19.html", "speaker_press_2026-12-19.html")]
+    first = {pages.AOC_URL: aoc, pages.CDTF_URL: cdtf, pages.SDEM_URL: sdem, pages.LEADERS["sgop"][2]: sgop,
+             pages.LEADERS["hdem"][2]: hdem, pages.LEADERS["hmaj"][2]: hmaj, pages.LEADERS["spkr"][2]: spkr}
     real = pages.collect
 
     def saved_get(url, params=None, **kw):
-        first = not (params or {}).get("page") and not (params or {}).get("pagenum_rs")
-        return {pages.AOC_URL: aoc, pages.CDTF_URL: cdtf, pages.SDEM_URL: sdem}[url] if first or url == pages.CDTF_URL else "<html></html>"
+        return first[url] if url in first and not params else "<html></html>"       # page 2 and later: empty, which ends the read
 
     monkeypatch.setattr(pages, "collect", lambda start, end, get=None: real(start, end, get or saved_get))

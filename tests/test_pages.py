@@ -11,6 +11,9 @@ D = pathlib.Path(__file__).parent / "data"
 AOC = (D / "aoc_news_notices_2026-12-18.html").read_text()
 CDTF = (D / "cdtf_events_2026-12-18.html").read_text()
 SDEM = (D / "senate_dems_press_2026-12-19.html").read_text()
+LEADER_PAGES = {"sgop": "senate_gop_leader_press_2026-12-19.html", "hdem": "house_dem_leader_press_2026-12-19.html",
+                "hmaj": "house_majority_leader_press_2026-12-19.html", "spkr": "speaker_press_2026-12-19.html"}
+LEADER_HTML = {pages.LEADERS[k][2]: (D / f).read_text() for k, f in LEADER_PAGES.items()}
 
 
 def test_aoc_every_row_is_parsed():
@@ -33,6 +36,8 @@ def fake(aoc_pages=None):
     def get(url, params=None, **kw):
         if url == pages.CDTF_URL:
             return CDTF
+        if url in LEADER_HTML:
+            return LEADER_HTML[url] if not params else "<html></html>"
         if url == pages.SDEM_URL:
             return SDEM if not (params or {}).get("pagenum_rs") else "<html></html>"
         n = (params or {}).get("page", 0)
@@ -46,9 +51,9 @@ def test_collect_week_with_a_notice_and_an_event():
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), fake())
     assert info["errors"] == []
     got = sorted((x["chamber"], x["date"]) for x in items)
-    assert [g for g in got if g[0] != "sdem"] == [("aoc", "2026-12-01"), ("aoc", "2026-12-03"),
+    assert [g for g in got if g[0] in ("aoc", "cdtf")] == [("aoc", "2026-12-01"), ("aoc", "2026-12-03"),
                                                   ("aoc", "2026-12-04"), ("cdtf", "2026-12-03")]
-    assert all(g[1] >= "2026-11-30" and g[1] <= "2026-12-06" for g in got) and info["sdem"] == sum(g[0] == "sdem" for g in got)
+    assert all(g[1] >= "2026-11-30" and g[1] <= "2026-12-06" for g in got) and all(info[k] == sum(g[0] == k for g in got) for k in ("sdem", *pages.LEADERS))
     ev = next(x for x in items if x["chamber"] == "cdtf")
     assert ev["when"] == "held" and ev["kind"] == "pages" and ev["force"]
     assert info["aoc"] == 3 and info["cdtf"] == 1
@@ -69,7 +74,7 @@ def test_empty_first_page_or_changed_layout_holds():
     def get(url, params=None, **kw):
         return "<html><body>maintenance</body></html>"
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 3 and all("layout changed" in e for e in info["errors"])
+    assert items == [] and len(info["errors"]) == 7 and all("layout changed" in e for e in info["errors"])
 
 
 def test_unreadable_date_is_an_error_not_a_skip():
@@ -84,7 +89,7 @@ def test_fetch_failure_holds():
     def get(url, params=None, **kw):
         raise RuntimeError("down")
     items, info = pages.collect(dt.date(2026, 11, 30), dt.date(2026, 12, 6), get)
-    assert items == [] and len(info["errors"]) == 3
+    assert items == [] and len(info["errors"]) == 7
 
 
 def test_the_line_says_held_for_an_event_and_posted_for_a_notice():
@@ -118,3 +123,37 @@ def test_senate_dems_week_of_dec_14_has_the_appointments_and_chairs_releases():
 def test_senate_dems_unreadable_date_is_an_error():
     with pytest.raises(ValueError):
         pages.parse_sdem(SDEM.replace("12.15.2026", "12.fifteen", 1))
+
+
+def test_leadership_office_pages_every_card_is_parsed():
+    end = dt.date(2026, 12, 20)
+    for key, fname in LEADER_PAGES.items():
+        html = (D / fname).read_text()
+        rows = pages.LEADERS[key][4](html, end)
+        expect = {"sgop": html.count('class="elementor-element elementor-element-174e16b8 news-item'), "hdem": html.count("evo-media-object"),
+                  "hmaj": html.count('class="news-texthold"'), "spkr": len(re.findall(r'<article[^>]*class="[^"]*et_pb_post ', html))}[key]
+        assert len(rows) == expect >= 10, key
+        assert all(r["title"] and r["url"].startswith("https://") and r["blurb"] for r in rows), key
+        assert [r["date"] for r in rows] == sorted((r["date"] for r in rows), reverse=True), key
+
+
+def test_leadership_office_known_items():
+    end = dt.date(2026, 12, 20)
+    gop = pages.parse_gop_leader((D / LEADER_PAGES["sgop"]).read_text(), end)
+    assert gop[0]["date"] == dt.date(2026, 12, 18) and gop[0]["title"] == "Thune Joins The Hugh Hewitt Show"      # published 12-19 00:25 UTC = Dec 18 ET
+    assert any(r["date"] == dt.date(2026, 9, 29) for r in gop)                                                  # 9-29 on its own article page
+    assert not any("Continue Reading" in r["blurb"] for r in gop)
+    maj = pages.parse_majority_leader((D / LEADER_PAGES["hmaj"]).read_text(), end)
+    assert maj[0]["url"] == "https://www.majorityleader.gov/news/documentsingle.aspx?DocumentID=6176" and maj[0]["date"] == dt.date(2026, 12, 16)
+    dem = pages.parse_dem_leader((D / LEADER_PAGES["hdem"]).read_text(), end)
+    assert dem[0]["date"] == dt.date(2026, 12, 19) and dem[0]["url"].startswith("https://democraticleader.house.gov/media/press-releases/")
+    spk = pages.parse_speaker((D / LEADER_PAGES["spkr"]).read_text(), end)
+    assert spk[0]["title"] == "House Passes Legislation to Take Care of America\u2019s Veterans" and spk[0]["date"] == dt.date(2026, 12, 16)
+
+
+def test_a_yearless_date_takes_the_latest_year_not_after_the_weeks_end():
+    html = (D / LEADER_PAGES["sgop"]).read_text()
+    # a week that ended Jan 3, 2027 reads the same "Dec 18" card as Dec 18, 2026; the listing is newest first and
+    # never reaches back a year, so a card that would land after the week's end belongs to the year before
+    assert pages.parse_gop_leader(html, dt.date(2027, 1, 3))[0]["date"] == dt.date(2026, 12, 18)
+    assert pages.parse_gop_leader(html, dt.date(2026, 12, 10))[0]["date"] == dt.date(2025, 12, 18)

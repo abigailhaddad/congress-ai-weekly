@@ -377,6 +377,7 @@ def transparency_week(monkeypatch, start, gao_get, ethics_get):
     s(week.sources, "house_floor_week", lambda monday, as_of_et, c: [])
     s(week.crs, "collect", lambda start, end, as_of: ([], {"listed": 0, "in_week": 0, "no_text": 0, "errors": []}))
     s(week.cbo, "collect", lambda bills: {"feed_items": 30, "added_from_feed": 0, "errors": []})
+    s(week.pages, "collect", lambda start, end, get=None: ([], {"errors": [], "aoc": 0, "cdtf": 0, "sdem": 0}))   # pages.py has its own tests
     s(week.gao, "collect", lambda start, end, real=week.gao.collect: real(start, end, gao_get))
     s(week.ethics, "collect", lambda start, end, real=week.ethics.collect: real(start, end, ethics_get))
     if start is None:

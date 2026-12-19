@@ -11,7 +11,12 @@
 - Senate Democratic Leader press releases (democrats.senate.gov/newsroom/press-releases): 20 to a page, newest first
   (?pagenum_rs=2, 3, ...). Each entry has a date (MM.DD.YYYY), a title, its link and an excerpt. Every release goes
   to Claude, which judges relevance (most are floor remarks and ICYMI clips); the Republican leader and House
-  leadership pages are NOT read, so this source is one-sided until they are added.
+  leadership pages are read too (next item).
+- Four more leadership offices, same treatment (every item to Claude): republicanleader.senate.gov (Elementor cards,
+  "Dec" and "18" in separate tags, NO year: the year is the latest one that puts the date on or before the week's end),
+  democraticleader.house.gov (?page=N, "December 19, 2026"), majorityleader.gov (documentquery, Page=N, <time datetime>)
+  and speaker.gov (/category/press-releases/page/N/, "Dec 16, 2026"). Most majorityleader.gov items are floor
+  schedules and weekly recaps; Claude judges them like the rest.
 
 All of these pages are the publishers' own lists; every item goes to Claude, screen hit or not, like GAO and ethics items.
 A page that can't be read, that has no entries, or that has none of the layout it is parsed by is a source that can't
@@ -23,7 +28,9 @@ from __future__ import annotations
 import datetime as dt
 import html
 import re
+from urllib.parse import urljoin
 
+from bs4 import BeautifulSoup
 from congress_common import http
 
 from . import sources
@@ -89,25 +96,115 @@ def parse_sdem(page: str) -> list[dict]:
     return out
 
 
-def sdem(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+def paged(name: str, page_url, parse, start: dt.date, end: dt.date, get, info: dict, key: str) -> list[dict]:
+    """Read a newest-first list page by page back to `start`; every failure holds the send (info["errors"])."""
     rows = []
     for n in range(1, MAX_PAGES + 1):
         try:
-            got = parse_sdem(get(SDEM_URL, {"pagenum_rs": n} if n > 1 else None))
+            got = parse(get(*page_url(n)), end)
         except (Exception, SystemExit) as exc:  # noqa: BLE001
-            info["errors"].append(f"democrats.senate.gov press releases page {n}: {type(exc).__name__}: {exc}")
+            info["errors"].append(f"{name} page {n}: {type(exc).__name__}: {exc}")
             return []
         if not got:
             if n == 1:
-                info["errors"].append("democrats.senate.gov press releases: no entries on the first page (layout changed?)")
+                info["errors"].append(f"{name}: no entries on the first page (layout changed?)")
             break
         rows += got
         if min(r["date"] for r in got) < start:
             break
     else:
-        info["errors"].append(f"democrats.senate.gov press releases: {MAX_PAGES} pages read without reaching {start}")
-    info["sdem_listed"] = len(rows)
-    return [item(r, "sdem", r["blurb"], "posted") for r in rows if start <= r["date"] <= end]
+        info["errors"].append(f"{name}: {MAX_PAGES} pages read without reaching {start}")
+    info[key + "_listed"] = len(rows)
+    return [item(r, key, r["blurb"], "posted") for r in rows if start <= r["date"] <= end]
+
+
+def sdem(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    return paged("democrats.senate.gov press releases", lambda n: (SDEM_URL, {"pagenum_rs": n} if n > 1 else None),
+                 lambda page, end: parse_sdem(page), start, end, get, info, "sdem")
+
+
+def cards(page: str, container: str, title: str, date, blurb: str, link: str | None = None) -> list[dict]:
+    """Rows from a list page by CSS selectors. `date(card)` returns a date or None; None raises (layout changed)."""
+    out = []
+    for c in BeautifulSoup(page, "html.parser").select(container):
+        t = c.select_one(title)
+        a = c if c.name == "a" else (t if t is not None and t.name == "a" else (c.select_one(link) if link else t.find("a") or t.find_parent("a")))
+        d = date(c)
+        if t is None or a is None or not a.get("href") or d is None:
+            raise ValueError(f"a card ({container}) has no title, link or readable date")
+        b = c.select_one(blurb)
+        out.append({"title": squash(t.get_text(" ")), "url": a["href"], "date": d, "blurb": squash(b.get_text(" ")) if b else ""})
+    return out
+
+
+def _day(text: str, *fmts: str):
+    text = " ".join(text.replace("\xa0", " ").split())
+    for f in fmts:
+        try:
+            return dt.datetime.strptime(text, f).date()
+        except ValueError:
+            pass
+    return None
+
+
+def parse_gop_leader(page: str, end: dt.date) -> list[dict]:
+    def date(c):
+        m = [t.get_text(strip=True) for t in c.select('li[itemprop="datePublished"] time')]
+        if len(m) < 2:
+            return None
+        for y in (end.year, end.year - 1):          # no year on the page: the latest year that is not after the week's end
+            d = _day(f"{m[0]} {m[1]} {y}", "%b %d %Y", "%B %d %Y")
+            if d and d <= end:
+                return d
+        return None
+    rows = cards(page, "a.news-item", "h3", date, "p")
+    for r in rows:
+        r["blurb"] = re.sub(r"\s*Continue Reading\s*$", "", r["blurb"])
+    return rows
+
+
+def parse_dem_leader(page: str, end: dt.date) -> list[dict]:
+    rows = cards(page, "div.evo-media-object", ".h3 a", lambda c: _day(c.select_one(".col-auto").get_text(" "), "%B %d, %Y"),
+                 ".evo-press-release__body")
+    for r in rows:
+        r["url"] = urljoin("https://democraticleader.house.gov", r["url"])
+    return rows
+
+
+def parse_majority_leader(page: str, end: dt.date) -> list[dict]:
+    rows = cards(page, "div.news-texthold", "h2.newsie-titler", lambda c: _day(c.select_one("time")["datetime"], "%Y-%m-%d"),
+                 ".newsbody")
+    for r in rows:
+        r["url"] = urljoin("https://www.majorityleader.gov/news/", r["url"])
+        r["blurb"] = re.sub(r"\s*\.\.\.\s*$", "", r["blurb"])
+    return rows
+
+
+def parse_speaker(page: str, end: dt.date) -> list[dict]:
+    return cards(page, "article.et_pb_post", "h3.entry-title", lambda c: _day(c.select_one("span.published").get_text(" "), "%b %d, %Y", "%B %d, %Y"),
+                 ".post-content-inner")
+
+
+LEADERS = {   # key: (name for errors, label, first page, page-N params, parser)
+    "sgop": ("republicanleader.senate.gov press releases", "Senate Republican Leader", "https://www.republicanleader.senate.gov/newsroom/press-releases/",
+             lambda n: {"e-page-1687717": n}, parse_gop_leader),
+    "hdem": ("democraticleader.house.gov press releases", "House Democratic Leader", "https://democraticleader.house.gov/media/press-releases",
+             lambda n: {"page": n}, parse_dem_leader),
+    "hmaj": ("majorityleader.gov press releases", "House Majority Leader", "https://www.majorityleader.gov/news/documentquery.aspx?DocumentTypeID=27",
+             lambda n: {"Page": n}, parse_majority_leader),
+    "spkr": ("speaker.gov press releases", "Speaker of the House", "https://www.speaker.gov/category/press-releases/", None, parse_speaker),
+}
+
+
+def leaders(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
+    out = []
+    for key, (name, _label, url, params, parse) in LEADERS.items():
+        def page_url(n, url=url, params=params, key=key):
+            if key == "spkr":
+                return (url if n == 1 else f"{url}page/{n}/", None)
+            return (url, params(n) if n > 1 else None)
+        out += paged(name, page_url, parse, start, end, get, info, key)
+    return out
 
 
 def aoc(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
@@ -146,8 +243,8 @@ def cdtf(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
 
 def item(r: dict, source: str, text: str, when: str) -> dict:
     slug = re.sub(r"[^a-z0-9]+", "-", r["url"].lower()).strip("-")
-    label = {"aoc": "Architect of the Capitol", "cdtf": "Congressional Data Task Force",
-             "sdem": "Senate Democratic Leader"}[source]
+    label = {"aoc": "Architect of the Capitol", "cdtf": "Congressional Data Task Force", "sdem": "Senate Democratic Leader"}.get(source) \
+        or LEADERS[source][1]
     return {"id": f"pages-{slug[-80:]}", "kind": "pages", "chamber": source, "title": r["title"], "label": label,
             "source": r["title"] + "\n\n" + text, "has_text": bool(text), "url": r["url"], "date": r["date"].isoformat(),
             "when": when, "force": True}
@@ -157,6 +254,6 @@ def collect(start: dt.date, end: dt.date, get=None) -> tuple[list[dict], dict]:
     """(raw items dated in the week, info). Never raises: failures go to info["errors"]."""
     get = get or http.get
     info = {"errors": []}
-    a, c, d = aoc(start, end, get, info), cdtf(start, end, get, info), sdem(start, end, get, info)
-    info.update(aoc=len(a), cdtf=len(c), sdem=len(d))
-    return sorted(a + c + d, key=lambda x: (x["date"], x["id"])), info
+    a, c, d, ld = aoc(start, end, get, info), cdtf(start, end, get, info), sdem(start, end, get, info), leaders(start, end, get, info)
+    info.update(aoc=len(a), cdtf=len(c), sdem=len(d), **{k: sum(x["chamber"] == k for x in ld) for k in LEADERS})
+    return sorted(a + c + d + ld, key=lambda x: (x["date"], x["id"])), info
