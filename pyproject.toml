@@ -11,7 +11,7 @@ dependencies = [
     "pypdf>=4",
     "beautifulsoup4>=4.12",
     "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@afd5ffc1268f0646b2521dcafe2fdf4045a1b34c",
-    "congress-common @ git+https://github.com/abigailhaddad/congress-common@7db38d83f0d6ba8660630db5b7303f47f15e24fc",
+    "congress-common @ git+https://github.com/abigailhaddad/congress-common@962462334bbfb2372f1a27746cfafc7d08fc8ca1",
 ]
 
 [project.optional-dependencies]
