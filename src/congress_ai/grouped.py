@@ -367,6 +367,9 @@ def bill_sentence(xs, clause):
     sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
     if sched and acts:          # what already happened comes first; the schedule closes the line, so no date reads as upcoming
         s.append(f"{badge()} {sched}.")
+    for y in xs:
+        for v in y.get("versions") or []:            # render.merge_versions: the same proposal's other bill
+            s.append(end(v))
     early = next((y["earlier"] for y in xs if y.get("earlier")), None)
     if early:
         s.append(f"Earlier: {end(early[1])[:-1]} ({fdate(early[0], year=True)}).")
@@ -429,7 +432,8 @@ def item_line(x):
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
             bits.append(x["sponsor"])
-        return " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "")
+        return " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "") + \
+            "".join(f". {end(v)[:-1]}" for v in x.get("versions") or [])   # render.merge_versions
     raise ValueError(x["kind"])
 
 
