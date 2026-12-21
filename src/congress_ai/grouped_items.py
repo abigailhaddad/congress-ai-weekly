@@ -43,7 +43,8 @@ def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
          "sponsor": render.esc(x["sponsor"]) if x.get("sponsor") and not x.get("renamed") else None,
          "introduced": _date(x.get("introduced")) if x.get("section") == "new" else None,
          "actions": [(_date(a["date"]), render.esc(render.plain_action(a, x))) for a in shown],
-         "summary": _summary(x), "cbo": []}
+         "summary": _summary(x), "cbo": [],
+         "versions": [render.version_text(v, year) for v in x.get("versions") or ()]}   # render.merge_versions
     # the date the bullet leads with: its latest action this week, else when it was introduced, else when its text came out
     when = [d for d, _ in d["actions"]] or [_date(a.get("date")) for a in x.get("week_actions") or []]
     when += [_date(x.get("introduced"))] if x.get("section") == "new" else []

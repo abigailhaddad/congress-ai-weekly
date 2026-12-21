@@ -407,6 +407,8 @@ def test_no_cap_and_significance_order():
           "meetings": [], "record": [speech(i) for i in range(6)]}
     for r, w in zip(wk["record"], ["chips", "deepfakes", "biosecurity", "quantum", "satellites", "elections"]):
         r["verdict"]["summary"] = f"On {w}."              # six different speeches, not one printed six times
+    for i, b in enumerate(wk["bills"][:19]):
+        b["verdict"]["summary"] = f"Bill number {i} does its own thing."   # 19 different bills (merge_versions joins word-for-word twins)
     featured, also, _ = render.select(wk)
     assert len(featured) == 19 + 1 + 6 and len(also) == 15
     assert featured[0]["id"] == "119-hr-500"
@@ -1053,3 +1055,51 @@ def test_record_headings_show_the_bills_current_title_not_its_former_one(monkeyp
     monkeypatch.setattr(week.sources, "bill_title_rows", lambda k: rows.get(k, []))
     again = speech(4, title="SURVIVOR JUSTICE TAX PREVENTION ACT", speaker=None)
     assert week.retitle_record_headings(swap, [again], []) == 0 and again["title"] == "SURVIVOR JUSTICE TAX PREVENTION ACT"
+
+
+# --- duplicates from the Dec 7, 2026 week (newsletter review, Dec 21) ---------------------------------------------
+
+def test_amendment_to_a_listed_bill_with_the_same_description_is_not_a_second_line():
+    """workforce, Dec 7 week: SA 7045 (the substitute S. 572 passed with) showed as 'Senate floor: Lets Shadow Wolves
+    ...' under the S. 572 entry, and the TEXT OF AMENDMENTS set printing it came back once it was dropped. An amendment
+    that adds something (SA 7059's FOIA exemption to H.R. 1520) stays."""
+    shadow = "Lets Shadow Wolves who complete three years be converted noncompetitively to competitive service."
+    b = bill(572, actions=PASSED, title="Shadow Wolves Improvement Act", summary=shadow)
+    b["label"], b["id"] = "S. 572", "119-s-572"
+    other = bill(1520, actions=PASSED, title="Appropriations Act", summary="Extends stopgap funding for agencies.")
+    am = item("record", id="CREC-am", title="Text of Senate Amendment 7045", date="2026-12-07", chamber="SENATE",
+              cite="172 Cong. Rec. S6024", url="https://www.govinfo.gov/a", summary="Lets Shadow Wolves be converted noncompetitively to competitive service after three years.",
+              amendment={"number": "7045", "chamber": "SENATE", "name": "Bernie Moreno", "surname": "MORENO", "bill": "S. 572"})
+    am2 = item("record", id="CREC-am2", title="Text of Senate Amendment 7059", date="2026-12-07", chamber="SENATE",
+               cite="172 Cong. Rec. S6174", url="https://www.govinfo.gov/b", summary="Creates a FOIA exemption for agriculture information.",
+               amendment={"number": "7059", "chamber": "SENATE", "name": "Joni Ernst", "surname": "ERNST", "bill": "H.R. 1520"})
+    aset = item("record", id="CREC-set", title="TEXT OF AMENDMENTS", date="2026-12-07", chamber="SENATE", cite="172 Cong. Rec. S6022",
+                url="https://www.govinfo.gov/c", summary="Amendments let Shadow Wolves convert to competitive service.", amendments_in=["7045"])
+    featured, _, list_only = render.select({"bills": [b, other], "meetings": [], "record": [am, am2, aset]})
+    ids = {x["id"] for x in featured}
+    assert "CREC-am" not in ids and "CREC-set" not in ids, ids
+    assert "CREC-am2" in ids
+    assert {"CREC-am", "CREC-set"} <= {x["id"] for x in list_only}
+
+
+def test_house_and_senate_versions_and_same_text_bills_get_one_line():
+    """congress-ai, Dec 7 week: the CLAIM Act was listed twice (H.R. 11312 and S. 5886); congress-workforce listed
+    S. 12 and H.R. 11321 with the same description word for word. One line each, naming the other bill."""
+    h = bill(11312, section="new", title="CLAIM Act", summary="Makes AI developers liable for injuries to nonusers.")
+    s_ = bill(5886, section="new", title="CLAIM Act", summary="Makes AI developers strictly liable for harms to nonusers.")
+    s_.update(label="S. 5886", id="119-s-5886", url="https://www.congress.gov/bill/119th-congress/senate-bill/5886",
+              sponsor="Sen. Richard Blumenthal (D-CT)")
+    same = "Lets the HHS Secretary convert fellowship graduates to career-conditional appointments."
+    a = bill(11321, section="new", title="Health Care Extenders and Improvement Act", summary=same)
+    c = bill(12, section="new", title="Pandemic and All-Hazards Preparedness and Response Act", summary=same)
+    c.update(label="S. 12", id="119-s-12", url="https://www.congress.gov/bill/119th-congress/senate-bill/12")
+    twin = bill(11313, section="new", title="CLAIM Act", summary="Something else entirely about claims.")   # same chamber: two bills
+    wk = {"bills": [h, s_, a, c, twin], "meetings": [], "record": []}
+    for _ in range(2):                                   # select runs more than once on a week: still one note each
+        featured, _, _ = render.select(wk)
+    labels = [x["label"] for x in featured]
+    assert labels.count("S. 5886") == 0 and labels.count("S. 12") == 0 and "H.R. 11313" in labels, labels
+    body = render.body(START, wk)
+    assert body.count("senate-bill/5886") == 1 and "Senate version: [S. 5886]" in body, body
+    assert body.count("senate-bill/12)") == 1 and "Same provision in [S. 12]" in body, body
+    assert body.count(same) == 1

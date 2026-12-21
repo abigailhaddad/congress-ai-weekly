@@ -379,7 +379,14 @@ def record_bill_dup(s: dict, bills: list[dict]) -> bool:
     """True when the Record section is the floor text of a bill already listed: same title, or a heading
     such as 'SENATE RESOLUTION 961--...' naming one of the listed bills. A speech about a listed bill (a section
     with a speaker whose description says something the bill's doesn't) is not a duplicate: Sen. Lee explaining
-    the data center section of a bill is news of its own; the text of a bill passed by unanimous consent is not."""
+    the data center section of a bill is news of its own; the text of a bill passed by unanimous consent is not.
+    An amendment to a listed bill whose description matches the bill's is that bill again (workforce, Dec 7 week:
+    SA 7045, the substitute S. 572 passed with, showed as a second 'Senate floor' line); an amendment that adds
+    something the bill's description doesn't (SA 7059's FOIA exemption to H.R. 1520) is kept."""
+    am = s.get("amendment") or {}
+    if am.get("bill"):
+        if any(b.get("label") == am["bill"] and same_description(s, b) for b in bills):
+            return True
     if is_speech(s) and not any(same_description(s, b) for b in bills):
         return False
     t = classify.norm(s.get("title") or "").lower().strip(" .")
@@ -489,8 +496,12 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
     # set and again in its own section). Placed after them, the set no longer keeps an amendment's own section out as
     # "the same amendment printed again".
     sets = [x for x in kept if is_amendment_set(x)]
+    # An amendment left out as a listed bill again (record_bill_dup) counts as shown: the set printing it would say the
+    # same thing (workforce, Dec 7 week: dropping SA 7044 and 7045 brought back the TEXT OF AMENDMENTS set printing them).
+    dup_amendments = set()
     for x in [x for x in kept if not is_amendment_set(x)] + sets:
         shown_alone = {amendment_number(f) for f in featured if f["kind"] == "record" and f.get("date") == x.get("date")}
+        shown_alone |= {n for d, n in dup_amendments if d == x.get("date")}
         if x in sets and shown_alone & set(x.get("amendments_in") or ()):
             list_only.append(x)                         # its amendments that matter are shown one by one
         elif x.get("renamed"):
@@ -505,6 +516,8 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
         elif list_only_rule(x):
             list_only.append(x)                         # the topic sends this kind of substantial part to the list only
         elif x["kind"] == "record" and (not featurable(x) or record_bill_dup(x, bills)):
+            if amendment_number(x) and featurable(x):
+                dup_amendments.add((x.get("date"), amendment_number(x)))
             list_only.append(x)
         elif x["kind"] == "record" and any(f["kind"] == "record" and same_description(x, f) for f in featured):
             list_only.append(x)                         # the same amendment or remarks printed again: shown once
@@ -512,7 +525,52 @@ def select(wk: dict) -> tuple[list[dict], list[dict], list[dict]]:
             featured.append(x)
         else:
             also.append(x)
+    featured = merge_versions(featured, list_only)
     return featured, sorted(also, key=lead_key), list_only
+
+
+def _version_title(b: dict) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", classify.norm(short_title(b) or "").lower()))
+
+
+def merge_versions(featured: list[dict], list_only: list[dict]) -> list[dict]:
+    """One line for one proposal introduced twice in the week: the House and Senate versions of the same bill (same
+    title, other chamber: the CLAIM Act, H.R. 11312 and S. 5886, congress-ai Dec 7 week), or two bills whose checked
+    descriptions are word for word the same (S. 12 and H.R. 11321's fellowship conversions, congress-workforce Dec 7
+    week). The first in the email's order keeps its line; the other is named under it (versions) and its own entry
+    goes to the full list. Only new bills with no action yet and no rename, so no two bills' actions are mixed."""
+    out, by_title, by_summary = [], {}, {}
+    for x in featured:
+        x.pop("versions", None)                         # select runs more than once on the same week (email_plan, body)
+    for x in featured:
+        if x["kind"] == "bill" and x.get("section") == "new" and not x.get("renamed"):
+            t, summ = _version_title(x), (x["verdict"].get("summary") or "").strip()
+            first = by_title.get(t) if t else None
+            how = "version"
+            if first is not None and first["label"][:1] == x["label"][:1]:
+                first = None                            # same chamber, same title: two bills, not two versions
+            if first is None and summ in by_summary:
+                first, how = by_summary[summ], "same_text"
+            if first is not None:
+                first.setdefault("versions", []).append({"how": how, "bill": x})
+                list_only.append(x)
+                continue
+            if t:
+                by_title.setdefault(t, x)
+            if summ:
+                by_summary.setdefault(summ, x)
+        out.append(x)
+    return out
+
+
+def version_text(v: dict, year: int) -> str:
+    """'Senate version: [S. 5886](...), Sen. Richard Blumenthal (D-CT), introduced Dec 9' (LINES other_version /
+    same_text)."""
+    b = v["bill"]
+    chamber = "House" if b["label"].startswith("H") else "Senate"
+    return LINES["other_version" if v["how"] == "version" else "same_text"].format(
+        chamber=chamber, link=link(b["label"], b["url"]), title=esc(short_title(b) or ""),
+        sponsor=esc(b.get("sponsor") or ""), date=short_date(b.get("introduced"), year)).replace(" ,", ",").replace("  ", " ")
 
 
 def amendment_number(x: dict) -> str | None:
@@ -659,7 +717,8 @@ def lead(featured: list[dict], year: int | None = None, crs: list[dict] = (), bi
         name = link(x["label"], x["url"]) + (f", {esc(st)}{who}," if st else (f",{who}," if who else ""))
         if x.get("section") == "new":
             return L["new_bill"].format(name=name, date=short_date(x.get("introduced"), year),
-                                        summary=summary).replace(",,", ",")
+                                        summary=summary).replace(",,", ",") + \
+                "".join(f" {version_text(v, year)}." for v in x.get("versions") or ())   # merge_versions
         a = top_action(x)
         clause = _action_clause(plain_action(a, x)) if a else action_phrase(x)
         when = L["on_date"].format(date=short_date(a["date"], year)) if a else L["this_week"]
@@ -754,6 +813,8 @@ def bill_line(b: dict, year: int, actions: bool = True) -> str:
     elif b.get("section") == "late":
         bits.append(LINES["text_published"].format(date=short_date(b.get("text_issued"), year)))
     line = " · ".join(bits)
+    for v in b.get("versions") or ():                  # merge_versions: the same proposal's other bill
+        line += f"  \n  {version_text(v, year)}"
     if actions and b.get("section") == "moved":
         shown = top_actions(b)
         line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in shown)
@@ -1207,6 +1268,7 @@ def email_ids(wk: dict) -> set:
     ids = {x["id"] for _, xs in plan["sections"] for x in xs} | {x["id"] for x in plan["crs"]}
     ids |= {x["id"] for x in plan["coming_up"]} | {x["id"] for x in back_shown(wk)}
     ids |= {x["id"] for k in DOC_KINDS for x in docs_shown(wk, k)}
+    ids |= {v["bill"]["id"] for _, xs in plan["sections"] for x in xs for v in x.get("versions") or ()}
     if plan["top"] is not None:
         ids.add(plan["top"]["id"])
         ids.add(plan["top"].get("bill_key") or plan["top"]["id"])
