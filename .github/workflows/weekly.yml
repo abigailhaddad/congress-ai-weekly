@@ -66,13 +66,13 @@ permissions:
 
 jobs:
   # ocwr.gov (a congress-transparency source) answers 403 to some of GitHub's machines, by address, whatever is asked
-  # (2026-12-23: refused twice, then answered two machines of three). Ask from four; the week job reads any copy saved.
+  # (2026-12-23: 3 of the 7 machines tried got through). Ask from eight; the week job reads any copy saved.
   ocwr:
     if: ${{ inputs.scheduled || inputs.topic == 'congress-transparency' }}
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
