@@ -29,6 +29,7 @@ def env(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")   # build is faked: nothing calls Claude
     monkeypatch.setattr(run, "build", fake_build())
+    monkeypatch.setattr(run.grouped, "regroup", lambda start, wk, body: (body, {}))
     monkeypatch.setattr(render, "full_list", lambda start, wk: "list\n")
     monkeypatch.setattr(explore, "log_path", lambda: tmp_path / "log.csv")
     monkeypatch.setattr(explore, "inscope_path", lambda: tmp_path / "inscope.csv")
@@ -175,3 +176,41 @@ def test_a_failed_record_fetch_is_not_a_recess_and_holds(env, monkeypatch, capsy
     monkeypatch.setattr(run, "build", fake_build(quiet=True, bills_updated=3, record_days=(), errors=err))
     assert run.main(env["args"] + ["--mode", "send"]) == 3 and saved(env) == STATE0
     assert "Record could not be read" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("quiet, claude_failed, code, sent", [
+    (False, False, 0, ["send"]),    # only a source is down: sent as asked, once
+    (False, True, 3, ["send"]),     # a Claude call failed too: topic-mail still holds it
+    (True, False, 3, []),           # the missing source may be why the week looks quiet
+])
+def test_send_anyway_lifts_only_that_hold(env, monkeypatch, quiet, claude_failed, code, sent):
+    inner = fake_build(fetch_errors=["pages: ocwr.gov posts: HTTP 403"], quiet=quiet)
+
+    def build(*a, llm=None, **k):
+        if claude_failed:
+            llm.failed("classify", "overloaded")
+        return inner(*a, llm=llm, **k)
+
+    def send(tag, subj, body, edition, mode, preview_to=None, llm=None):
+        env["sent"].append(mode)
+        if mode == "send" and llm.problems:   # what topic_mail.send does
+            raise topic_mail.HeldSend("; ".join(llm.problems), {})
+        return {"action": mode, "id": "e1", "status": "about_to_send"}
+    monkeypatch.setattr(run, "build", build)
+    monkeypatch.setattr(topic_mail, "send", send)
+    assert run.main(env["args"] + ["--mode", "send", "--send-anyway"]) == code
+    assert env["sent"] == sent and (saved(env) == STATE0) == (code == 3)
+
+
+@pytest.mark.parametrize("exc, args, code, sent", [
+    (run.grouped.GroupedError("cut off"), [], 3, ["draft"]),                # readers expect the grouping: held
+    (run.grouped.GroupedError("cut off"), ["--send-anyway"], 0, ["send"]),  # looked at and released
+    (run.grouped.GroupedSkipped("3 items"), [], 0, ["send"]),               # too short to group: normal
+])
+def test_a_failed_grouping_holds_the_send(env, monkeypatch, capsys, exc, args, code, sent):
+    def regroup(*a):
+        raise exc
+    monkeypatch.setattr(run.grouped, "regroup", regroup)
+    assert run.main(env["args"] + ["--mode", "send"] + args) == code
+    assert env["sent"] == sent and (saved(env) == STATE0) == (code == 3)
+    assert ("grouped layout failed (cut off)" in capsys.readouterr().err) == (code == 3)

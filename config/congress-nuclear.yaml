@@ -97,7 +97,7 @@ prompt: |-
 
 # grouped_layout: regroup the email by subject, floor and committee measures first (src/congress_ai/grouped.py). The
 #   subjects are this topic's own labels (above); an item Claude cannot place goes under `other`. Any failure or failed
-#   check keeps the standard layout. Leave this block out of a topic to keep the standard layout.
+#   check holds the send (the draft has the standard layout). Leave this block out of a topic to keep the standard layout.
 grouped_layout:
   subjects: labels
   other: Other
