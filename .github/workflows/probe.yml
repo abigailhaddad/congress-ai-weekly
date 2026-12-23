@@ -1,0 +1,24 @@
+name: probe ocwr.gov
+on:
+  push:
+    branches: [probe-ocwr]
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          UA="congress-ai-weekly (github.com/abigailhaddad/congress-ai-weekly)"
+          echo "address $(curl -4 -s --max-time 10 https://api.ipify.org)"
+          for u in robots.txt feed/ wp-json/wp/v2/posts?per_page=3 wp-json/wp/v2/board-decisions?per_page=3 "" sitemap_index.xml wp-sitemap.xml board-decisions/feed/ news/; do
+            code=$(curl -sL --max-time 40 -A "$UA" -D h.txt -o b.txt -w '%{http_code}' "https://www.ocwr.gov/$u" || true)
+            echo "== $code /$u | $(grep -iE '^(server|cf-mitigated|x-sucuri-id|x-sucuri-block|x-cache|content-type|retry-after):' h.txt | tr -d '\r' | tr '\n' ' ')"
+            head -c 500 b.txt | tr '\n' ' '; echo
+            [ "$u" = robots.txt ] && cat b.txt | head -30
+            sleep 3
+          done
+          true
