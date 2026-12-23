@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from congress_ai import pages
+from congress_ai import pages, render
 
 D = pathlib.Path(__file__).parent / "data"
 AOC = (D / "aoc_news_notices_2026-12-18.html").read_text()
@@ -235,3 +235,40 @@ def test_uscp_every_row_is_parsed():
     assert len(rows) == html.count("evo-media-object") == 10
     assert rows[0]["title"] == "USCP Arrests Driver with Guillotine in Truckbed" and rows[0]["date"] == dt.date(2026, 8, 25)
     assert all(r["url"].startswith("https://www.uscp.gov/media-center/press-releases/") for r in rows)
+
+
+OCWR_FILES = {pages.OCWR_API: "ocwr_posts_2026-12-19.json", pages.OCWR_BOARD_API: "ocwr_board_2026-12-19.json"}
+WEEK = (dt.date(2026, 12, 14), dt.date(2026, 12, 20))
+
+
+def refused(url, params=None, **kw):
+    raise RuntimeError(f"GET {url} failed: HTTP 403")
+
+
+def test_a_saved_copy_is_read_without_asking_ocwr_again(tmp_path, monkeypatch):
+    pages.save_ocwr(tmp_path / "copies" / "2.json", lambda url, params=None: json.loads((D / OCWR_FILES[url]).read_text()))
+    monkeypatch.setenv("OCWR_DIR", str(tmp_path / "copies"))
+    info = {"errors": []}
+    assert [x["date"] for x in pages.ocwr(*WEEK, refused, info)] == ["2026-12-16"] and info["errors"] == [] and "refused" not in info
+
+
+def test_a_refused_machine_saves_nothing(tmp_path):
+    with pytest.raises(RuntimeError, match="403"):
+        pages.save_ocwr(tmp_path / "1.json", refused)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_ocwr_refusing_every_machine_is_said_in_the_email_and_does_not_hold(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCWR_DIR", str(tmp_path / "none"))
+    info = {"errors": []}
+    assert pages.ocwr(*WEEK, refused, info) == [] and info["errors"] == []
+    assert render.cut_notes({"pages_info": info}) == [
+        "Not checked this week: the Office of Congressional Workplace Rights website (ocwr.gov), which refused our requests."]
+    assert render.cut_notes({"pages_info": {"errors": []}}) == []
+
+
+def test_ocwr_lists_that_do_not_reach_the_week_hold():
+    post = {"date": "2026-12-20T09:00:00", "link": "https://x", "title": {"rendered": "x"}}
+    info = {"errors": []}
+    pages.ocwr(*WEEK, lambda url, params=None: [post] * 100, info)
+    assert len(info["errors"]) == 2 and all("don't reach back" in e for e in info["errors"])

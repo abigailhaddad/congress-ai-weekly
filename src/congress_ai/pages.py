@@ -29,7 +29,10 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import os
 import re
+import sys
+from pathlib import Path
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
@@ -46,6 +49,9 @@ USCP_URL = "https://www.uscp.gov/media-center/press-releases"
 OCC_URL = "https://conduct.house.gov/news/press-advisories"
 OCWR_API = "https://www.ocwr.gov/wp-json/wp/v2/posts"
 OCWR_BOARD_API = "https://www.ocwr.gov/wp-json/wp/v2/board-decisions"
+OCWR_LISTS = {"posts": OCWR_API, "board decisions": OCWR_BOARD_API}
+OCWR_PARAMS = {"per_page": 100, "_fields": "date,link,title,excerpt"}
+OCWR_NAME = "the Office of Congressional Workplace Rights website (ocwr.gov)"
 CHA_URL = "https://cha.house.gov/modernization-reports"
 MAX_PAGES = 10
 
@@ -292,21 +298,38 @@ def parse_ocwr(text: str) -> list[dict]:
 
 
 def ocwr(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
-    """Every OCWR post (news, reports, awards and settlements, newsletters) and every Board decision published in the week.
-    Asks for up to 100 of each and holds the send if either has that many. Other OCWR types (events, rules) are not read."""
+    """Every OCWR post (news, reports, awards and settlements, newsletters) and every Board decision published in the week,
+    from the newest 100 of each; holds the send if those don't reach back to the week. Other OCWR types (events, rules)
+    are not read. ocwr.gov refuses (403) some of GitHub's machines by address, so the weekly workflow asks from several
+    and hands over a saved copy (OCWR_DIR, save_ocwr). If every machine is refused, the email goes out and says so
+    (info["refused"]; Abigail, Dec 23, 2026); any other failure still holds."""
+    saved = sorted(Path(os.environ["OCWR_DIR"]).glob("*.json")) if os.environ.get("OCWR_DIR") else []
+    copy = json.loads(saved[0].read_text()) if saved else None
     rows = []
-    for name, url in (("posts", OCWR_API), ("board decisions", OCWR_BOARD_API)):
+    for name, url in OCWR_LISTS.items():
         try:
-            got = parse_ocwr(get(url, {"per_page": 100, "after": f"{start}T00:00:00", "before": f"{end + dt.timedelta(days=1)}T00:00:00",
-                                       "_fields": "date,link,title,excerpt"}))
+            got = parse_ocwr(copy[name] if copy else get(url, OCWR_PARAMS))
         except (Exception, SystemExit) as exc:  # noqa: BLE001
-            info["errors"].append(f"ocwr.gov {name}: {type(exc).__name__}: {exc}")
+            if str(exc).endswith("HTTP 403"):
+                info["refused"] = [OCWR_NAME]
+                print(f"::warning::ocwr.gov {name}: {exc}; the email says it could not be checked", flush=True)
+            else:
+                info["errors"].append(f"ocwr.gov {name}: {type(exc).__name__}: {exc}")
             continue
-        if len(got) >= 100:
-            info["errors"].append(f"ocwr.gov {name}: 100 in one week, more may exist")
+        if len(got) >= OCWR_PARAMS["per_page"] and min(r["date"] for r in got) >= start:
+            info["errors"].append(f"ocwr.gov {name}: the newest {len(got)} don't reach back to {start}")
         rows += got
     info["ocwr_listed"] = len(rows)
     return [item(r, "ocwr", r["blurb"], "posted") for r in rows if start <= r["date"] <= end]
+
+
+def save_ocwr(path: Path, get=None) -> None:
+    """Writes both OCWR lists to path for ocwr() to read. Raises, writing nothing, unless both were read and parse."""
+    lists = {name: (get or http.get)(url, OCWR_PARAMS) for name, url in OCWR_LISTS.items()}
+    for got in lists.values():
+        parse_ocwr(got)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(lists))
 
 
 def cha(start: dt.date, end: dt.date, get, info: dict) -> list[dict]:
@@ -349,3 +372,8 @@ def collect(start: dt.date, end: dt.date, get=None) -> tuple[list[dict], dict]:
     info.update(aoc=len(a), cdtf=len(c), sdem=len(d), **{k: sum(x["chamber"] == k for x in ld) for k in LEADERS},
                 **{k: sum(x["chamber"] == k for x in ex) for k in ("occ", "uscp", "ocwr", "cha")})
     return sorted(a + c + d + ld + ex, key=lambda x: (x["date"], x["id"])), info
+
+
+if __name__ == "__main__":   # python -m congress_ai.pages <file>: the weekly workflow's ocwr job
+    from . import run  # noqa: F401 - it sets the User-Agent this pipeline sends with every request
+    save_ocwr(Path(sys.argv[1]))
