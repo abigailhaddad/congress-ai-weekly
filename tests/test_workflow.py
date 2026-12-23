@@ -127,3 +127,11 @@ def test_every_topic_mail_pin_is_the_same_commit():
         + (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
     pins = set(re.findall(r"topic-mail[^@\s]*@([0-9a-f]{40})", text))
     assert pins == {"afd5ffc1268f0646b2521dcafe2fdf4045a1b34c"}, pins
+
+
+def test_ocwr_is_asked_from_several_machines_and_never_stops_the_emails():
+    ask, week = WF["jobs"]["ocwr"], WF["jobs"]["week"]
+    assert len(ask["strategy"]["matrix"]["machine"]) == 8 and ask["strategy"]["fail-fast"] is False
+    assert week["needs"] == "ocwr" and week["if"] == "${{ !cancelled() }}"
+    got = next(s for s in week["steps"] if "download-artifact" in s.get("uses", ""))
+    assert got["with"]["path"] == week["env"]["OCWR_DIR"]

@@ -1285,9 +1285,10 @@ def full_list_note(start: dt.date, wk: dict) -> str | None:
 
 
 def cut_notes(wk: dict) -> list[str]:
-    """What a cap left out of the email, with numbers; empty when nothing was cut: explore.MAX_IN_EMAIL, explored
-    items that qualified beyond the ones shown. (Items Claude never reviewed hold the send instead: unreviewed.)"""
-    out = []
+    """What the email leaves out; empty when nothing was: a source that refused the run (pages.ocwr), and, with numbers,
+    explored items that qualified beyond the explore.MAX_IN_EMAIL shown. (Items Claude never reviewed hold the send instead: unreviewed.)"""
+    refused = (wk.get("pages_info") or {}).get("refused") or []
+    out = [TEXT["not_checked"].format(sources=" and ".join(refused))] if refused else []
     xs = wk.get("explored", [])
     left = len(explore.eligible(xs)) - sum(bool(x.get("explored_in_email")) for x in xs)
     if left > 0:

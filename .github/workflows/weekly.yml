@@ -65,7 +65,35 @@ permissions:
   issues: write     # screen proposals from exploration (never edits the patterns itself)
 
 jobs:
+  # ocwr.gov (a congress-transparency source) answers 403 to some of GitHub's machines, by address, whatever is asked
+  # (2026-12-23: 3 of the 7 machines tried got through). Ask from eight; the week job reads any copy saved.
+  ocwr:
+    if: ${{ inputs.scheduled || inputs.topic == 'congress-transparency' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python -m congress_ai.pages "ocwr/${{ matrix.machine }}.json" || echo "::notice::ocwr.gov was not read from this machine"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocwr-${{ matrix.machine }}
+          path: ocwr/
+          if-no-files-found: ignore
+          retention-days: 7
+
   week:
+    needs: ocwr
+    if: ${{ !cancelled() }}   # a topic without the ocwr job, or a machine that failed, never stops the emails
     strategy:
       fail-fast: false   # one topic failing never stops the others
       matrix:
@@ -76,7 +104,7 @@ jobs:
       group: weekly-${{ matrix.topic }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150   # mostly paced Congress.gov requests: 80 to 90 minutes on 2026-12-23, when 90 cut one run off
     env:
       CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -84,6 +112,7 @@ jobs:
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}
       PYTHONUNBUFFERED: "1"
       TOPIC: ${{ matrix.topic }}
+      OCWR_DIR: ocwr-copies
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -91,6 +120,12 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[test]"
       - run: pytest -q
+      - uses: actions/download-artifact@v4
+        if: matrix.topic == 'congress-transparency'
+        with:
+          pattern: ocwr-*
+          path: ocwr-copies
+          merge-multiple: true
       - name: Check the Congress.gov key
         run: |
           echo "topic: $TOPIC"

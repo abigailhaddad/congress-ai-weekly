@@ -47,6 +47,7 @@ coverage:
   scanned_record: "{n} sections of the Congressional Record"
   reviewed: "{n} {items} passed the keyword screen and were each judged for relevance."
 # Said when something that qualified is left out of the email (render.cut_notes); nothing when all fit.
+not_checked: "Not checked this week: {sources}, which refused our requests."
 explore_cut: "{n} more {items} found outside the usual keyword search {were} judged in scope but not shown: the email shows at most {max} a week."
 # Above the footer when the full list has items the email leaves out (passing mentions, items with no checked
 # description, a cap): how many, and the link (render.full_list_note; Abigail, Dec 2, 2026).
