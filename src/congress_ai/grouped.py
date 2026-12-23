@@ -131,13 +131,18 @@ def enrich(items, window):
 _usage = collections.Counter()
 
 
-def call(system, user, max_tokens=4000):
+MAX_TOKENS = 16000   # 4000 cut the AI email's answer off in the week of 2026-12-14, and it lost its grouping
+
+
+def call(system, user, max_tokens=MAX_TOKENS):
     import anthropic   # the pipeline already requires it (classify.py)
     r = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=max_tokens, system=system,
                                               messages=[{"role": "user", "content": user}])
     _usage["in"] += r.usage.input_tokens
     _usage["out"] += r.usage.output_tokens
     _usage["calls"] += 1
+    if r.stop_reason == "max_tokens":
+        raise GroupedError(f"Claude's answer was cut off at {max_tokens} tokens")
     txt = "".join(b.text for b in r.content if b.type == "text")
     return json.JSONDecoder().raw_decode(txt[txt.index("{"):])[0]   # the first JSON object; text after it is ignored
 

@@ -349,6 +349,9 @@ def main(argv=None) -> int:
     ap.add_argument("--preview-to", action="append", default=[], help="with --mode draft: email a test copy here")
     ap.add_argument("--example", action="store_true", help="label the draft an example; it never counts as the week's edition")
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--send-with-source-down", action="store_true",
+                    help="send although a source could not be read (after looking at what is missing); failed Claude calls, "
+                         "unreviewed items, too many failed items and a quiet-looking week still hold")
     ap.add_argument("--rebuild", action="store_true",
                     help="with --publish-example: build the week afresh instead of using the approved Buttondown draft")
     ap.add_argument("--publish-example", action="store_true",
@@ -463,6 +466,10 @@ def main(argv=None) -> int:
             stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
         (a.lists / f"{start}.md").write_text(render.full_list(start, e["week"]))   # record what Coming up said, and why
     apply_grouped(e, t, stem, start)   # after the Coming up re-check, which re-renders the standard body
+    if a.send_with_source_down and src_errors and not llm.items_over_share:
+        print(f"::warning::sending without {len(src_errors)} source(s), as asked: " + "; ".join(src_errors), file=sys.stderr)
+        llm.sources_down.clear()
+        held_fetch = []
     if mode == "send":
         why = []
         if held_fetch:

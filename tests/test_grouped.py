@@ -346,3 +346,12 @@ def test_the_glance_block_and_coverage_line_carry_into_the_grouped_email_and_pas
     md, _ = grouped.regroup(START, w, body)                      # regroup raises GroupedError if its own check finds a problem
     assert md.startswith("## At a glance") and cv in md
     assert md.index("## At a glance") < md.index("## MEASURES ON THE FLOOR OR IN COMMITTEE") < md.index(cv)
+
+
+def test_a_cut_off_answer_says_so(monkeypatch):
+    from types import SimpleNamespace as N
+    import anthropic
+    reply = N(usage=N(input_tokens=1, output_tokens=1), stop_reason="max_tokens", content=[N(type="text", text='{"clauses": {"a": "b')])
+    monkeypatch.setattr(anthropic, "Anthropic", lambda: N(messages=N(create=lambda **k: reply)))
+    with pytest.raises(grouped.GroupedError, match="cut off"):
+        grouped.call("s", "u")
