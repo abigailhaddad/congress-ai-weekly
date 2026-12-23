@@ -104,7 +104,7 @@ jobs:
       group: weekly-${{ matrix.topic }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150   # mostly paced Congress.gov requests: 80 to 90 minutes on 2026-12-23, when 90 cut one run off
     env:
       CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
