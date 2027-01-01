@@ -389,13 +389,30 @@ def test_a_five_item_email_is_grouped():
         assert yaml.safe_load(f.read_text())["grouped_layout"]["min_items"] <= 5, f.name
 
 
-def test_a_bill_found_late_keeps_its_date(fakes):
-    """Permitting: S. 5906's text came out Dec 10; grouped with the week of Dec 21, it read as that week's news."""
+def test_a_bill_found_late_gives_the_day_it_was_introduced(fakes):
+    """GovInfo dates a bill's first text the day it was introduced: "Text published Dec 16" (H.R. 11501, Dec 30, 2026) was
+    its introduction; the text was posted Dec 22."""
     w = wk()
-    w["bills"].append(bill(5906, section="late", title="Late Found Act", text_issued="2026-11-05", summary="Requires impact reports."))
-    md, _ = grouped.regroup(START, w, render.body(START, w))
+    late = bill(5906, section="late", title="Late Found Act", text_issued="2026-11-05", summary="Requires impact reports.")
+    w["bills"].append({**late, "introduced": "2026-11-05", "week_actions": []})
+    std = render.body(START, w)
+    assert "introduced Nov 5" in std and "ext published" not in std
+    md, _ = grouped.regroup(START, w, std)
     line = next(l for l in md.splitlines() if "Late Found Act" in l)
-    assert "ext published Nov 5" in line
+    assert " on Nov 5" in line and "## NEW BILLS\n" in md and "ext published" not in md
+
+
+def test_an_older_bill_found_late_says_what_happened_to_it_and_is_not_a_new_bill(fakes):
+    """Transparency, Dec 30, 2026: H.R. 7934, sent to the President Dec 18, was listed as "text published Dec 16"."""
+    w = wk()
+    w["bills"].append(bill(7934, section="late", title="Settlement Act", text_issued="2026-11-10", summary="Creates a database.",
+                           actions=[{"date": "2026-11-12", "text": "Presented to President."}]))
+    std = render.body(START, w)
+    assert "Nov 12: Sent to the President" in std
+    md, _ = grouped.regroup(START, w, std)
+    line = next(l for l in md.splitlines() if "***Settlement Act***" in l)
+    assert "Nov 12: Sent to the President." in line
+    assert "NEW BILLS" not in md or md.index(line) < md.index("## NEW BILLS")
 
 
 def test_the_subjects_item_is_the_first_bullet(fakes):
@@ -440,8 +457,8 @@ def test_a_defeat_comes_before_an_earlier_committee_report_in_its_subject(fakes)
 
 
 def test_the_new_bills_heading_does_not_call_an_older_bill_new(fakes):
-    """Transparency, Dec 30, 2026: H.R. 7934, introduced months before, was there only because its text came out Dec 16."""
+    """Transparency, Dec 30, 2026: H.R. 7934, introduced months before, was there only because a new version of its text was listed."""
     w = _week(bill(1, actions=_acts("2026-11-18", "Passed Senate without amendment by Unanimous Consent."), title="Passed Act", summary="Sets one rule."),
-              bill(2, section="late", title="Older Act", text_issued="2026-11-05", summary="Creates one office."))
+              bill(2, section="late", title="Older Act", text_issued="2026-11-05", summary="Creates one office.", actions=[]))
     md, _ = grouped.regroup(START, w, render.body(START, w))
     assert "## NEW BILLS AND NEWLY PUBLISHED TEXT" in md and "## NEW BILLS\n" not in md

@@ -20,7 +20,10 @@ from . import cbo, crs, ethics, gao, pages, screen, sources
 from .topics import active
 
 EASTERN = ZoneInfo("America/New_York")
-LATE_DAYS = 14   # bill text issued this many days before the week, first seen this run, counts as found late
+# Bill text dated this many days before the week, first seen this run, counts as found late. GovInfo dates a bill's text the
+# day the bill was introduced and posts it days or weeks later (December 2026: half within about a week, the slowest 21
+# days), and its list can leave a bill out one week and have it the next. At 14, such a bill was never read.
+LATE_DAYS = 45
 
 # Record granules that only list bills or cosponsors (the bills themselves are screened directly),
 # or are page front matter. Counted in meta["excluded"], never silently dropped.
@@ -185,6 +188,23 @@ def bill_raw(k: str, check: dict | None, title: str, text: str, pkg: str | None,
             "text_issued": tv and tv["date_issued"], "has_text": bool(text), "rename_checked": check is not None}
 
 
+def text_is_as_introduced(b: dict) -> bool:
+    """True when the bill's text is its first version: GovInfo dates it the day the bill was introduced (not the day the
+    text was posted, which is later)."""
+    return bool(b.get("introduced")) and str(b.get("text_issued") or "")[:10] == str(b["introduced"])[:10]
+
+
+def steps_behind_text(acts: list[dict], issued: str, end: dt.date) -> list[dict]:
+    """The actions from a week before the date on a bill's new text through the end of the week."""
+    return [a for a in acts if _in(a.get("actionDate"), dt.date.fromisoformat(str(issued)[:10]) - dt.timedelta(days=7), end)]
+
+
+def week_action(a: dict) -> dict:
+    return {"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split()),
+            "committee": ((a.get("committees") or [{}])[0] or {}).get("name"),
+            "committee_code": ((a.get("committees") or [{}])[0] or {}).get("systemCode")}
+
+
 def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_run: bool,
                   errors: list, excluded: dict) -> bool:
     """Adds sponsor, dates, actions, section and links to a bill item. False if it has no place in the email."""
@@ -200,10 +220,7 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
     item["introduced"] = d.get("introducedDate")
     item["sponsor"] = sources.member_label(d["sponsors"][0]) if d.get("sponsors") else None
     item["cbo_estimates"] = cbo.from_detail(d)           # CBO estimates Congress.gov links to the bill (cbo.py)
-    item["week_actions"] = [{"date": a.get("actionDate"), "text": " ".join(str(a.get("text") or "").split()),
-                             "committee": ((a.get("committees") or [{}])[0] or {}).get("name"),
-                             "committee_code": ((a.get("committees") or [{}])[0] or {}).get("systemCode")}
-                            for a in acts if _in(a.get("actionDate"), start, end)]
+    item["week_actions"] = [week_action(a) for a in acts if _in(a.get("actionDate"), start, end)]
     item["latest_action"] = {"date": (d.get("latestAction") or {}).get("actionDate"),
                              "text": (d.get("latestAction") or {}).get("text")}
     if _in(item["introduced"], start, end):
@@ -212,6 +229,10 @@ def complete_bill(item: dict, start: dt.date, end: dt.date, state: dict, first_r
         item["section"] = "moved"
     elif k not in state.setdefault("reported", {}) and item.get("text_issued") and not first_run:
         item["section"] = "late"
+        if not text_is_as_introduced(item):
+            # An older bill: its new text comes from a step it took before the week (passed, sent to the President). That
+            # step is what the line says; without it, a bill on the President's desk read as one just published.
+            item["week_actions"] = [week_action(a) for a in steps_behind_text(acts, item["text_issued"], end)]
     else:
         why = "bill text matched, no action in the week, already reported or first run"
         excluded[why] = excluded.get(why, 0) + 1

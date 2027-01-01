@@ -37,21 +37,22 @@ def _summary(x: dict, restated_by: str | None = None) -> str:
 
 
 def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
-    shown = render.top_actions(x) if x.get("section") == "moved" else []
+    new = render.just_introduced(x)
+    shown = render.top_actions(x) if x.get("section") in ("moved", "late") and not new else []
     d = {"kind": "bill", "section": section, "label": x["label"], "url": x["url"],
          "title": render.esc(render.short_title(x) or "").strip(),
          "sponsor": render.esc(x["sponsor"]) if x.get("sponsor") and not x.get("renamed") else None,
-         "introduced": _date(x.get("introduced")) if x.get("section") == "new" else None,
+         "introduced": _date(x.get("introduced")) if new else None,
          "actions": [(_date(a["date"]), render.esc(render.plain_action(a, x))) for a in shown],
          "summary": _summary(x), "cbo": [], "rank": render.bill_rank(x),
          "versions": [render.version_text(v, year) for v in x.get("versions") or ()]}   # render.merge_versions
     # the date the bullet leads with: its latest action this week, else when it was introduced, else when its text came out
     when = [d for d, _ in d["actions"]] or [_date(a.get("date")) for a in x.get("week_actions") or []]
-    when += [_date(x.get("introduced"))] if x.get("section") == "new" else []
-    when += [_date(x.get("text_issued"))] if x.get("section") == "late" else []
+    when += [_date(x.get("introduced"))] if new else []
+    when += [_date(x.get("text_issued"))] if x.get("section") == "late" and not when else []
     d["date"] = max([w for w in when if w], default=None)
-    if x.get("section") == "late" and x.get("text_issued"):      # the standard email's "text published Dec 10": not this week's news
-        d["text_published"] = _date(x["text_issued"])
+    if x.get("section") == "late" and not new and not shown:     # an older bill whose new text is all there is to report
+        d["new_version"] = _date(x.get("text_issued"))
     e = None if x.get("renamed") else render.cbo_for(x, start, start + dt.timedelta(days=6))
     if e:
         d["cbo"] = [render.cbo_line(e, year, x.get("label") or "")]

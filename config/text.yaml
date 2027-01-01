@@ -93,7 +93,7 @@ lead:
 # Item lines.
 lines:
   introduced: "introduced {date}"
-  text_published: "text published {date}"
+  new_version: "new version of the text, dated {date}"     # an older bill found late with nothing else to say about it
   no_text: " · text not yet available"
   subcommittee: "{committee} (subcommittee)"
   printed_in_record: " (printed in the Record)"
@@ -149,7 +149,7 @@ full_list:
 grouped:
   floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
   key_actions: KEY CONGRESSIONAL ACTIONS
-  new_bills: NEW BILLS                        # introduced this week, nothing else has happened yet
+  new_bills: NEW BILLS                        # introduced, nothing else has happened yet; each line has the date
   new_bills_and_text: NEW BILLS AND NEWLY PUBLISHED TEXT     # the same section when it also has an older bill whose text just came out
   also: ALSO THIS WEEK
   held: Held                                  # the closing "Dec 2: ..." on a hearing or markup that took place

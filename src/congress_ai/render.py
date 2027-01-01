@@ -311,6 +311,8 @@ def top_actions(b: dict, n: int = ACTION_LINES) -> list[dict]:
 
 
 def bill_rank(b: dict) -> int:
+    if b.get("section") == "late":
+        return 15                                       # its steps are from before the week: never the lead or an outcome
     a = top_action(b)
     r = action_rank(a["text"]) if a else 0
     if r >= 68:
@@ -853,19 +855,24 @@ def nominee_view(m: dict, bills_by_label: dict | None, seen: set) -> tuple[bool,
     return True, skip
 
 
+def just_introduced(b: dict) -> bool:
+    """A bill whose news is its introduction: in the week, or before it when the text was posted too late for that week."""
+    return b.get("section") == "new" or b.get("section") == "late" and weekmod.text_is_as_introduced(b)
+
+
 def bill_line(b: dict, year: int, actions: bool = True) -> str:
     st = short_title(b)
     bits = [link(b["label"], b["url"]) + (f" {esc(st)}" if st else "")]
     if b.get("sponsor") and not b.get("renamed"):      # a renamed bill's sponsor introduced the earlier bill
         bits.append(esc(b["sponsor"]))
-    if b.get("section") == "new":
+    if just_introduced(b):
         bits.append(LINES["introduced"].format(date=short_date(b.get("introduced"), year)))
-    elif b.get("section") == "late":
-        bits.append(LINES["text_published"].format(date=short_date(b.get("text_issued"), year)))
+    elif b.get("section") == "late" and not top_actions(b):
+        bits.append(LINES["new_version"].format(date=short_date(b.get("text_issued"), year)))
     line = " · ".join(bits)
     for v in b.get("versions") or ():                  # merge_versions: the same proposal's other bill
         line += f"  \n  {version_text(v, year)}"
-    if actions and b.get("section") == "moved":
+    if actions and (b.get("section") == "moved" or b.get("section") == "late" and not just_introduced(b)):
         shown = top_actions(b)
         line += "".join(f"  \n  {short_date(a['date'], year)}: {esc(plain_action(a, b))}" for a in shown)
         more = actions_cut(b, len(shown))

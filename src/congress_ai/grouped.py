@@ -266,7 +266,7 @@ def base_kind(x):
         return "B"
     if x["kind"] == "bill" and (x["actions"] or x["section"] in (MOVED, BACK, SINCE)):
         return "B"            # a bill with an action this week (not just introduced)
-    return "C" if x["kind"] == "bill" else "D"      # only introduced (or its text only just published); speeches, CRS, GAO
+    return "C" if x["kind"] == "bill" else "D"      # only introduced (or only its text is new); speeches, CRS, GAO
 
 
 def unify_topics(items, topic):
@@ -374,9 +374,9 @@ def bill_sentence(xs, clause):
     else:
         s = [f"{name}{who}."]
     acts = past_actions(xs)
-    pub = next((y["text_published"] for y in xs if y.get("text_published")), None)
+    pub = next((y["new_version"] for y in xs if y.get("new_version")), None)
     if pub and not acts:
-        s.append(end(cap(_LINE["text_published"].format(date=fdate(pub)))))
+        s.append(end(cap(_LINE["new_version"].format(date=fdate(pub)))))
     for d, t in acts:
         s.append(f"{fdate(d)}: {end(t)}")
     sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
@@ -447,8 +447,8 @@ def item_line(x):
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
             bits.append(x["sponsor"])
-        if x.get("text_published"):
-            bits.append(_LINE["text_published"].format(date=fdate(x["text_published"])))
+        if x.get("new_version"):
+            bits.append(_LINE["new_version"].format(date=fdate(x["new_version"])))
         return " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "") + \
             "".join(f". {end(v)[:-1]}" for v in x.get("versions") or [])   # render.merge_versions
     raise ValueError(x["kind"])
@@ -569,7 +569,7 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
             text = head + "\n\n" + "\n".join(f"- {b}" for b in bullets)
             entries.append(text)
         if entries:
-            older = s == "C" and any(x.get("text_published") for x in items if kind[x["id"]] == "C")
+            older = s == "C" and any(x.get("new_version") for x in items if kind[x["id"]] == "C")
             md.append(f"## {_G['new_bills_and_text'] if older else SEC[s]}\n\n" + "\n\n".join(entries))
     rest = [x for t in order for x in items if topic[x["id"]] == t and kind[x["id"]] == "D"]
     if rest:

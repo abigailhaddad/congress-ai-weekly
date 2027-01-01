@@ -176,7 +176,7 @@ def test_late_text_is_not_looked_for_before_the_first_week(monkeypatch):
         raise Stopped()
     monkeypatch.setattr(week.sources, "published_versions", fake_versions)
     state = {"seen_versions": {"BILLS-119hr1ih": "2026-11-24"}, "first_week": "2026-11-23"}
-    for start, lo in ((dt.date(2026, 11, 30), dt.date(2026, 11, 23)), (dt.date(2026, 12, 14), dt.date(2026, 11, 30))):
+    for start, lo in ((dt.date(2026, 11, 30), dt.date(2026, 11, 23)), (dt.date(2027, 1, 18), dt.date(2026, 12, 4))):
         try:
             week.collect(start, dt.datetime(2026, 12, 20, tzinfo=week.EASTERN), state)
         except Stopped:
