@@ -50,6 +50,8 @@ def _bill(x: dict, section: str, start: dt.date, year: int) -> dict:
     when += [_date(x.get("introduced"))] if x.get("section") == "new" else []
     when += [_date(x.get("text_issued"))] if x.get("section") == "late" else []
     d["date"] = max([w for w in when if w], default=None)
+    if x.get("section") == "late" and x.get("text_issued"):      # the standard email's "text published Dec 10": not this week's news
+        d["text_published"] = _date(x["text_issued"])
     e = None if x.get("renamed") else render.cbo_for(x, start, start + dt.timedelta(days=6))
     if e:
         d["cbo"] = [render.cbo_line(e, year, x.get("label") or "")]

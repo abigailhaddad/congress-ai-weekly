@@ -12,7 +12,7 @@ import zipfile
 from congress_common import http
 from congress_common.record import BREAK, MEMBER_NAME, SPEAKER, _SURNAME, _indented, speaker_at  # noqa: F401
 from congress_common.congress import (API, FLOOR_URL, LEGIS, LEGIS_TYPE, TYPE_LABEL, TYPE_URL, _paged,  # noqa: F401
-                                      bill_key, bill_label, bill_title_rows, bill_url, congress_for, house_floor_week,
+                                      bill_key, bill_label, bill_title_rows, bill_url, congress_for, congresses_for, house_floor_week,
                                       meeting_detail_fresh, meeting_url, meetings)
 
 GOVINFO = "https://api.govinfo.gov"
@@ -121,7 +121,10 @@ def member_label(m: dict) -> str:
     title = "Sen." if full.startswith("Sen.") else "Del." if full.startswith("Del.") else \
         "Res. Comm." if full.startswith("Res") else "Rep."
     nick = re.search(r'"([^"]+)"', f"{m.get('middleName') or ''} {full}")   # Eric A. "Rick" Crawford goes by Rick
-    name = " ".join(x for x in (nick.group(1) if nick else m.get("firstName"), m.get("lastName")) if x)
+    first = nick.group(1) if nick else m.get("firstName") or ""
+    if re.fullmatch(r"[A-Z]\.?", first) and m.get("middleName"):
+        first = f"{first} {m['middleName']}"                 # J. French Hill, not "J. Hill"
+    name = " ".join(x for x in (first, m.get("lastName")) if x)
     return f"{title} {name} ({m.get('party')}-{m.get('state')})"
 
 

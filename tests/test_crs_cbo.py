@@ -264,6 +264,9 @@ def test_unreviewed_crs_reports_hold_the_send_and_are_not_noted():
 
 def test_cbo_line_sits_under_the_bill_with_cbos_own_words():
     wk = week(bills=[moved_bill("119-s-4448", "S. 4448", 4448), moved_bill("119-hr-2347", "H.R. 2347", 2347)])
+    for b in wk["bills"]:            # named as the estimates name them: one of another Act is not shown (cbo.scores_another_act)
+        b["title"] = next(re.search(r"(?:S\. 4448, |Effects of the )(.+?Act(?: of \d{4})?)", e["title"]).group(1)
+                          for e in b["cbo_estimates"] if re.search(r"S\. 4448, .+Act|Effects of the .+Act", e["title"]))
     body = render.body(WEEK, wk)
     # 2026-11-30: the line says whose estimate it is and what version it covers, in plain words from CBO's line
     s4448 = ("[CBO cost estimate](https://www.cbo.gov/publication/62861) for S. 4448, published Oct 16, covering the "
@@ -455,3 +458,21 @@ def test_listing_sends_no_end_time():
         return {"CRSReports": [], "pagination": {}}
     crs.listed(WEEK, dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), get)
     assert seen and "toDateTime" not in seen[0] and seen[0]["fromDateTime"] == "2026-11-15T05:00:00Z"   # a day early
+
+
+@pytest.mark.parametrize("title, estimate, other", [
+    # the Dec 14 and Dec 21, 2026 weeks, as Congress.gov and CBO name them
+    ("America the Beautiful Act", "Estimated Budgetary Effects of H.R. 6703, the Lower Health Care Premiums for All Americans Act", True),
+    ("ROTOR Act", "H.R. 7613, ALERT Act", True),
+    ("World War II Women's Memorial Location Act (now includes the Pandemic and All-Hazards Preparedness and Response Act of 2026)",
+     "H.R. 2290, World War II Women’s Memorial Location Act", True),
+    ("USCP Empowerment Act of 2026", "H.R. 3334, USCP Empowerment Act of 2025", False),
+    ("GOOD Act", "S. 252, Guidance Out Of Darkness Act", False),
+    ("Chip EQUIP Act", "H.R. 6207, Chip Equipment Quality, Usefulness, and Integrity Protection Act of 2026", False),
+    ("To make revisions in title 51, United States Code", "H.R. 5174, a bill to make revisions in title 51, United States Code", False),
+])
+def test_an_estimate_of_another_act_is_not_shown(title, estimate, other):
+    e = {"title": estimate, "pubDate": "2026-10-01T12:00:00Z", "url": "https://www.cbo.gov/publication/1"}
+    assert cbo.scores_another_act(e, title) is other
+    got = cbo.pick({"title": title, "section": "moved", "cbo_estimates": [e]}, dt.date(2026, 12, 14), dt.date(2026, 12, 20))
+    assert (got is None) is other

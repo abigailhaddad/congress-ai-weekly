@@ -23,6 +23,7 @@ def test_grouped_bill_api_uses_the_same_label(monkeypatch):
             return {"actions": []}
         return {"bill": {"sponsors": [CRAWFORD], "introducedDate": "2026-12-01"}}
     monkeypatch.setattr(grouped, "api", fake)
+    monkeypatch.setitem(grouped._edition, "congress", 119)
     assert grouped.bill_api("H.R. 11245")["sponsor"] == "Rep. Rick Crawford (R-AR)"
 
 
@@ -66,3 +67,11 @@ def test_meeting_prompt_survives_a_committee_with_no_name():
     from congress_ai import classify
     x = {"id": "m1", "kind": "meeting", "title": "Hearing", "committees": [None, "House Oversight"], "passages": []}
     assert "Committee: House Oversight" in classify.item_prompt(x)
+
+
+def test_a_member_known_by_a_middle_name_keeps_it():
+    """H.R. 11467's sponsor went out as "Rep. J. Hill" and, lines later, "Rep. J. French Hill" (Dec 23, 2026)."""
+    from congress_ai import sources
+    hill = {"fullName": "Rep. Hill, J. French [R-AR-2]", "firstName": "J.", "middleName": "French", "lastName": "Hill", "party": "R", "state": "AR"}
+    assert sources.member_label(hill) == "Rep. J. French Hill (R-AR)"
+    assert sources.member_label({**hill, "fullName": "Rep. Doe, Jane Q.", "firstName": "Jane", "middleName": "Q.", "lastName": "Doe"}) == "Rep. Jane Doe (R-AR)"

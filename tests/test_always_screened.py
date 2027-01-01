@@ -128,3 +128,17 @@ def test_a_govinfo_outage_on_the_bill_text_listing_is_a_source_error_not_a_crash
     llm = NS(items=lambda n: None, item_failed=lambda *a: pytest.fail("counted as one item"), source_down=lambda *a: down_calls.append(a))
     down_calls = []
     assert week.route_errors(wk["errors"], llm) == wk["errors"] and len(down_calls) == 1
+
+
+def test_the_first_week_of_a_congress_still_reads_the_one_that_ended(monkeypatch):
+    """Dec 28, 2026 - Jan 3, 2027 ends in the 120th Congress; nine bills of the 119th were signed Dec 30."""
+    asked = {"bills": [], "text": [], "meetings": []}
+    collect(monkeypatch, "congress-ai")                       # the other sources' fakes
+    s = monkeypatch.setattr
+    s(week.sources, "updated_bills", lambda c, a, b: asked["bills"].append(c) or [])
+    s(week.sources, "published_versions", lambda lo, end, c: asked["text"].append(c) or [])
+    s(week.sources, "meetings", lambda c, a, b: asked["meetings"].append(c) or [])
+    floor = []
+    s(week.sources, "house_floor_week", lambda monday, as_of_et, c: floor.append(c) or [])
+    wk = week.collect(dt.date(2026, 12, 28), dt.datetime(2027, 1, 6, 12, tzinfo=dt.timezone.utc), {"seen_versions": {"x": "2026-12-01"}})
+    assert all(v == [119, 120] for v in asked.values()) and floor == [119] and wk["congress"] == 120

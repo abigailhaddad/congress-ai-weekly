@@ -9,7 +9,7 @@ Two sources, both naming the bill exactly, so nothing is matched on titles or gu
   or the title says "estimate"). Both lists are merged by CBO link.
 
 Which estimate (pick): for a bill that moved this week, the newest estimate published on or before the week's last day,
-even if it is older (a bill that passed the Senate this week is scored by the estimate that exists, and the line says
+even if it is older, unless it names a different Act (scores_another_act: the bill's contents were replaced) (a bill that passed the Senate this week is scored by the estimate that exists, and the line says
 which version that was and when CBO published it); for a new or late-found bill, only an estimate published this week.
 
 What the email says (render.py): the CBO link, CBO's publish date and CBO's own line on what it scored ("As ordered
@@ -29,7 +29,7 @@ import re
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
-from congress_common import http
+from congress_common import http, upcoming
 
 EASTERN = ZoneInfo("America/New_York")
 FEED = "https://www.cbo.gov/publications/all/rss.xml"
@@ -121,12 +121,47 @@ def collect(bills: list[dict], get=None) -> dict:
     return info
 
 
+_ACT = re.compile(r"(?:[A-Z][\w’'.\-]*,? (?:(?:of|for|the|and|to|in|on|from|by|with|a) )*)+Act\b")
+_YEAR = re.compile(r"\bof \d{4}\b")
+
+
+def _name(t: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", _YEAR.sub("", str(t or "").replace("’", "'").replace("'", "").lower()))
+
+
+def _spelled_out(short: str, long: str) -> bool:
+    """Whether ``long`` spells out an acronym in ``short``: "GOOD Act" and "Guidance Out Of Darkness Act", "Chip EQUIP
+    Act" and "Chip Equipment Quality, Usefulness, and Integrity Protection Act of 2026"."""
+    words = re.findall(r"[A-Za-z]+", _YEAR.sub("", long))
+    for initials in ("".join(w[0] for w in words).upper(), "".join(w[0] for w in words if w.lower() not in ("and", "of", "the", "for", "to")).upper()):
+        if any(a in initials for a in re.findall(r"\b[A-Z]{3,}\b", short)):
+            return True
+    return False
+
+
+def scores_another_act(e: dict, title: str | None) -> bool:
+    """The estimate names an Act, and it is not the one the email names the bill by: the bill's contents were replaced
+    after CBO scored it. Dec 23 and 30, 2026: the estimate of the Lower Health Care Premiums for All Americans Act went out
+    under the America the Beautiful Act (H.R. 6703), and a World War II memorial bill's under the Pandemic and All-Hazards
+    Preparedness and Response Act (H.R. 2290). A difference of year, or an acronym spelled out, is the same Act; an
+    estimate that names no Act ("a bill to ...") can't be told apart and is kept."""
+    theirs, ours = str(e.get("title") or ""), str(title or "")
+    if upcoming.carries(ours):
+        return True                                     # an Act was added to the bill since (H.R. 2290): not what CBO scored
+    if not _ACT.search(theirs) or not _ACT.search(ours):
+        return False
+    a, b = " ".join(_name(ours)), " ".join(_name(theirs))
+    return not (f" {a} " in f" {b} " or _spelled_out(ours, theirs) or _spelled_out(theirs, ours))
+
+
 def pick(b: dict, start: dt.date, end: dt.date) -> dict | None:
     """The estimate to show under bill b (see the module note), or None."""
     ok = []
     for e in b.get("cbo_estimates") or []:
         d = day(e)
         if d is None or d > end or (b.get("section") != "moved" and d < start):
+            continue
+        if scores_another_act(e, b.get("title")):
             continue
         ok.append(e)
     return max(ok, key=lambda e: (when(e), e["url"]), default=None)

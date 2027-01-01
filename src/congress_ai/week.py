@@ -484,6 +484,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     besides bills (the days-since read takes meetings and the Record in a recess week, bills alone otherwise)."""
     end = end or start + dt.timedelta(days=6)
     congress = sources.congress_for(end)
+    both = sources.congresses_for(start, end)            # the Congress that just ended too, in January of an odd year
     excluded: dict[str, int] = {}
     errors: list[str] = []
 
@@ -498,7 +499,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     earliest = dt.date.fromisoformat(state.get("first_week") or str(start - dt.timedelta(days=LATE_DAYS)))
     lo = start if first_run else max(start - dt.timedelta(days=LATE_DAYS), earliest)
     try:
-        listed = sources.published_versions(lo, end, congress)
+        listed = [v for c in both for v in sources.published_versions(lo, end, c)]
     except Exception as exc:  # noqa: BLE001 - GovInfo down: a source error (holds the send), not a crashed run
         # the name must not start with "bill " or "text ": route_errors would count it as one unreadable item
         errors.append(f"GovInfo bill text listing {lo}..{end}: {exc}")
@@ -517,8 +518,8 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
             text_by_key[v["key"]] = v
 
     # ---- bills with any action dated in the week: Congress.gov's updated list, filtered by latest action date
-    upd = sources.updated_bills(congress, dt.datetime.combine(start - dt.timedelta(days=1), dt.time(), dt.timezone.utc),
-                                as_of.astimezone(dt.timezone.utc))
+    upd = [b for c in both for b in sources.updated_bills(
+        c, dt.datetime.combine(start - dt.timedelta(days=1), dt.time(), dt.timezone.utc), as_of.astimezone(dt.timezone.utc))]
     acting = {}
     for b in upd:
         k = sources.bill_key(b["congress"], b["type"], b["number"])
@@ -530,7 +531,7 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
     # ---- the House floor schedule for the week: a bill the House took up under a new name (rename_check)
     try:
         floor_week = {f["key"]: f for f in sources.house_floor_week(
-            start, as_of.astimezone(EASTERN).replace(tzinfo=None), congress)}
+            start, as_of.astimezone(EASTERN).replace(tzinfo=None), sources.congress_for(start))}
     except Exception as exc:  # noqa: BLE001
         errors.append(f"house floor {start}: {exc}")
         floor_week = {}
@@ -616,8 +617,9 @@ def collect(start: dt.date, as_of: dt.datetime, state: dict, end: dt.date | None
         errors += section_errors("cbo", cbo_info)
 
     # ---- committee meetings dated in the week
-    ms = sources.meetings(congress, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
-                          as_of.astimezone(dt.timezone.utc)) if parts & {"meetings", "upcoming"} else []
+    ms = [m for c in both for m in sources.meetings(
+        c, dt.datetime.combine(start - dt.timedelta(days=45), dt.time(), dt.timezone.utc),
+        as_of.astimezone(dt.timezone.utc))] if parts & {"meetings", "upcoming"} else []
     meetings = []
     n_in_week = 0
     bill_keys = {b["id"] for b in bills}
