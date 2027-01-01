@@ -1,7 +1,7 @@
 """The grouped layout for the transparency email (recovered from the Dec 2026 v3 prototype, experiments/grouped-layout/v3).
 
 regroup(body, week, ...) takes the email body the pipeline rendered and returns it regrouped by subject, with sections
-chosen by code: MEASURES ON THE FLOOR OR IN COMMITTEE, KEY CONGRESSIONAL ACTIONS, ALSO THIS WEEK.
+chosen by code: MEASURES ON THE FLOOR OR IN COMMITTEE, KEY CONGRESSIONAL ACTIONS, NEW BILLS, ALSO THIS WEEK.
 
 Claude does two things, both constrained: one subject per item from the topic's closed list (grouped_layout.subjects in its yaml), and one "would ..." clause
 per scheduled bill that code accepts only if every content word and number is in the bill's summary or title. Code does
@@ -33,7 +33,7 @@ _LINE = _topics.TEXT["lines"]
 MOVED = _SEC["moved"]
 LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
 _G = _topics.TEXT["grouped"]
-SEC = {"A": _G["floor_or_committee"], "B": _G["key_actions"], "C": _G["also"]}
+SEC = {"A": _G["floor_or_committee"], "B": _G["key_actions"], "C": _G["new_bills"], "D": _G["also"]}
 
 
 def cfg() -> dict:
@@ -266,7 +266,7 @@ def base_kind(x):
         return "B"
     if x["kind"] == "bill" and (x["actions"] or x["section"] in (MOVED, BACK, SINCE)):
         return "B"            # a bill with an action this week (not just introduced)
-    return "C"                # new bills, speeches, CRS, GAO
+    return "C" if x["kind"] == "bill" else "D"      # only introduced (or its text only just published); speeches, CRS, GAO
 
 
 def unify_topics(items, topic):
@@ -282,8 +282,9 @@ def unify_topics(items, topic):
 
 
 def sections(items, topic):
-    """A = scheduled, plus whatever is about a scheduled bill or nominee; B = actions; C = the rest, which moves up to its
-    subject's highest section."""
+    """A = scheduled, plus whatever is about a scheduled bill or nominee; B = actions; C = bills only introduced; D = the
+    rest (speeches, CRS reports, GAO decisions), which moves up to its subject's highest action section. A new bill never
+    moves up with its subject: in the Nov 30 to Dec 21, 2026 weeks 74 of them read as floor or committee action."""
     kind = {x["id"]: base_kind(x) for x in items}
     by_topic = collections.defaultdict(list)
     for x in items:
@@ -293,14 +294,14 @@ def sections(items, topic):
         a_ids = set().union(set(), *[identity(x) for x in sched])
         a_people = set().union(set(), *[{k for k in mentions(x) if k.startswith("person:")} for x in sched])
         for x in xs:
-            if kind[x["id"]] == "A":
+            if kind[x["id"]] in ("A", "C"):       # a scheduled bill's own second item is settled below, by its number
                 continue
             m = mentions(x)
             if identity(x) & a_ids or m & a_ids or (m & a_people):
                 kind[x["id"]] = "A"
         top = min(kind[x["id"]] for x in xs)
         for x in xs:
-            if kind[x["id"]] == "C" and top < "C":
+            if kind[x["id"]] == "D" and top < "C":
                 kind[x["id"]] = top
     bills = collections.defaultdict(list)             # one bill, one section: the same bill does not appear twice, worded twice
     for x in items:
@@ -497,10 +498,12 @@ def item_rank(x):
     """How much an item matters, for ordering entries (congress_common.actions.rank for bill actions)."""
     if x["kind"] == "bill":
         acts = [t for _, t in (x.get("actions") or []) + (x.get("api_actions") or [])]
+        # x["rank"] is the rank of the bill's top action in Congress.gov's own words (render.bill_rank): the plain wording
+        # of a defeat or "Sent to the President" has no rank of its own.
         # A.rank scores the translated "Became law (Public Law ...)" and "Signed by the President." at 10, so a bill that
         # became law in the window ranked last in its section (permitting, Nov 30 week: H.R. 2347)
         r = max([100 if t.startswith(("Became law", "Signed by the President")) else
-                 A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20])
+                 A.rank(t) if "moved to take up" not in t else 58 for t in acts] + [20, x.get("rank") or 0])
         return max(r, 85) if x.get("scheduled") else r     # scheduled for a floor vote
     if x["kind"] == "ethics":
         return 75
@@ -520,7 +523,7 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
     md, used = [], collections.Counter()
     if intro:
         md.append("\n\n".join(intro))
-    for s in "AB":
+    for s in "ABC":
         entries = []
         # the item the subject line is about comes first, under its own theme (Dec 30, 2026 workforce: it was the fourth bullet)
         leads = {topic[x["id"]] for x in items if x["section"] == TOP and kind[x["id"]] == s}
@@ -536,37 +539,41 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
             others = [x for x in xs if x["kind"] != "bill"]
             others.sort(key=lambda x: (not x.get("scheduled"), x.get("date") or dt.date.min, x["id"]))
             head = f"**{t}**"
-            rows = []                                   # (not scheduled, date, text): upcoming first, then in date order (the date only sorts)
+            # (not scheduled, date, text, is the subject's item, outcome): what became law or was voted down, then what
+            # passed, then upcoming, then in date order (the date only sorts)
+            rows = []
             for k, bx in bills.items():
                 c = next((clauses.get(y["id"]) for y in bx if clauses.get(y["id"])), None)
                 sched = next((y["scheduled"] for y in bx if y.get("scheduled")), None)
                 day = max([y["date"] for y in bx if y.get("date")], default=None)
                 lead_text = f"{badge()} {sched} · " if sched and not past_actions(bx) else ""
-                rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c), any(y["section"] == TOP for y in bx)))
+                rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c), any(y["section"] == TOP for y in bx),
+                             max(r for r in (render.outcome(y.get("rank") or 0) for y in bx))))
                 for y in bx:
                     used[y["id"]] += 1
             others = merge_meetings(others)
             ethics_rows, others = collapse_ethics(others)
             for d, text_, hits in ethics_rows:
-                rows.append((True, d, text_, False))
+                rows.append((True, d, text_, False, 0))
                 for y in hits:
                     used[y["id"]] += 1
             for y in others:
-                rows.append((not y.get("scheduled"), y.get("date") or dt.date.max, item_line(y), y["section"] == TOP))
+                rows.append((not y.get("scheduled"), y.get("date") or dt.date.max, item_line(y), y["section"] == TOP, 0))
                 for i in y.get("ids") or [y["id"]]:
                     used[i] += 1
             seen, bullets = set(), []
-            for _, _, text_, _ in sorted(rows, key=lambda r: (not r[3], r[0], r[1])):
+            for _, _, text_, _, _ in sorted(rows, key=lambda r: (not r[3], -r[4], r[0], r[1])):
                 if text_ not in seen:                   # the same line twice (Congress.gov lists some hearings twice)
                     seen.add(text_)
                     bullets.append(text_)
             text = head + "\n\n" + "\n".join(f"- {b}" for b in bullets)
             entries.append(text)
         if entries:
-            md.append(f"## {SEC[s]}\n\n" + "\n\n".join(entries))
-    rest = [x for t in order for x in items if topic[x["id"]] == t and kind[x["id"]] == "C"]
+            older = s == "C" and any(x.get("text_published") for x in items if kind[x["id"]] == "C")
+            md.append(f"## {_G['new_bills_and_text'] if older else SEC[s]}\n\n" + "\n\n".join(entries))
+    rest = [x for t in order for x in items if topic[x["id"]] == t and kind[x["id"]] == "D"]
     if rest:
-        md.append(f"## {SEC['C']}\n\n" + "\n".join(f"- {item_line(x)}" for x in rest))
+        md.append(f"## {SEC['D']}\n\n" + "\n".join(f"- {item_line(x)}" for x in rest))
         for x in rest:
             used[x["id"]] += 1
     md += [n for n in notes if n]     # what the standard email says above its footer (cut notes, the full-list link)
@@ -590,7 +597,7 @@ def verify(md, items, used, post_md):
     for u in src_links:
         if u not in md and "data-stories" not in u and "github.com" not in u:
             problems.append(f"post link missing: {u}")
-    allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values())
+    allowed = post_md + " " + " ".join(f[1] for x in items for f in x["facts"]) + " " + " ".join(order_of_subjects()) + " ".join(SEC.values()) + " " + _G["new_bills_and_text"]
     allowed += " " + " ".join(t for x in items for _, t in (x.get("actions") or []) + (x.get("api_actions") or []))   # a bill's own action text is printed on its line
     allowed += f" CRS GAO It Earlier The It is scheduled introduced by report decision posted floor Reps {_G['upcoming']} {_G['held']} {_G['canceled']} {_G['posted']} {' '.join(v.capitalize() for v in _G['gerunds'].values())}"
     md_text = re.sub(r"<[^>]+>", "", md)        # the UPCOMING buttons' markup is not text

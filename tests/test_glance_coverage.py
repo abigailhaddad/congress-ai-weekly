@@ -133,3 +133,13 @@ def test_a_short_email_has_no_glance(monkeypatch):
     full = {"bills": bills, "meetings": [], "record": []}
     assert "## At a glance" in render.body(START, full)
     assert "## At a glance" not in render.body(START, {**full, "bills": bills[:-1]})
+
+
+def test_what_passed_or_failed_is_in_the_glance_and_says_so():
+    """AI, Dec 9, 2026: H.R. 2347 became law and the block left it out; workforce, Dec 23: so was the defense bill's defeat."""
+    w = week()
+    w["bills"].append(bill(200, actions=[{"date": "2026-11-20", "text": "Failed of passage/not agreed to in House: On passage Failed by the Yeas and Nays: 205 - 216 (Roll no. 400)."}],
+                           summary="Sets annual defense policy.", centrality="substantial part"))
+    lines = [l for l in render.glance(START, w) if l.startswith("- ")]
+    assert "[H.R. 200]" in lines[0] and "Nov 20: Failed in the House, 205–216." in lines[0]
+    assert not any("Reported" in l for l in lines)               # only an outcome is added to a bullet
