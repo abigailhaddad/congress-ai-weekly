@@ -23,12 +23,11 @@ from topic_mail import footer, how_url
 
 from . import render, sources
 from . import topics as _topics
-from .grouped_items import BACK, SINCE, items_from_week
+from .grouped_items import BACK, SINCE, TOP, items_from_week
 from .grouped_prompts import CLAUSE_SYSTEM, TOPICS_SYSTEM
 
 MODEL = "claude-sonnet-5-5"
 PRICE_IN, PRICE_OUT = 3.0, 15.0           # assumed $/M tokens, not verified for this model id
-YEAR = 2026
 _SEC = _topics.TEXT["sections"]
 _LINE = _topics.TEXT["lines"]
 MOVED = _SEC["moved"]
@@ -53,8 +52,12 @@ def order_of_subjects() -> list:
 
 
 # ---------------------------------------------------------------- dates
+_edition = {"year": None, "congress": None}      # set by regroup from the week it is given
+
+
 def fdate(d: dt.date, year: bool = False) -> str:
-    return f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if year or d.year != YEAR else "")
+    """'Dec 16'; with the year when it is not the edition's (the year the week ends in, as render.py has it)."""
+    return f"{d.strftime('%b')} {d.day}" + (f", {d.year}" if year or d.year != _edition["year"] else "")
 
 
 # ---------------------------------------------------------------- Congress.gov (sponsor and actions of scheduled bills)
@@ -85,14 +88,17 @@ def api(path):
 def bill_api(label):
     m = re.match(r"(.+?) ?(\d+)$", label)
     t = API_TYPE[m[1].strip()]
-    b = api(f"bill/119/{t}/{m[2]}")["bill"]
-    acts = api(f"bill/119/{t}/{m[2]}/actions")["actions"]
+    congress = _edition["congress"]
+    if not congress:
+        raise ApiError(f"{label}: no Congress given to look it up in")     # bill numbers start over every Congress
+    b = api(f"bill/{congress}/{t}/{m[2]}")["bill"]
+    acts = api(f"bill/{congress}/{t}/{m[2]}/actions")["actions"]
     sp = b["sponsors"][0] if b.get("sponsors") else None
     sponsor = None
     if sp:   # "Sen. Peters, Gary C. [D-MI]" -> "Sen. Gary Peters (D-MI)"
         sponsor = sources.member_label(sp)
     return {"sponsor": sponsor, "introduced": dt.date.fromisoformat(b["introducedDate"]), "type": t, "actions": acts,
-            "source": f"https://api.congress.gov/v3/bill/119/{t}/{m[2]}"}
+            "source": f"https://api.congress.gov/v3/bill/{congress}/{t}/{m[2]}"}
 
 
 def enrich(items, window):
@@ -314,7 +320,7 @@ def L(t, u):
 
 def lower_first(s):
     w = s.split(" ", 1)[0]
-    return s[:1].lower() + s[1:] if w[1:].islower() and w.endswith("s") else s
+    return s[:1].lower() + s[1:] if w[1:].islower() and (w.endswith("s") or w == "Would") else s
 
 
 def cap(s):
@@ -367,6 +373,9 @@ def bill_sentence(xs, clause):
     else:
         s = [f"{name}{who}."]
     acts = past_actions(xs)
+    pub = next((y["text_published"] for y in xs if y.get("text_published")), None)
+    if pub and not acts:
+        s.append(end(cap(_LINE["text_published"].format(date=fdate(pub)))))
     for d, t in acts:
         s.append(f"{fdate(d)}: {end(t)}")
     sched = next((y["scheduled"] for y in xs if y.get("scheduled")), None)
@@ -380,7 +389,7 @@ def bill_sentence(xs, clause):
         s.append(f"Earlier: {end(early[1])[:-1]} ({fdate(early[0], year=True)}).")
     for y in xs:
         for c in y.get("cbo") or []:
-            m = re.match(r"\[" + re.escape(_LINE["cbo"]) + r"\]\(([^)]+)\) for .+?, published ([A-Z][a-z]{2} \d+)", c)
+            m = re.match(r"\[" + re.escape(_LINE["cbo"]) + r"\]\(([^)]+)\) for .+?, published ([A-Z][a-z]{2} \d+(?:, \d{4})?)", c)   # the year too: a Dec 2025 estimate read as this month's
             s.append(f"{L(_LINE['cbo'], m[1])} published {m[2]}." if m else end(c))
     return " ".join(s)
 
@@ -437,6 +446,8 @@ def item_line(x):
         bits = [L(x["label"], x["url"]) + (f" {x['title']}" if x.get("title") else "")]
         if x.get("sponsor"):
             bits.append(x["sponsor"])
+        if x.get("text_published"):
+            bits.append(_LINE["text_published"].format(date=fdate(x["text_published"])))
         return " · ".join(bits) + (f": {end(x['summary'])[:-1]}" if x.get("summary") else "") + \
             "".join(f". {end(v)[:-1]}" for v in x.get("versions") or [])   # render.merge_versions
     raise ValueError(x["kind"])
@@ -511,7 +522,9 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
         md.append("\n\n".join(intro))
     for s in "AB":
         entries = []
-        ranked = sorted(order, key=lambda t: -max([item_rank(x) for x in items if topic[x["id"]] == t and kind[x["id"]] == s] or [0]))
+        # the item the subject line is about comes first, under its own theme (Dec 30, 2026 workforce: it was the fourth bullet)
+        leads = {topic[x["id"]] for x in items if x["section"] == TOP and kind[x["id"]] == s}
+        ranked = sorted(order, key=lambda t: (t not in leads, -max([item_rank(x) for x in items if topic[x["id"]] == t and kind[x["id"]] == s] or [0])))
         for t in ranked:
             xs = [x for x in items if topic[x["id"]] == t and kind[x["id"]] == s]
             if not xs:
@@ -529,21 +542,21 @@ def assemble(items, intro, topic, kind, clauses, notes=()):
                 sched = next((y["scheduled"] for y in bx if y.get("scheduled")), None)
                 day = max([y["date"] for y in bx if y.get("date")], default=None)
                 lead_text = f"{badge()} {sched} · " if sched and not past_actions(bx) else ""
-                rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c)))
+                rows.append((not sched, day or dt.date.max, lead_text + bill_sentence(bx, c), any(y["section"] == TOP for y in bx)))
                 for y in bx:
                     used[y["id"]] += 1
             others = merge_meetings(others)
             ethics_rows, others = collapse_ethics(others)
             for d, text_, hits in ethics_rows:
-                rows.append((True, d, text_))
+                rows.append((True, d, text_, False))
                 for y in hits:
                     used[y["id"]] += 1
             for y in others:
-                rows.append((not y.get("scheduled"), y.get("date") or dt.date.max, item_line(y)))
+                rows.append((not y.get("scheduled"), y.get("date") or dt.date.max, item_line(y), y["section"] == TOP))
                 for i in y.get("ids") or [y["id"]]:
                     used[i] += 1
             seen, bullets = set(), []
-            for _, _, text_ in sorted(rows, key=lambda r: (r[0], r[1])):
+            for _, _, text_, _ in sorted(rows, key=lambda r: (not r[3], r[0], r[1])):
                 if text_ not in seen:                   # the same line twice (Congress.gov lists some hearings twice)
                     seen.add(text_)
                     bullets.append(text_)
@@ -625,6 +638,7 @@ def regroup(start, wk, body):
     """(grouped body, report) for the week `wk` (run.build's e["week"]); `body` is the standard email, which the check
     reads the allowed words and links from. Raises GroupedError if the check finds any problem or a step fails."""
     _usage.clear()
+    _edition.update(year=(start + dt.timedelta(days=6)).year, congress=wk.get("congress"))
     try:
         items, intro, window = items_from_week(start, wk)
         if len(items) < cfg()["min_items"]:

@@ -338,7 +338,8 @@ def test_a_bill_that_became_law_leads_and_is_not_also_signed_on_the_same_day():
     assert [t for _, t in grouped.past_actions([signed_only])] == ["Signed by the President."]
 
 
-def test_the_glance_block_and_coverage_line_carry_into_the_grouped_email_and_pass_its_check(fakes):
+def test_the_glance_block_and_coverage_line_carry_into_the_grouped_email_and_pass_its_check(fakes, monkeypatch):
+    monkeypatch.setitem(render.TEXT["at_a_glance"], "min_email_items", 1)
     w = {**wk(), "counts": {"bills_acting": 1234, "meetings_in_week": 21, "record_granules": 784}}
     body = render.body(START, w)
     gl, cv = render.glance(START, w, with_top=True), render.coverage(START, w)
@@ -355,3 +356,56 @@ def test_a_cut_off_answer_says_so(monkeypatch):
     monkeypatch.setattr(anthropic, "Anthropic", lambda: N(messages=N(create=lambda **k: reply)))
     with pytest.raises(grouped.GroupedError, match="cut off"):
         grouped.call("s", "u")
+
+
+def test_an_estimate_from_another_year_says_so(fakes):
+    """Permitting, Dec 23, 2026: an estimate of December 2025 read "CBO cost estimate published Dec 16"."""
+    x = {"label": "H.R. 1", "url": "u", "title": "T Act", "cbo": ["[CBO cost estimate](https://www.cbo.gov/publication/1) for H.R. 1, published Dec 16, 2025, as introduced"]}
+    assert "published Dec 16, 2025." in grouped.bill_sentence([x], None)
+    x["cbo"] = ["[CBO cost estimate](https://www.cbo.gov/publication/1) for H.R. 1, published Oct 16, covering the version"]
+    assert "published Oct 16." in grouped.bill_sentence([x], None)
+
+
+def test_bills_are_looked_up_in_the_weeks_own_congress(monkeypatch):
+    """The 120th Congress starts Jan 3, 2027 and bill numbers start over: a scheduled H.R. 1 was looked up in the 119th."""
+    asked = []
+    monkeypatch.setattr(grouped, "api", lambda path: asked.append(path) or (
+        {"actions": []} if path.endswith("/actions") else {"bill": {"sponsors": [], "introducedDate": "2027-01-04"}}))
+    monkeypatch.setitem(grouped._edition, "congress", 120)
+    monkeypatch.setitem(grouped._edition, "year", 2027)
+    info = grouped.bill_api("H.R. 1")
+    assert asked == ["bill/120/hr/1", "bill/120/hr/1/actions"] and "/120/" in info["source"]
+    assert grouped.fdate(dt.date(2027, 1, 5)) == "Jan 5" and grouped.fdate(dt.date(2026, 12, 30)) == "Dec 30, 2026"
+    monkeypatch.setitem(grouped._edition, "congress", None)
+    with pytest.raises(grouped.ApiError, match="no Congress"):
+        grouped.bill_api("H.R. 1")
+
+
+def test_a_five_item_email_is_grouped():
+    """Workforce and permitting, Dec 30, 2026: five items each, and no grouping."""
+    import yaml
+    from pathlib import Path
+    for f in (Path(__file__).resolve().parents[1] / "config").glob("congress-*.yaml"):
+        assert yaml.safe_load(f.read_text())["grouped_layout"]["min_items"] <= 5, f.name
+
+
+def test_a_bill_found_late_keeps_its_date(fakes):
+    """Permitting: S. 5906's text came out Dec 10; grouped with the week of Dec 21, it read as that week's news."""
+    w = wk()
+    w["bills"].append(bill(5906, section="late", title="Late Found Act", text_issued="2026-11-05", summary="Requires impact reports."))
+    md, _ = grouped.regroup(START, w, render.body(START, w))
+    line = next(l for l in md.splitlines() if "Late Found Act" in l)
+    assert "ext published Nov 5" in line
+
+
+def test_the_subjects_item_is_the_first_bullet(fakes):
+    """Workforce, Dec 30, 2026: the subject said the farm bill, signed Dec 23; by date it came fourth."""
+    day = lambda d, t: [{"date": d, "text": t}]  # noqa: E731
+    lead = topics.active().LEAD_LABELS
+    label = {"topics": (sorted(lead)[0],)} if lead else {}
+    w = {"bills": [bill(1, actions=day("2026-11-16", "Passed Senate without amendment by Unanimous Consent."), title="Early Act", summary="Sets one rule.", **label),
+                   bill(2, actions=day("2026-11-20", "Signed by President."), title="Signed Act", summary="Sets another standard.", **label)],
+         "meetings": [], "record": [], "as_of": AS_OF, "congress": 119}
+    assert render.email_plan(w)["top"]["label"] == "H.R. 2"
+    md, _ = grouped.regroup(START, w, render.body(START, w))
+    assert md.index("Signed Act") < md.index("Early Act")

@@ -33,6 +33,7 @@ at_a_glance:
   heading: At a glance
   max: 5
   min: 3
+  min_email_items: 10     # an email with fewer items has no block: every line of it was repeated just below (Dec 30, 2026)
   bill: "{link} {title}: {summary}"
   meeting: "{what} ({link}, {date}): {summary}"
   meeting_unnamed: A committee meeting
@@ -96,6 +97,7 @@ lines:
   subcommittee: "{committee} (subcommittee)"
   printed_in_record: " (printed in the Record)"
   other_version: "{chamber} version: {link}, {sponsor}, introduced {date}"   # merge_versions: same title, other chamber
+  same_bill_moved: "Another bill with this title: {link}, {sponsor}. {date}: {action}"   # merge_versions: same title and description, both bills moved
   same_text: "Same provision in {link} {title}, {sponsor}, introduced {date}"   # merge_versions: word-for-word the same description
   more_actions: "{n} more {actions} this week not listed"   # under a bill when render.ACTION_LINES cut its actions
   several_speakers: Several members         # a Record section whose line draws on more than one member's remarks

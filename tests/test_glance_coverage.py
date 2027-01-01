@@ -3,8 +3,18 @@ email's sections already show and from counts the run recorded. Nothing new is w
 import datetime as dt
 import re
 
+import pytest
+
 from congress_ai import render
 from test_render import PASSED, REPORTED, START, bill
+
+
+
+@pytest.fixture(autouse=True)
+def short_emails_have_the_block(monkeypatch):
+    """These small weeks test what the block says; test_a_short_email_has_no_glance tests when it is there."""
+    monkeypatch.setitem(render.TEXT["at_a_glance"], "min_email_items", 1)
+
 
 SUMMARIES = {1: "Requires owners to report cyber attacks.", 2: "Lets agencies hire interns.", 3: "Funds a pilot program.",
              4: "Creates a public database.", 5: "Bans a practice.", 6: "Sets a deadline.", 7: "Names a post office."}
@@ -113,3 +123,13 @@ def test_an_ethics_release_with_a_checked_description_can_be_in_the_glance_and_o
     assert "[House Ethics](https://ethics.house.gov/x): Releases an investigative report" in block(render.body(START, wk), "At a glance")
     ethics["verdict"]["summary"] = ""
     assert "ethics.house.gov" not in (block(render.body(START, wk), "At a glance") or "")
+
+
+def test_a_short_email_has_no_glance(monkeypatch):
+    """Dec 30, 2026: workforce and permitting listed five bills each, four of them twice in the same words."""
+    monkeypatch.undo()
+    limit = render.TEXT["at_a_glance"]["min_email_items"]
+    bills = [bill(200 + i, actions=REPORTED, summary=f"Sets rule number {i} for agencies.") for i in range(limit)]
+    full = {"bills": bills, "meetings": [], "record": []}
+    assert "## At a glance" in render.body(START, full)
+    assert "## At a glance" not in render.body(START, {**full, "bills": bills[:-1]})

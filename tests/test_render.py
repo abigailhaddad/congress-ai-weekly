@@ -1103,3 +1103,58 @@ def test_house_and_senate_versions_and_same_text_bills_get_one_line():
     assert body.count("senate-bill/5886") == 1 and "Senate version: [S. 5886]" in body, body
     assert body.count("senate-bill/12)") == 1 and "Same provision in [S. 12]" in body, body
     assert body.count(same) == 1
+
+
+def test_a_bill_printed_in_the_record_is_not_listed_again():
+    """Workforce, Dec 23, 2026: H.R. 11467 and H.Res. 1697 each had a second line, "Rep. ... (printed in the Record)"."""
+    summ = "Lets the Export-Import Bank's president appoint up to 25 scientific, engineering and professional staff for terms up to 4 years."
+    b = bill(11467, section="new", title="To extend the authority of the Export-Import Bank of the United States.", summary=summ)
+    text = speech(7, inserted=True, title="EXTENDING AUTHORITY OF THE EXPORT-IMPORT BANK", speaker={"label": "Rep. J. French Hill (R-AR)", "inserted": True},
+                  summary="Lets the Export-Import Bank's president appoint up to 25 scientific, engineering and professional experts for terms up to 4 years.")
+    featured, _, rest = render.select({"bills": [b], "meetings": [], "record": [text]})
+    assert [x["id"] for x in featured] == [b["id"]] and text in rest
+
+
+def test_a_resolution_sending_a_listed_bill_back_is_not_its_own_item():
+    b = bill(2290, actions=PASSED, title="World War II Women's Memorial Location Act", summary="Converts fellowship graduates.")
+    r = {**bill(1697, section="new", title="Providing for the concurrence by the House in the Senate amendments to H.R. 2290, with amendments.",
+                summary="Adopts House amendments on fellowships."), "label": "H.Res. 1697", "id": "119-hres-1697"}
+    featured, _, rest = render.select({"bills": [b, r], "meetings": [], "record": []})
+    assert [x["label"] for x in featured] == ["H.R. 2290"] and r in rest
+    featured, _, _ = render.select({"bills": [r], "meetings": [], "record": []})
+    assert [x["label"] for x in featured] == ["H.Res. 1697"]          # the bill itself isn't listed: the resolution is the news
+
+
+def test_two_moved_bills_with_the_same_title_and_text_are_one_line():
+    """Permitting, Dec 23, 2026: H.R. 6703 and H.R. 9250, both the America the Beautiful Act, in the same words twice."""
+    same = dict(title="America the Beautiful Act", summary="Creates new categorical exclusions for deferred maintenance projects.")
+    a, b = bill(6703, actions=PASSED, **same), bill(9250, actions=REPORTED, **same)
+    wk_ = {"bills": [a, b], "meetings": [], "record": []}
+    body = render.body(START, wk_)
+    featured, _, rest = render.select(wk_)
+    assert len(featured) == 1 and len(rest) == 1
+    other = featured[0]["versions"][0]
+    line = render.version_text(other, 2026)
+    assert line.startswith("Another bill with this title: [H.R. ") and "Nov " in line and body.count(same["summary"]) == 1
+
+
+def test_printed_text_of_a_bill_the_email_does_not_show_is_kept():
+    """Permitting, Dec 23, 2026: H.R. 11424 was a passing mention (full list only); its text in the Record had the one line on it."""
+    b = bill(11424, section="new", centrality="passing mention", title="Water Resources Act",
+             summary="Applies environmental document requirements to new Army Corps reviews.")
+    text = speech(8, inserted=True, title="SAM GRAVES TEXT", speaker={"label": "Rep. Sam Graves (R-MO)", "inserted": True},
+                  summary="Applies environmental document requirements to new Army Corps reviews and portal studies.")
+    featured, _, _ = render.select({"bills": [b], "meetings": [], "record": [text]})
+    assert [x["id"] for x in featured] == [text["id"]]
+
+
+def test_a_bill_voted_down_says_so():
+    """H.R. 11244, Dec 16, 2026: three emails said the House Rules Committee had set its floor debate, not that it lost."""
+    acts = [{"date": "2026-11-16", "text": "Rules Committee Resolution H. Res. 1699 Reported to House. Rule provides for consideration of H.R. 11244."},
+            {"date": "2026-11-18", "text": "DEBATE - The House resumed debate on H.R. 11244."},
+            {"date": "2026-11-18", "text": "On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 205 - 216 (Roll no. 366)."},
+            {"date": "2026-11-18", "text": "Failed of passage/not agreed to in House On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 205 - 216 (Roll no. 366)."}]
+    b = bill(11244, actions=acts, title="Defense Act")
+    assert render.plain_action(render.top_action(b), b) == "Failed in the House, 205–216"
+    body = render.body(START, {"bills": [b], "meetings": [], "record": []})
+    assert "ailed in the House, 205–216" in body and "saw" not in body.split("Defense Act")[1][:80]
