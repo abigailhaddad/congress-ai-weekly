@@ -409,3 +409,39 @@ def test_the_subjects_item_is_the_first_bullet(fakes):
     assert render.email_plan(w)["top"]["label"] == "H.R. 2"
     md, _ = grouped.regroup(START, w, render.body(START, w))
     assert md.index("Signed Act") < md.index("Early Act")
+
+
+def _week(*bills):
+    return {"bills": list(bills), "meetings": [], "record": [], "as_of": AS_OF, "congress": 119}
+
+
+def _acts(d, t):
+    return [{"date": d, "text": t}]
+
+
+def test_a_bill_only_introduced_is_under_new_bills_even_when_its_subject_has_action(fakes):
+    """Workforce, Dec 9, 2026: three of the four bills under "on the floor or in committee" had only been introduced."""
+    w = _week(bill(1, actions=_acts("2026-11-18", "Passed Senate without amendment by Unanimous Consent."), title="Passed Act", summary="Sets one rule."),
+              bill(2, section="new", title="Newborn Act", summary="Creates one office."))
+    md, _ = grouped.regroup(START, w, render.body(START, w))
+    new = md.index("## NEW BILLS")
+    assert md.index("## KEY CONGRESSIONAL ACTIONS") < md.index("***Passed Act***") < new < md.index("***Newborn Act***")
+    assert "ALSO THIS WEEK" not in md
+
+
+def test_a_defeat_comes_before_an_earlier_committee_report_in_its_subject(fakes):
+    """The plain wording of a defeat has no rank of its own, so the bill's rank comes from Congress.gov's words."""
+    w = _week(bill(1, actions=_acts("2026-11-16", "Reported by the Committee on Armed Services. H. Rept. 119-900."), title="Early Act", summary="Sets one rule."),
+              bill(2, actions=_acts("2026-11-17", "Passed Senate without amendment by Unanimous Consent."), title="Passed Act", summary="Names a building."),
+              bill(3, actions=_acts("2026-11-20", "Failed of passage/not agreed to in House: On passage Failed by the Yeas and Nays: 205 - 216 (Roll no. 400)."),
+                   title="Defeated Act", summary="Funds another program."))
+    md, _ = grouped.regroup(START, w, render.body(START, w))
+    assert max(md.index("***Passed Act***"), md.index("***Defeated Act***")) < md.index("***Early Act***")
+
+
+def test_the_new_bills_heading_does_not_call_an_older_bill_new(fakes):
+    """Transparency, Dec 30, 2026: H.R. 7934, introduced months before, was there only because its text came out Dec 16."""
+    w = _week(bill(1, actions=_acts("2026-11-18", "Passed Senate without amendment by Unanimous Consent."), title="Passed Act", summary="Sets one rule."),
+              bill(2, section="late", title="Older Act", text_issued="2026-11-05", summary="Creates one office."))
+    md, _ = grouped.regroup(START, w, render.body(START, w))
+    assert "## NEW BILLS AND NEWLY PUBLISHED TEXT" in md and "## NEW BILLS\n" not in md

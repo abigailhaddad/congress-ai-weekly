@@ -326,6 +326,12 @@ def item_rank(x: dict) -> int:
     return 10
 
 
+def outcome(rank: int) -> int:
+    """What a bill's top action (bill_rank) settled: 2 = it became law or was voted down, 1 = it passed a chamber or went to
+    the President, 0 = neither. 89 is congress_common.actions' rank for a bill voted down."""
+    return 2 if rank >= 95 or rank == 89 else 1 if rank >= 85 else 0
+
+
 def label_priority(x: dict) -> int:
     pr = list(active().LABEL_PRIORITY)
     ts = x["verdict"]["topics"]
@@ -1352,7 +1358,13 @@ def _glance_text(x: dict, year: int, bl: dict, skip) -> str | None:
     summ = esc(summ if summ.endswith((".", "!", "?")) else summ + ".")
     if x["kind"] == "bill":
         st = short_title(x)
-        return G["bill"].format(link=link(x["label"], x["url"]), title=esc(st) if st else "", summary=summ).replace("  ", " ").replace(" :", ":")
+        line = G["bill"].format(link=link(x["label"], x["url"]), title=esc(st) if st else "", summary=summ).replace("  ", " ").replace(" :", ":")
+        a = top_action(x) if outcome(bill_rank(x)) else None
+        what = plain_action(a, x) if a else None
+        if not what:
+            return line
+        what = esc(what)
+        return G["bill_outcome"].format(line=line, date=short_date(a["date"], year), what=what if what.endswith(".") else what + ".")
     if x["kind"] in DOC_KINDS:
         if x["verdict"].get("status") != "kept" or x["verdict"].get("centrality") not in ("main subject", "substantial part") \
                 or not adds_to(summ, doc_title(x)):
@@ -1368,14 +1380,17 @@ def _glance_text(x: dict, year: int, bl: dict, skip) -> str | None:
 
 
 def glance(start: dt.date, wk: dict, plan: dict | None = None, with_top: bool = False) -> list[str]:
-    """The At a glance block, under the top item: up to `max` of the other bills and meetings the email shows, by the order
-    the sections use (order_key), one line each from the item's checked description. [] when fewer than `min` qualify."""
+    """The At a glance block, under the top item: up to `max` of the other bills and meetings the email shows, one line each
+    from the item's checked description. Bills that became law or were voted down come first, then those that passed or went to the President, then the
+    order the sections use (order_key): H.R. 2347 became law on Dec 3, 2026 and the AI email's block left it out. [] when
+    fewer than `min` qualify."""
     G = TEXT["at_a_glance"]
     plan = plan or email_plan(wk)
     year = (start + dt.timedelta(days=6)).year
     top = plan["top"]
     cands = sorted([x for _, xs in plan["sections"] for x in xs if x is not top]
-                   + [x for k in DOC_KINDS for x in docs_shown(wk, k)], key=order_key)
+                   + [x for k in DOC_KINDS for x in docs_shown(wk, k)],
+                   key=lambda x: (-outcome(bill_rank(x)) if x["kind"] == "bill" else 0, *order_key(x)))
     if with_top and top is not None:
         cands.insert(0, top)
     shown = (sum(len(xs) for _, xs in plan["sections"]) + (top is not None) + len(plan["crs"]) + len(plan["coming_up"])

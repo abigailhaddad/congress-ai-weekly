@@ -35,6 +35,7 @@ at_a_glance:
   min: 3
   min_email_items: 10     # an email with fewer items has no block: every line of it was repeated just below (Dec 30, 2026)
   bill: "{link} {title}: {summary}"
+  bill_outcome: "{line} {date}: {what}"     # a bill that passed, failed, went to the President or became law says so
   meeting: "{what} ({link}, {date}): {summary}"
   meeting_unnamed: A committee meeting
   doc: "{link}: {summary}"                  # a GAO decision, ethics release or legislative-branch page
@@ -148,6 +149,8 @@ full_list:
 grouped:
   floor_or_committee: MEASURES ON THE FLOOR OR IN COMMITTEE
   key_actions: KEY CONGRESSIONAL ACTIONS
+  new_bills: NEW BILLS                        # introduced this week, nothing else has happened yet
+  new_bills_and_text: NEW BILLS AND NEWLY PUBLISHED TEXT     # the same section when it also has an older bill whose text just came out
   also: ALSO THIS WEEK
   held: Held                                  # the closing "Dec 2: ..." on a hearing or markup that took place
   canceled: Canceled
